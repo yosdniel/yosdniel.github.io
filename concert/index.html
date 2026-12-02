@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>StageCraft 3D — Simulasi Promotor Konser & Festival</title>
 
-  <!-- 1. IMPORT MAP WAJIB DI ATAS SEBELUM MODULE APAPUN -->
   <script type="importmap">
     {
       "imports": {
@@ -34,7 +33,6 @@
     };
   </script>
 
-  <!-- GUNAKAN PATH ABSOLUT /concert/ AGAR AMAN DENGAN cleanUrls: true -->
   <link rel="stylesheet" href="/concert/css/style.css" />
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased overflow-hidden select-none">
@@ -45,9 +43,6 @@
   <!-- 2. OVERLAY LOGIN & PENDAFTARAN AGENSI BARU -->
   <div id="onboarding-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xl overflow-y-auto">
     <div id="onboarding-card" class="w-full max-w-lg my-auto glass-panel rounded-3xl border border-sky-400/30 p-5 sm:p-7 shadow-2xl">
-      <div class="text-center py-6 text-xs text-slate-400 animate-pulse">
-        Memuat sistem agensi StageCraft 3D...
-      </div>
     </div>
   </div>
 
@@ -169,14 +164,282 @@
     <div id="tab-content-area" class="p-4 overflow-y-auto custom-scrollbar space-y-4 flex-1 pb-safe"></div>
   </main>
 
-  <!-- Penangkap Error Modul agar mudah dilacak di HP maupun Desktop -->
-  <script>
-    window.addEventListener('error', (e) => {
-      console.error('StageCraft Runtime Error:', e.message);
+  <!-- 7. SCRIPT UTAMA LANGSUNG DI INDEX.HTML (ANTI-404 CLEANURLS) -->
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const FOUNDER_BACKGROUNDS = [
+      {
+        id: 'bg_indie',
+        title: '🎸 Eks-Manajer Band Indie',
+        bonusText: 'Kas Awal Rp 25 Jt • Reputasi 1.2 • Diskon Kontrak Artis 10%',
+        startingCash: 25000000,
+        startingRep: 1.2,
+        artistDiscount: 0.10,
+        sponsorBonus: 0
+      },
+      {
+        id: 'bg_corporate',
+        title: '💼 Eksekutif Marketing Korporat',
+        bonusText: 'Kas Awal Rp 35 Jt • Reputasi 1.0 • Nilai Kontrak Sponsor +15%',
+        startingCash: 35000000,
+        startingRep: 1.0,
+        artistDiscount: 0,
+        sponsorBonus: 0.15
+      },
+      {
+        id: 'bg_tech',
+        title: '💻 Arsitek Platform Digital',
+        bonusText: 'Kas Awal Rp 28 Jt • Reputasi 1.1 • Diskon Upgrade Web Tiket 25%',
+        startingCash: 28000000,
+        startingRep: 1.1,
+        artistDiscount: 0,
+        sponsorBonus: 0.05
+      }
+    ];
+
+    let supabaseClient = null;
+
+    async function getSupabase() {
+      if (supabaseClient) return supabaseClient;
+      try {
+        const res = await fetch('/api/concert-config');
+        if (!res.ok) return null;
+        const { supabaseUrl, supabaseAnonKey } = await res.json();
+        supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+          db: { schema: 'stagecraft_3d' }
+        });
+        return supabaseClient;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function generateSlug(name) {
+      return (name || 'agensi').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    }
+
+    function generateUid() {
+      return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    function formatRupiah(amount) {
+      return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0
+      }).format(Math.round(Number(amount) || 0));
+    }
+
+    function updateHud(agency) {
+      if (!agency) return;
+      document.getElementById('hud-agency-name').textContent = agency.agencyName || 'Agensi EO';
+      document.getElementById('hud-founder-name').textContent = 'CEO: ' + (agency.founderName || 'Founder');
+      document.getElementById('hud-uid').textContent = 'UID: ' + (agency.uidCode || '------');
+      document.getElementById('hud-cash').textContent = formatRupiah(agency.cash || 0);
+      document.getElementById('hud-reputation').textContent = '⭐ ' + Number(agency.reputation || 1.0).toFixed(1);
+    }
+
+    async function saveAgency(gameState) {
+      localStorage.setItem('stagecraft_3d_save', JSON.stringify(gameState));
+      const sb = await getSupabase();
+      if (!sb) return;
+      const a = gameState.agency;
+      await sb.from('promoter_agencies').upsert({
+        uid_code: a.uidCode,
+        agency_slug: a.agencySlug,
+        founder_name: a.founderName,
+        agency_name: a.agencyName,
+        portal_domain: a.portalDomain,
+        background_id: a.backgroundId,
+        cash: Math.round(a.cash),
+        total_net_worth: Math.round(a.totalNetWorth || a.cash),
+        reputation: Number(a.reputation.toFixed(2)),
+        save_payload: gameState,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'agency_slug' });
+    }
+
+    function renderOnboarding(mode = 'register') {
+      const overlay = document.getElementById('onboarding-overlay');
+      const card = document.getElementById('onboarding-card');
+      overlay.classList.remove('hidden');
+
+      const headerHtml = `
+        <div class="text-center mb-5">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-2xl shadow-lg shadow-sky-500/25 mb-2.5">🎪</div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">StageCraft 3D</h2>
+          <p class="text-xs text-slate-400 mt-1">Bangun kerajaan promotor konser & festival musikmu</p>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900/90 border border-slate-800 mb-5">
+          <button id="ob-tab-reg" type="button" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'register' ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
+            ✨ Daftar Agensi Baru
+          </button>
+          <button id="ob-tab-log" type="button" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'login' ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
+            🔑 Lanjutkan Save (Login)
+          </button>
+        </div>
+      `;
+
+      if (mode === 'register') {
+        card.innerHTML = headerHtml + `
+          <form id="form-register" class="space-y-3.5">
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">Nama Founder / CEO</label>
+              <input id="inp-founder" type="text" required maxlength="32" placeholder="Contoh: Yosua Daniel"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">Nama Agensi Promotor (EO)</label>
+              <input id="inp-agency" type="text" required maxlength="36" placeholder="Contoh: Mindspace Live"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white" />
+              <p class="text-[11px] text-slate-400 mt-1">Domain Portal Tiket: <span id="prev-domain" class="font-mono text-sky-400">tiket.agensi-kamu.id</span></p>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Latar Belakang Founder</label>
+              <div class="space-y-2">
+                ${FOUNDER_BACKGROUNDS.map((bg, i) => `
+                  <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/50 cursor-pointer">
+                    <input type="radio" name="founder_bg" value="${bg.id}" ${i === 0 ? 'checked' : ''} class="mt-1 accent-sky-500" />
+                    <div>
+                      <div class="text-xs font-bold text-white">${bg.title}</div>
+                      <div class="text-[11px] text-emerald-400 mt-0.5">${bg.bonusText}</div>
+                    </div>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+            <p id="reg-error" class="hidden text-xs text-rose-400"></p>
+            <button id="btn-reg-submit" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-sm font-extrabold text-white shadow-lg">
+              🚀 Dirikan Agensi & Mulai Karier
+            </button>
+          </form>
+        `;
+
+        document.getElementById('ob-tab-log').onclick = () => renderOnboarding('login');
+        const agencyInput = document.getElementById('inp-agency');
+        agencyInput.oninput = () => {
+          document.getElementById('prev-domain').textContent = 'tiket.' + (generateSlug(agencyInput.value) || 'agensi-kamu') + '.id';
+        };
+
+        document.getElementById('form-register').onsubmit = async (e) => {
+          e.preventDefault();
+          const founderName = document.getElementById('inp-founder').value.trim();
+          const agencyName = agencyInput.value.trim();
+          const bgId = document.querySelector('input[name="founder_bg"]:checked').value;
+          const btn = document.getElementById('btn-reg-submit');
+          btn.disabled = true;
+          btn.textContent = 'Mendaftarkan Agensi...';
+
+          const slug = generateSlug(agencyName);
+          const bg = FOUNDER_BACKGROUNDS.find(b => b.id === bgId) || FOUNDER_BACKGROUNDS[0];
+          const newState = {
+            agency: {
+              uidCode: generateUid(),
+              agencySlug: slug,
+              founderName,
+              agencyName,
+              portalDomain: `tiket.${slug}.id`,
+              backgroundId: bg.id,
+              cash: bg.startingCash,
+              totalNetWorth: bg.startingCash,
+              reputation: bg.startingRep,
+              artistDiscount: bg.artistDiscount,
+              sponsorBonus: bg.sponsorBonus,
+              completedConcerts: 0,
+              totalTicketsSold: 0,
+              portalLevel: 0
+            },
+            activeProject: null,
+            activeLoan: null,
+            claimedMissions: [],
+            concertHistory: []
+          };
+
+          await saveAgency(newState);
+          overlay.classList.add('hidden');
+          updateHud(newState.agency);
+        };
+      } else {
+        card.innerHTML = headerHtml + `
+          <form id="form-login" class="space-y-4">
+            <div class="p-3 rounded-xl bg-sky-950/40 border border-sky-500/25 text-xs text-sky-200">
+              Masukkan <strong>UID 6-Digit</strong> atau <strong>Slug Nama Agensi</strong> untuk memulihkan progres dari Cloud Supabase.
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">UID 6-Digit atau Slug Agensi</label>
+              <input id="inp-login-id" type="text" required placeholder="Contoh: 482910 atau mindspace-live"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm font-mono text-white" />
+            </div>
+            <p id="log-error" class="hidden text-xs text-rose-400"></p>
+            <button id="btn-log-submit" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-sm font-extrabold text-white shadow-lg">
+              ☁️ Muat Data Agensi dari Cloud
+            </button>
+          </form>
+        `;
+
+        document.getElementById('ob-tab-reg').onclick = () => renderOnboarding('register');
+        document.getElementById('form-login').onsubmit = async (e) => {
+          e.preventDefault();
+          const idVal = document.getElementById('inp-login-id').value.trim().toLowerCase();
+          const errEl = document.getElementById('log-error');
+          const btn = document.getElementById('btn-log-submit');
+          btn.disabled = true;
+          btn.textContent = 'Mencari di Cloud...';
+
+          const sb = await getSupabase();
+          if (!sb) {
+            errEl.textContent = 'Koneksi database belum terhubung. Cek /api/concert-config di Vercel.';
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = '☁️ Muat Data Agensi dari Cloud';
+            return;
+          }
+
+          const { data } = await sb
+            .from('promoter_agencies')
+            .select('save_payload')
+            .or(`agency_slug.eq.${idVal},uid_code.eq.${idVal}`)
+            .maybeSingle();
+
+          if (!data || !data.save_payload) {
+            errEl.textContent = 'Data agensi tidak ditemukan. Periksa kembali UID atau Slug.';
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = '☁️ Muat Data Agensi dari Cloud';
+            return;
+          }
+
+          localStorage.setItem('stagecraft_3d_save', JSON.stringify(data.save_payload));
+          overlay.classList.add('hidden');
+          updateHud(data.save_payload.agency);
+        };
+      }
+    }
+
+    // Cek riwayat saat halaman dibuka
+    const savedRaw = localStorage.getItem('stagecraft_3d_save');
+    if (savedRaw) {
+      try {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed && parsed.agency) {
+          updateHud(parsed.agency);
+        } else {
+          renderOnboarding('register');
+        }
+      } catch {
+        renderOnboarding('register');
+      }
+    } else {
+      renderOnboarding('register');
+    }
+
+    document.getElementById('btn-reset-save')?.addEventListener('click', () => {
+      if (confirm('Keluar dari agensi saat ini untuk Login atau Daftar baru?')) {
+        localStorage.removeItem('stagecraft_3d_save');
+        location.reload();
+      }
     });
   </script>
-
-  <!-- GUNAKAN PATH ABSOLUT /concert/js/main.js -->
-  <script type="module" src="/concert/js/main.js"></script>
 </body>
 </html>

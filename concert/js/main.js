@@ -1,7 +1,7 @@
-import { SceneManager } from './engine3d/sceneManager.js?v=3';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=3';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v=3';
-import { SupabaseService } from './supabaseService.js?v=3';
+import { SceneManager } from './engine3d/sceneManager.js?v=5';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=5';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=5';
+import { SupabaseService } from './supabaseService.js?v=5';
 
 function StageCraftApp() {
   this.master = null;

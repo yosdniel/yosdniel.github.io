@@ -6,15 +6,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>StageCraft 3D — Simulasi Promotor Konser & Festival</title>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    }
-  }
-</script>
-
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -139,7 +130,7 @@
   <!-- 4. TOAST NOTIFICATIONS -->
   <div id="toast-container" class="fixed top-28 md:top-24 inset-x-3 md:inset-x-auto md:right-6 z-40 flex flex-col gap-2 pointer-events-none max-w-md ml-auto"></div>
 
-  <!-- 5. LIVE CONCERT CONTROL DECK (Saat Hari-H Live) -->
+  <!-- 5. LIVE CONCERT CONTROL DECK -->
   <section id="live-concert-modal" class="hidden fixed top-28 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[540px] z-30 glass-panel rounded-2xl border border-emerald-400/40 p-4 shadow-2xl">
     <div class="flex justify-between items-center mb-2">
       <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 animate-pulse">🔴 KONSER SEDANG BERLANGSUNG (LIVE 3D)</span>
@@ -151,7 +142,7 @@
     <div id="live-incident-box" class="hidden p-3 rounded-xl bg-amber-950/70 border border-amber-400/50"></div>
   </section>
 
-  <!-- 6. MAIN MANAGEMENT DOCK (Bottom-Sheet di Mobile, Floating Left Dock di Desktop) -->
+  <!-- 6. MAIN MANAGEMENT DOCK -->
   <main id="management-dock" class="fixed bottom-0 inset-x-0 md:inset-x-auto md:left-6 md:bottom-6 md:w-[510px] lg:w-[560px] z-20 flex flex-col max-h-[65dvh] md:max-h-[75dvh] glass-panel rounded-t-3xl md:rounded-3xl border-t md:border border-sky-400/25 shadow-2xl transition-all duration-300">
     
     <!-- Header Dock & Toggle Minimize 3D -->
@@ -248,10 +239,27 @@
         return window.stageCraftApp;
       }
       await loadSupabaseConfig();
-      const mod = await import('./js/main.js');
-      const app = mod.stageCraftApp || window.stageCraftApp;
+
+      const modulesToCheck = [
+        './js/supabaseService.js?v=3',
+        './js/engine3d/sceneManager.js?v=3',
+        './js/engine3d/venueBuilder.js?v=3',
+        './js/engine3d/characterBuilder.js?v=3',
+        './js/main.js?v=3'
+      ];
+
+      let lastMod = null;
+      for (const path of modulesToCheck) {
+        try {
+          lastMod = await import(path);
+        } catch (e) {
+          throw new Error(`File gagal dimuat [${path}]: ${e.message}`);
+        }
+      }
+
+      const app = lastMod.stageCraftApp || window.stageCraftApp;
       if (!app) {
-        throw new Error('Modul js/main.js tidak mengekspor stageCraftApp. Pastikan file js/main.js sudah di-update.');
+        throw new Error('Modul main.js tidak mengekspor stageCraftApp.');
       }
       window.stageCraftApp = app;
       if (!app.master || !app.db) {
@@ -410,7 +418,6 @@
       }
     }
 
-    // Toggle minimize dock agar panggung 3D terlihat penuh
     let isDockMinimized = false;
     document.getElementById('btn-toggle-dock')?.addEventListener('click', () => {
       isDockMinimized = !isDockMinimized;
@@ -422,7 +429,6 @@
       btn.textContent = isDockMinimized ? 'Buka Panel ▴' : 'Lihat 3D ▾';
     });
 
-    // Bootstrap awal saat halaman dibuka
     (async function bootstrap() {
       try {
         const app = await ensureStageCraftApp();

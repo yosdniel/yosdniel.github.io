@@ -62,7 +62,7 @@ StageCraftApp.prototype.getDefaultState = function (agencyRow) {
     reputation: Number(agencyRow.reputation || 1.0),
     completedConcerts: Number(agencyRow.completed_concerts || 0),
     totalTicketsSold: Number(agencyRow.total_tickets_sold || 0),
-    portalLevel: 0, // 0 = Vendor (potongan 20%), 1 = Basic Web (10%), 2 = Pro Web (5%), 3 = Enterprise (0%)
+    portalLevel: 0,
     claimedMissions: [],
     activeLoan: null,
     activeProposal: null,
@@ -84,7 +84,7 @@ StageCraftApp.prototype.getDefaultState = function (agencyRow) {
 StageCraftApp.prototype.init = async function () {
   var cfg = window.STAGECRAFT_CONFIG || {};
   if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
-    this.showToast('Konfigurasi Supabase belum diisi di index.html!', 'error');
+    this.showToast('Konfigurasi Supabase belum dimuat!', 'error');
     return;
   }
 
@@ -94,7 +94,7 @@ StageCraftApp.prototype.init = async function () {
     this.master = await this.db.loadAllMasterData();
   } catch (err) {
     this.showToast(err.message, 'error');
-    return;
+    throw err;
   }
 
   this._bindNavigationAndCamera();
@@ -116,14 +116,14 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
     this.agency = row;
     localStorage.setItem('stagecraft_active_slug', row.agency_slug);
 
-    var saved = row.save_payload && Object.keys(row.save_payload).length > 0
+    var saved = row.save_payload && Object.keys(row.save_payload).length > 0 && row.save_payload.concert
       ? row.save_payload
       : this.getDefaultState(row);
 
     saved.cash = Number(row.cash);
     saved.reputation = Number(row.reputation);
-    saved.completedConcerts = Number(row.completed_concerts);
-    saved.totalTicketsSold = Number(row.total_tickets_sold);
+    saved.completedConcerts = Number(row.completed_concerts || 0);
+    saved.totalTicketsSold = Number(row.total_tickets_sold || 0);
     this.state = saved;
 
     var onboarding = document.getElementById('onboarding-modal');
@@ -131,6 +131,9 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
 
     var hud = document.getElementById('game-hud');
     if (hud) hud.classList.remove('hidden');
+
+    var founderEl = document.getElementById('hud-founder-name');
+    if (founderEl && row.founder_name) founderEl.textContent = 'CEO: ' + row.founder_name;
 
     var self = this;
     this.db.subscribeAgencyRealtime(row.agency_slug, function (updatedRow) {
@@ -145,13 +148,16 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
     this.rebuild3DScene();
     this.updateHUD();
     this.switchTab(this.activeTab);
-    this.showToast('Selamat datang kembali, ' + row.agency_name + '!', 'success');
+    this.showToast('Selamat datang, ' + row.agency_name + '!', 'success');
   } catch (e) {
     this.showToast('Gagal memuat sesi agensi: ' + e.message, 'error');
+    throw e;
   }
 };
 
 StageCraftApp.prototype._bindNavigationAndCamera = function () {
+  if (this._boundNav) return;
+  this._boundNav = true;
   var self = this;
 
   var camBtns = document.querySelectorAll('[data-cam]');
@@ -262,6 +268,13 @@ StageCraftApp.prototype.updateHUD = function () {
   var cap = venue ? venue.capacity : 220;
   setTxt('hud-tickets', this.state.concert.ticketsSold + ' / ' + cap);
 
+  var badgeEl = document.getElementById('active-project-badge');
+  if (badgeEl) {
+    badgeEl.textContent = this.state.activeProposal
+      ? 'Tender: ' + this.state.activeProposal.event_name
+      : 'Konser Mandiri • ' + (venue ? venue.name : 'Arena');
+  }
+
   var launchBtn = document.getElementById('btn-launch-concert');
   if (launchBtn) {
     var ready = this.state.concert.lineupIds.length > 0;
@@ -323,7 +336,7 @@ StageCraftApp.prototype.renderProposalsAndMissionsTab = function () {
       '<p class="text-[11px] text-slate-400 mt-1">Syarat: Min. ' + activeProp.req_min_tickets + ' tiket terjual, Hype ' + activeProp.req_min_hype + '%, Genre: ' + (activeProp.req_genre || 'Bebas') + '</p>' +
       '</div>';
   } else {
-    propHtml += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">';
+    propHtml += '<div class="grid grid-cols-1 gap-2.5">';
     this.master.proposals.forEach(function (p) {
       var locked = self.state.reputation < Number(p.min_reputation);
       propHtml += '<div class="p-3 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-col justify-between">' +
@@ -345,7 +358,7 @@ StageCraftApp.prototype.renderProposalsAndMissionsTab = function () {
   }
   propHtml += '</div>';
 
-  var missionHtml = '<div><h3 class="text-sm font-bold text-amber-300 uppercase tracking-wider mb-2">🏆 Misi Karier Promotor</h3><div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">';
+  var missionHtml = '<div><h3 class="text-sm font-bold text-amber-300 uppercase tracking-wider mb-2">🏆 Misi Karier Promotor</h3><div class="grid grid-cols-1 gap-2.5">';
   this.master.missions.forEach(function (m) {
     var claimed = self.state.claimedMissions.indexOf(m.id) !== -1;
     var currentVal = 0;
@@ -375,7 +388,7 @@ StageCraftApp.prototype.renderProposalsAndMissionsTab = function () {
 StageCraftApp.prototype.renderVenueAndGearTab = function () {
   var self = this;
   var html = '<h3 class="text-sm font-bold text-sky-300 uppercase tracking-wider mb-2">🏟️ Pilih Venue Konser (Mengubah Arena 3D)</h3>' +
-    '<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-4">';
+    '<div class="grid grid-cols-1 gap-2.5 mb-4">';
 
   this.master.venues.forEach(function (v) {
     var selected = self.state.concert.venueId === v.id;
@@ -402,7 +415,7 @@ StageCraftApp.prototype.renderVenueAndGearTab = function () {
   ];
 
   cats.forEach(function (c) {
-    html += '<h3 class="text-xs font-bold text-indigo-300 uppercase tracking-wider mb-2 mt-3">' + c.label + '</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-2">';
+    html += '<h3 class="text-xs font-bold text-indigo-300 uppercase tracking-wider mb-2 mt-3">' + c.label + '</h3><div class="grid grid-cols-1 gap-2">';
     self.master.equipment.filter(function (e) { return e.category === c.key; }).forEach(function (eq) {
       var isEq = self.state.concert[c.stateKey] === eq.id;
       html += '<div class="p-2.5 rounded-xl border ' + (isEq ? 'bg-indigo-950/60 border-indigo-400' : 'bg-slate-900/80 border-slate-800') + ' flex justify-between items-center gap-2">' +
@@ -428,9 +441,9 @@ StageCraftApp.prototype.renderArtistsTab = function () {
 
   var html = '<div class="flex flex-wrap justify-between items-center gap-2 mb-3">' +
     '<div><h3 class="text-sm font-bold text-sky-300 uppercase tracking-wider">🎤 Line-Up Artis Konser (' + lineup.length + ' / 5 Slot)</h3>' +
-    '<p class="text-[11px] text-slate-400">Artis <span class="text-amber-300 font-bold">MYTHIC ELUSIVE</span> sulit di-booking (peluang lobi rendah), namun melipatgandakan kontrak sponsor & membuka Sponsor Sultan!</p></div>' +
+    '<p class="text-[11px] text-slate-400">Artis <span class="text-amber-300 font-bold">MYTHIC ELUSIVE</span> sulit di-booking, namun melipatgandakan kontrak sponsor & membuka Sponsor Sultan!</p></div>' +
     '<div class="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-300 font-bold">Pengali Sponsor Aktif: ' + this.getSponsorMultiplier().toFixed(2) + 'x</div>' +
-    '</div><div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">';
+    '</div><div class="grid grid-cols-1 gap-2.5">';
 
   this.master.artists.forEach(function (a) {
     var booked = self.state.concert.lineupIds.indexOf(a.id) !== -1;
@@ -480,7 +493,7 @@ StageCraftApp.prototype.renderSponsorsAndBankTab = function () {
   var html = '<div class="mb-4"><div class="flex justify-between items-center mb-2">' +
     '<h3 class="text-sm font-bold text-emerald-300 uppercase tracking-wider">🤝 Kontrak Sponsor Konser</h3>' +
     '<span class="text-xs text-amber-300 font-bold">Bonus Pengali Artis: ' + mult.toFixed(2) + 'x</span></div>' +
-    '<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">';
+    '<div class="grid grid-cols-1 gap-2.5">';
 
   this.master.sponsors.forEach(function (sp) {
     var signed = self.state.concert.sponsorIds.indexOf(sp.id) !== -1;
@@ -514,7 +527,7 @@ StageCraftApp.prototype.renderSponsorsAndBankTab = function () {
       '<button data-repay-loan="1" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Lunasi Sekarang</button>' +
       '</div>';
   } else {
-    html += '<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">';
+    html += '<div class="grid grid-cols-1 gap-2.5">';
     this.master.banks.forEach(function (b) {
       var locked = self.state.reputation < Number(b.min_reputation);
       html += '<div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">' +
@@ -545,7 +558,7 @@ StageCraftApp.prototype.renderTicketsAndWebTab = function () {
   var lvl = this.state.portalLevel || 0;
   var currentFeePct = Math.round(feeRates[lvl] * 100);
 
-  return '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
+  return '<div class="space-y-3">' +
     '<div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800">' +
     '<h3 class="text-xs font-bold text-sky-300 uppercase tracking-wider mb-2">🎟️ Pengaturan Harga & Promosi Tiket</h3>' +
     '<div class="text-xs text-slate-300 mb-2">Harga Tiket Saat Ini: <strong class="text-emerald-400 text-sm">' + this.formatIDR(c.ticketPrice) + '</strong></div>' +
@@ -583,7 +596,7 @@ StageCraftApp.prototype.renderTopupAndLeaderboardTab = function () {
     { name: 'Paket Tur Stadion Sultan', idr: 50000, reward: 1000000000 }
   ];
 
-  var html = '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
+  var html = '<div class="space-y-3">' +
     '<div><h3 class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💳 Suntikan Modal Instan (QRIS)</h3><div class="space-y-2">';
 
   var self = this;
@@ -625,7 +638,6 @@ StageCraftApp.prototype.loadLeaderboardAsync = async function () {
 StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
   var self = this;
 
-  // 1. Ambil Tender
   panel.querySelectorAll('[data-accept-proposal]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-accept-proposal');
@@ -639,7 +651,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 2. Klaim Misi
   panel.querySelectorAll('[data-claim-mission]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-claim-mission');
@@ -653,7 +664,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 3. Sewa Venue
   panel.querySelectorAll('[data-select-venue]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-select-venue');
@@ -671,7 +681,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 4. Pasang Equipment 3D
   panel.querySelectorAll('[data-buy-eq]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-buy-eq');
@@ -691,7 +700,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 5. Kontrak / Lobi Artis (Termasuk Mekanik Langka Mythic Elusive)
   panel.querySelectorAll('[data-book-artist]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-book-artist');
@@ -730,7 +738,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 6. Teken Kontrak Sponsor (Dengan Pengali Artis Langka & Sponsor Sultan)
   panel.querySelectorAll('[data-sign-sponsor]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-sign-sponsor');
@@ -746,7 +753,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 7. Pinjaman & Pelunasan Bank
   panel.querySelectorAll('[data-take-loan]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var id = this.getAttribute('data-take-loan');
@@ -780,7 +786,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 8. Harga Tiket, Kampanye Promo, & Upgrade Website Pribadi
   panel.querySelectorAll('[data-ticket-delta]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var delta = Number(this.getAttribute('data-ticket-delta'));
@@ -823,7 +828,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
     });
   });
 
-  // 9. Top-Up QRIS
   panel.querySelectorAll('[data-topup-idx]').forEach(function (btn) {
     btn.addEventListener('click', async function () {
       var idx = Number(this.getAttribute('data-topup-idx'));
@@ -892,7 +896,6 @@ StageCraftApp.prototype.sellDailyTickets = function (demandBoost) {
 StageCraftApp.prototype.advanceDay = function () {
   this.state.day += 1;
 
-  // Cicilan Pinjaman Bank
   if (this.state.activeLoan) {
     var pay = Math.min(this.state.activeLoan.remaining, this.state.activeLoan.dailyInstallment);
     this.state.cash -= pay;
@@ -904,7 +907,6 @@ StageCraftApp.prototype.advanceDay = function () {
     }
   }
 
-  // Trigger Random Daily Event dari Database
   var dailyEvents = this.master.events.filter(function (e) { return e.event_scope === 'DAILY'; });
   var demandMult = 1.0;
   if (dailyEvents.length > 0 && Math.random() < 0.65) {
@@ -923,7 +925,7 @@ StageCraftApp.prototype.advanceDay = function () {
   if (this.state.activeProposal && this.state.concert.daysRemaining > 0) {
     this.state.concert.daysRemaining -= 1;
     if (this.state.concert.daysRemaining === 0) {
-      this.showToast('⏰ Hari-H Tender telah tiba! Segera klik "Gelar Konser Live"!', 'warning');
+      this.showToast('⏰ Hari-H Tender telah tiba! Segera klik "Gelar Konser"!', 'warning');
     }
   }
 
@@ -969,7 +971,6 @@ StageCraftApp.prototype.startLiveConcert = function () {
       self.venueBuilder.triggerPyro();
     }
 
-    // Munculkan 1 insiden panggung di tengah konser
     if (progress === 50 && !incidentShown && incidents.length > 0) {
       incidentShown = true;
       var inc = incidents[Math.floor(Math.random() * incidents.length)];
@@ -1019,7 +1020,6 @@ StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
   this.state.reputation = Math.max(1.0, Math.min(5.0, this.state.reputation + totalRepGain));
   this.state.completedConcerts += 1;
 
-  // Pelunasan Tender Klien jika memenuhi syarat
   if (this.state.activeProposal) {
     var p = this.state.activeProposal;
     if (this.state.concert.ticketsSold >= Number(p.req_min_tickets)) {
@@ -1032,7 +1032,6 @@ StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
     this.state.activeProposal = null;
   }
 
-  // Reset persiapan untuk konser berikutnya
   this.state.concert.lineupIds = [];
   this.state.concert.sponsorIds = [];
   this.state.concert.ticketsSold = 0;
@@ -1043,8 +1042,7 @@ StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
   this.syncAndRefresh();
 };
 
-// Inisialisasi Global
-window.stageCraftApp = new StageCraftApp();
-window.addEventListener('DOMContentLoaded', function () {
-  window.stageCraftApp.init();
-});
+var stageCraftApp = new StageCraftApp();
+window.stageCraftApp = stageCraftApp;
+
+export { StageCraftApp, stageCraftApp };

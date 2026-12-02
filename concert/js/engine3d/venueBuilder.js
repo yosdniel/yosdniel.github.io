@@ -1,245 +1,227 @@
-import * as THREE from 'three';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 function VenueBuilder(scene) {
   this.scene = scene;
-  this.group = new THREE.Group();
-  this.scene.add(this.group);
+  this.rootGroup = new THREE.Group();
+  this.scene.add(this.rootGroup);
 
-  this.beams = [];
+  this.spotlights = [];
+  this.ledScreens = [];
   this.pyroParticles = [];
-  this.ledScreenMesh = null;
   this.isLiveMode = false;
-  this.lightColor = new THREE.Color(0x38bdf8);
-
-  this.buildDefaultShowcase();
 }
 
 VenueBuilder.prototype.clear = function () {
-  while (this.group.children.length > 0) {
-    this.group.remove(this.group.children[0]);
+  while (this.rootGroup.children.length > 0) {
+    var obj = this.rootGroup.children[0];
+    this.rootGroup.remove(obj);
   }
-  this.beams = [];
+  this.spotlights = [];
+  this.ledScreens = [];
   this.pyroParticles = [];
-  this.ledScreenMesh = null;
-};
-
-VenueBuilder.prototype.buildDefaultShowcase = function () {
-  this.buildArena({
-    venue: { venue_type: 'outdoor', width_m: 26, depth_m: 34 },
-    stageTier: 2,
-    soundTier: 2,
-    lightingTier: 2,
-    lightColorHex: '#38bdf8'
-  });
 };
 
 VenueBuilder.prototype.buildArena = function (opts) {
   this.clear();
 
-  var venue = (opts && opts.venue) || { venue_type: 'outdoor', width_m: 26, depth_m: 34 };
-  var stageTier = (opts && opts.stageTier) || 1;
-  var soundTier = (opts && opts.soundTier) || 1;
-  var lightingTier = (opts && opts.lightingTier) || 1;
-  var hex = (opts && opts.lightColorHex) || '#38bdf8';
-  this.lightColor = new THREE.Color(hex);
+  var venue = opts.venue || {};
+  var stageTier = opts.stageTier || 1;
+  var soundTier = opts.soundTier || 1;
+  var lightingTier = opts.lightingTier || 1;
+  var lightColorHex = opts.lightColorHex || '#38bdf8';
 
-  var w = Math.min(86, Math.max(18, venue.width_m || 26));
-  var d = Math.min(110, Math.max(24, venue.depth_m || 34));
+  var arenaW = Number(venue.arena_width || 26);
+  var arenaD = Number(venue.arena_depth || 34);
+  var floorColor = new THREE.Color(venue.floor_color_hex || '#1e293b');
+  var accentColor = new THREE.Color(venue.accent_color_hex || '#38bdf8');
+  var lightColor = new THREE.Color(lightColorHex);
 
-  // 1. Lantai Arena
-  var floorGeo = new THREE.PlaneGeometry(w, d);
+  // 1. Lantai Arena Konser
+  var floorGeo = new THREE.BoxGeometry(arenaW + 14, 0.6, arenaD + 16);
   var floorMat = new THREE.MeshStandardMaterial({
-    color: venue.venue_type === 'stadium' ? 0x064e3b : 0x0f172a,
-    roughness: 0.75,
-    metalness: 0.2
+    color: floorColor,
+    roughness: 0.72,
+    metalness: 0.15
   });
-  var floor = new THREE.Mesh(floorGeo, floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  this.group.add(floor);
+  var floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.position.set(0, -0.3, 4);
+  floorMesh.receiveShadow = true;
+  this.rootGroup.add(floorMesh);
 
-  // 2. Dinding Pembatas / Tribun Stadion
-  if (venue.venue_type === 'indoor' || venue.venue_type === 'stadium') {
-    var wallHeight = venue.venue_type === 'stadium' ? 9 : 7;
-    var wallMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.6,
-      transparent: true,
-      opacity: 0.55
-    });
+  // 2. Pembatas Barikade Arena (FOH & Penonton)
+  var barrierMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 });
+  var sideWallGeo = new THREE.BoxGeometry(0.4, 1.4, arenaD);
+  var leftWall = new THREE.Mesh(sideWallGeo, barrierMat);
+  leftWall.position.set(-arenaW / 2 - 1, 0.7, 5);
+  var rightWall = leftWall.clone();
+  rightWall.position.x = arenaW / 2 + 1;
+  this.rootGroup.add(leftWall, rightWall);
 
-    var leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, wallHeight, d), wallMat);
-    leftWall.position.set(-w / 2, wallHeight / 2, 0);
-    this.group.add(leftWall);
-
-    var rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, wallHeight, d), wallMat);
-    rightWall.position.set(w / 2, wallHeight / 2, 0);
-    this.group.add(rightWall);
-
-    var backWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, 0.8), wallMat);
-    backWall.position.set(0, wallHeight / 2, d / 2);
-    this.group.add(backWall);
-  }
-
-  // 3. Panggung Utama (Skala berubah sesuai stageTier 1 - 4)
-  var stageW = Math.min(w * 0.72, 10 + stageTier * 3.2);
-  var stageD = 6 + stageTier * 1.4;
-  var stageH = 1.2 + stageTier * 0.25;
-  var stageZ = -d / 2 + stageD / 2 + 2;
+  // 3. Panggung Utama (Skala berubah sesuai Stage Tier 1 - 4)
+  var stageW = Math.min(arenaW - 2, 11 + stageTier * 4.5);
+  var stageD = 7 + stageTier * 1.5;
+  var stageH = 1.4 + stageTier * 0.35;
+  var stageZ = -arenaD / 2 + 2;
 
   var deckGeo = new THREE.BoxGeometry(stageW, stageH, stageD);
-  var deckMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
-  var deck = new THREE.Mesh(deckGeo, deckMat);
-  deck.position.set(0, stageH / 2, stageZ);
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  this.group.add(deck);
+  var deckMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+  var deckMesh = new THREE.Mesh(deckGeo, deckMat);
+  deckMesh.position.set(0, stageH / 2, stageZ);
+  deckMesh.castShadow = true;
+  deckMesh.receiveShadow = true;
+  this.rootGroup.add(deckMesh);
 
-  // Strip Neon di Bibir Panggung
-  var trimGeo = new THREE.BoxGeometry(stageW + 0.1, 0.16, 0.18);
-  var trimMat = new THREE.MeshBasicMaterial({ color: this.lightColor });
-  var trim = new THREE.Mesh(trimGeo, trimMat);
-  trim.position.set(0, stageH, stageZ + stageD / 2);
-  this.group.add(trim);
+  // Lis Neon Panggung
+  var trimGeo = new THREE.BoxGeometry(stageW + 0.15, 0.18, stageD + 0.15);
+  var trimMat = new THREE.MeshBasicMaterial({ color: accentColor });
+  var trimMesh = new THREE.Mesh(trimGeo, trimMat);
+  trimMesh.position.set(0, stageH - 0.08, stageZ);
+  this.rootGroup.add(trimMesh);
 
-  // Catwalk (Jika stageTier >= 2)
-  if (stageTier >= 2) {
-    var catwalkLen = 4 + stageTier * 1.5;
-    var cwMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, stageH * 0.92, catwalkLen),
-      deckMat
-    );
-    cwMesh.position.set(0, (stageH * 0.92) / 2, stageZ + stageD / 2 + catwalkLen / 2);
-    this.group.add(cwMesh);
-  }
+  // 4. Pilar Truss & Atap Rigging
+  var rigH = 6.5 + stageTier * 1.6;
+  var pillarGeo = new THREE.BoxGeometry(0.45, rigH, 0.45);
+  var trussMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.25 });
 
-  // Tiang Rigging & Atap Truss
-  var trussHeight = 6.5 + stageTier * 1.4;
-  var trussMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.25 });
   var corners = [
     [-stageW / 2 + 0.4, stageZ - stageD / 2 + 0.4],
     [stageW / 2 - 0.4, stageZ - stageD / 2 + 0.4],
     [-stageW / 2 + 0.4, stageZ + stageD / 2 - 0.4],
     [stageW / 2 - 0.4, stageZ + stageD / 2 - 0.4]
   ];
-
   for (var i = 0; i < corners.length; i++) {
-    var pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, trussHeight, 0.45), trussMat);
-    pillar.position.set(corners[i][0], stageH + trussHeight / 2, corners[i][1]);
-    this.group.add(pillar);
+    var p = new THREE.Mesh(pillarGeo, trussMat);
+    p.position.set(corners[i][0], stageH + rigH / 2, corners[i][1]);
+    this.rootGroup.add(p);
   }
 
-  var topBeam = new THREE.Mesh(new THREE.BoxGeometry(stageW, 0.5, stageD), trussMat);
-  topBeam.position.set(0, stageH + trussHeight, stageZ);
-  this.group.add(topBeam);
+  var roofBeamGeo = new THREE.BoxGeometry(stageW + 0.6, 0.5, stageD + 0.6);
+  var roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+  var roofMesh = new THREE.Mesh(roofBeamGeo, roofMat);
+  roofMesh.position.set(0, stageH + rigH, stageZ);
+  this.rootGroup.add(roofMesh);
 
-  // LED Videotron Backdrop (Jika stageTier >= 2)
-  if (stageTier >= 2) {
-    var ledW = stageW * (stageTier >= 3 ? 0.88 : 0.65);
-    var ledH = trussHeight * 0.68;
-    var ledGeo = new THREE.PlaneGeometry(ledW, ledH);
-    var ledMat = new THREE.MeshBasicMaterial({
-      color: this.lightColor,
-      transparent: true,
-      opacity: 0.78
-    });
-    this.ledScreenMesh = new THREE.Mesh(ledGeo, ledMat);
-    this.ledScreenMesh.position.set(0, stageH + ledH / 2 + 0.6, stageZ - stageD / 2 + 0.6);
-    this.group.add(this.ledScreenMesh);
-  }
+  // 5. Layar LED Backdrop Raksasa
+  var screenW = stageW * 0.72;
+  var screenH = rigH * 0.62;
+  var screenGeo = new THREE.PlaneGeometry(screenW, screenH);
+  var screenMat = new THREE.MeshBasicMaterial({ color: lightColor, side: THREE.DoubleSide });
+  var screenMesh = new THREE.Mesh(screenGeo, screenMat);
+  screenMesh.position.set(0, stageH + screenH / 2 + 0.8, stageZ - stageD / 2 + 0.65);
+  this.rootGroup.add(screenMesh);
+  this.ledScreens.push(screenMesh);
 
-  // 4. Sound System Line Array (Kiri & Kanan Panggung)
-  var arrayCount = 2 + soundTier * 2;
-  var speakerMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.3, metalness: 0.7 });
-  var sides = [-1, 1];
-  for (var s = 0; s < sides.length; s++) {
-    var sideX = sides[s] * (stageW / 2 + 1.3);
-    for (var b = 0; b < arrayCount; b++) {
-      var box = new THREE.Mesh(new THREE.BoxGeometry(1.1 + soundTier * 0.15, 0.52, 0.85), speakerMat);
-      box.position.set(sideX, stageH + trussHeight - 1.2 - b * 0.58, stageZ + stageD / 2 - 0.5);
-      box.rotation.x = b * 0.04;
-      this.group.add(box);
+  // 6. Menara Line-Array Sound System (Kiri & Kanan Panggung)
+  var speakerCount = 2 + soundTier * 2;
+  var spkGeo = new THREE.BoxGeometry(1.1 + soundTier * 0.2, 0.65, 0.9);
+  var spkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.5, metalness: 0.4 });
+
+  for (var side = -1; side <= 1; side += 2) {
+    var xPos = side * (stageW / 2 + 1.3);
+    for (var s = 0; s < speakerCount; s++) {
+      var spk = new THREE.Mesh(spkGeo, spkMat);
+      spk.position.set(xPos, stageH + rigH - 1.2 - s * 0.72, stageZ + stageD / 4);
+      this.rootGroup.add(spk);
     }
   }
 
-  // 5. Moving Head Light Beams (Jumlah meningkat sesuai lightingTier)
+  // 7. Lampu Sorot Moving Head (Jumlah & Warna sesuai Lighting Tier)
   var beamCount = 2 + lightingTier * 2;
-  var beamGeo = new THREE.ConeGeometry(1.8, 16, 16, 1, true);
-  beamGeo.translate(0, -8, 0);
-  var beamMat = new THREE.MeshBasicMaterial({
-    color: this.lightColor,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
+  for (var b = 0; b < beamCount; b++) {
+    var ratio = beamCount === 1 ? 0 : (b / (beamCount - 1)) * 2 - 1;
+    var bx = ratio * (stageW * 0.42);
 
-  for (var l = 0; l < beamCount; l++) {
-    var ratio = beamCount > 1 ? l / (beamCount - 1) - 0.5 : 0;
-    var beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.position.set(ratio * (stageW * 0.85), stageH + trussHeight - 0.3, stageZ + stageD / 2 - 0.4);
-    this.group.add(beamMesh);
-    this.beams.push({
-      mesh: beamMesh,
-      phase: l * 0.9
+    var spot = new THREE.SpotLight(lightColor, 6 + lightingTier * 3, 55, Math.PI / 6, 0.45, 1);
+    spot.position.set(bx, stageH + rigH - 0.3, stageZ + stageD / 2 - 0.5);
+    spot.target.position.set(bx * 0.6, 1, stageZ + 10);
+    this.rootGroup.add(spot);
+    this.rootGroup.add(spot.target);
+
+    var coneGeo = new THREE.ConeGeometry(2.4, 16, 16, 1, true);
+    var coneMat = new THREE.MeshBasicMaterial({
+      color: lightColor,
+      transparent: true,
+      opacity: 0.11,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    var coneMesh = new THREE.Mesh(coneGeo, coneMat);
+    coneMesh.position.set(bx, stageH + rigH - 8, stageZ + 3.5);
+    coneMesh.rotation.x = -0.35;
+    this.rootGroup.add(coneMesh);
+
+    this.spotlights.push({
+      light: spot,
+      cone: coneMesh,
+      baseX: bx,
+      phase: b * 1.15
     });
   }
 
+  // 8. Booth FOH (Front of House Mixer) di tengah belakang arena
+  var fohGeo = new THREE.BoxGeometry(3.6, 1.2, 2.2);
+  var fohMesh = new THREE.Mesh(fohGeo, deckMat);
+  fohMesh.position.set(0, 0.6, arenaD / 2 - 1);
+  this.rootGroup.add(fohMesh);
+
   return {
-    stageY: stageH,
-    stageZ: stageZ,
+    arenaW: arenaW,
+    arenaD: arenaD,
     stageW: stageW,
     stageD: stageD,
-    arenaW: w,
-    arenaD: d
+    stageY: stageH,
+    stageZ: stageZ
   };
 };
 
 VenueBuilder.prototype.triggerPyro = function () {
-  var colors = [0xf43f5e, 0xf59e0b, 0x38bdf8, 0xa855f7, 0x10b981];
+  var sparkGeo = new THREE.SphereGeometry(0.18, 6, 6);
   for (var i = 0; i < 36; i++) {
-    var pGeo = new THREE.SphereGeometry(0.18, 6, 6);
-    var pMat = new THREE.MeshBasicMaterial({
-      color: colors[i % colors.length]
+    var sparkMat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xf59e0b : 0xf43f5e
     });
-    var particle = new THREE.Mesh(pGeo, pMat);
-    particle.position.set((Math.random() - 0.5) * 14, 9 + Math.random() * 5, -12 + (Math.random() - 0.5) * 6);
-    this.group.add(particle);
+    var mesh = new THREE.Mesh(sparkGeo, sparkMat);
+    mesh.position.set((Math.random() - 0.5) * 14, 2.2, -10 + (Math.random() - 0.5) * 4);
+    this.rootGroup.add(mesh);
+
     this.pyroParticles.push({
-      mesh: particle,
-      vx: (Math.random() - 0.5) * 10,
-      vy: 4 + Math.random() * 7,
-      vz: (Math.random() - 0.5) * 10,
-      life: 1.4
+      mesh: mesh,
+      vx: (Math.random() - 0.5) * 8,
+      vy: 7 + Math.random() * 9,
+      vz: (Math.random() - 0.5) * 6,
+      life: 1.2 + Math.random() * 0.6
     });
   }
 };
 
 VenueBuilder.prototype.update = function (elapsed, dt) {
-  var speed = this.isLiveMode ? 2.8 : 1.1;
-  for (var i = 0; i < this.beams.length; i++) {
-    var b = this.beams[i];
-    b.mesh.rotation.z = Math.sin(elapsed * speed + b.phase) * 0.55;
-    b.mesh.rotation.x = 0.35 + Math.cos(elapsed * (speed * 0.8) + b.phase) * 0.3;
+  var speed = this.isLiveMode ? 2.6 : 0.9;
+
+  for (var i = 0; i < this.spotlights.length; i++) {
+    var item = this.spotlights[i];
+    var swing = Math.sin(elapsed * speed + item.phase) * 0.38;
+    item.cone.rotation.z = swing;
+    item.light.target.position.x = item.baseX + swing * 12;
   }
 
-  if (this.ledScreenMesh && this.isLiveMode) {
-    var pulse = 0.65 + Math.sin(elapsed * 6) * 0.25;
-    this.ledScreenMesh.material.opacity = pulse;
+  for (var j = 0; j < this.ledScreens.length; j++) {
+    var hue = ((elapsed * (this.isLiveMode ? 0.18 : 0.04)) % 1);
+    this.ledScreens[j].material.color.setHSL(hue, 0.78, this.isLiveMode ? 0.55 : 0.32);
   }
 
-  for (var j = this.pyroParticles.length - 1; j >= 0; j--) {
-    var p = this.pyroParticles[j];
+  for (var k = this.pyroParticles.length - 1; k >= 0; k--) {
+    var p = this.pyroParticles[k];
     p.life -= dt;
-    p.vy -= 9.8 * dt;
+    p.vy -= 14 * dt;
     p.mesh.position.x += p.vx * dt;
     p.mesh.position.y += p.vy * dt;
     p.mesh.position.z += p.vz * dt;
     p.mesh.scale.setScalar(Math.max(0.01, p.life));
+
     if (p.life <= 0) {
-      this.group.remove(p.mesh);
-      this.pyroParticles.splice(j, 1);
+      this.rootGroup.remove(p.mesh);
+      this.pyroParticles.splice(k, 1);
     }
   }
 };

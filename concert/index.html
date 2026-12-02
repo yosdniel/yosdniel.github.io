@@ -167,7 +167,7 @@
       </button>
     </div>
 
-    <!-- Navigasi Tab (Disinkronkan dengan data-tab di main.js) -->
+    <!-- Navigasi Tab -->
     <nav id="main-tabs" class="flex items-center gap-1 px-3 py-2 border-b border-slate-800/80 overflow-x-auto no-scrollbar shrink-0">
       <button type="button" data-tab="proposals" class="tab-btn min-h-[36px] px-3 py-1.5 rounded-xl border border-transparent text-xs font-bold whitespace-nowrap transition">
         📋 Tender & Misi
@@ -189,7 +189,7 @@
       </button>
     </nav>
 
-    <!-- Area Konten Dinamis (ID disinkronkan menjadi tab-content-panel) -->
+    <!-- Area Konten Dinamis -->
     <div id="tab-content-panel" class="p-4 overflow-y-auto custom-scrollbar space-y-4 flex-1 pb-6">
       <div class="text-xs text-slate-400 text-center py-6">Memuat data panggung & Supabase...</div>
     </div>
@@ -243,6 +243,23 @@
       return window.STAGECRAFT_CONFIG;
     }
 
+    async function ensureStageCraftApp() {
+      if (window.stageCraftApp && window.stageCraftApp.db && window.stageCraftApp.master) {
+        return window.stageCraftApp;
+      }
+      await loadSupabaseConfig();
+      const mod = await import('./js/main.js');
+      const app = mod.stageCraftApp || window.stageCraftApp;
+      if (!app) {
+        throw new Error('Modul js/main.js tidak mengekspor stageCraftApp. Pastikan file js/main.js sudah di-update.');
+      }
+      window.stageCraftApp = app;
+      if (!app.master || !app.db) {
+        await app.init();
+      }
+      return app;
+    }
+
     function renderOnboarding(mode = 'register') {
       const overlay = document.getElementById('onboarding-modal');
       const card = document.getElementById('onboarding-card');
@@ -269,7 +286,7 @@
           <form id="form-register" class="space-y-3.5">
             <div>
               <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">Nama Founder / CEO</label>
-              <input id="inp-founder" type="text" required maxlength="32" placeholder="Contoh: Yosua Daniel"
+              <input id="inp-founder" type="text" required maxlength="32" placeholder="Contoh: Budiawan Sutarjo"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white" />
             </div>
             <div>
@@ -336,8 +353,11 @@
 
             if (error) throw error;
 
+            localStorage.setItem('stagecraft_active_slug', slug);
             document.getElementById('hud-founder-name').textContent = 'CEO: ' + founderName;
-            await window.stageCraftApp.bootAgencySession(slug);
+
+            const app = await ensureStageCraftApp();
+            await app.bootAgencySession(slug);
           } catch (err) {
             errEl.textContent = 'Gagal mendaftar: ' + err.message;
             errEl.classList.remove('hidden');
@@ -373,12 +393,13 @@
           btn.textContent = 'Mencari di Cloud...';
 
           try {
-            const row = await window.stageCraftApp.db.getAgencyByIdentifier(idVal);
+            const app = await ensureStageCraftApp();
+            const row = await app.db.getAgencyByIdentifier(idVal);
             if (!row) {
               throw new Error('Data agensi tidak ditemukan. Periksa kembali UID atau Slug.');
             }
             document.getElementById('hud-founder-name').textContent = 'CEO: ' + row.founder_name;
-            await window.stageCraftApp.bootAgencySession(row.agency_slug);
+            await app.bootAgencySession(row.agency_slug);
           } catch (err) {
             errEl.textContent = err.message;
             errEl.classList.remove('hidden');
@@ -401,34 +422,23 @@
       btn.textContent = isDockMinimized ? 'Buka Panel ▴' : 'Lihat 3D ▾';
     });
 
-    // Jalankan inisialisasi Config -> Engine 3D (main.js) -> Sesi Agensi
+    // Bootstrap awal saat halaman dibuka
     (async function bootstrap() {
       try {
-        await loadSupabaseConfig();
-        await import('./js/main.js');
-        await window.stageCraftApp.init();
-
-        // Migrasi otomatis jika sebelumnya tersimpan di key lama stagecraft_3d_save
-        if (!localStorage.getItem('stagecraft_active_slug')) {
-          const oldSave = localStorage.getItem('stagecraft_3d_save');
-          if (oldSave) {
-            try {
-              const parsed = JSON.parse(oldSave);
-              if (parsed?.agency?.agencySlug) {
-                await window.stageCraftApp.bootAgencySession(parsed.agency.agencySlug);
-              }
-            } catch {}
-          }
-        }
-
-        if (window.stageCraftApp.agency) {
-          document.getElementById('hud-founder-name').textContent = 'CEO: ' + window.stageCraftApp.agency.founder_name;
+        const app = await ensureStageCraftApp();
+        if (app.agency) {
+          document.getElementById('hud-founder-name').textContent = 'CEO: ' + app.agency.founder_name;
         } else {
-          renderOnboarding('login');
+          renderOnboarding('register');
         }
       } catch (err) {
         console.error('Bootstrap error:', err);
-        renderOnboarding('login');
+        renderOnboarding('register');
+        const errEl = document.getElementById('reg-error');
+        if (errEl) {
+          errEl.textContent = 'Info Sistem: ' + err.message;
+          errEl.classList.remove('hidden');
+        }
       }
     })();
   </script>

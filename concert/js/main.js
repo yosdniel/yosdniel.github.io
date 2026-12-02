@@ -1,7 +1,7 @@
-import { SceneManager } from './engine3d/sceneManager.js';
-import { VenueBuilder } from './engine3d/venueBuilder.js';
-import { CharacterBuilder } from './engine3d/characterBuilder.js';
-import { SupabaseService } from './supabaseService.js';
+import { SceneManager } from './engine3d/sceneManager.js?v=3';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=3';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=3';
+import { SupabaseService } from './supabaseService.js?v=3';
 
 function StageCraftApp() {
   this.master = null;
@@ -318,9 +318,6 @@ StageCraftApp.prototype.switchTab = function (tabName) {
   this._bindDynamicTabActions(panel);
 };
 
-// =========================================================================
-// TAB 1: TENDER KLIEN & MISI KARIER
-// =========================================================================
 StageCraftApp.prototype.renderProposalsAndMissionsTab = function () {
   var self = this;
   var activeProp = this.state.activeProposal;
@@ -382,9 +379,6 @@ StageCraftApp.prototype.renderProposalsAndMissionsTab = function () {
   return propHtml + missionHtml;
 };
 
-// =========================================================================
-// TAB 2: VENUE & PRODUCTION GEAR (3D STAGE, SOUND, LIGHTING)
-// =========================================================================
 StageCraftApp.prototype.renderVenueAndGearTab = function () {
   var self = this;
   var html = '<h3 class="text-sm font-bold text-sky-300 uppercase tracking-wider mb-2">🏟️ Pilih Venue Konser (Mengubah Arena 3D)</h3>' +
@@ -432,9 +426,6 @@ StageCraftApp.prototype.renderVenueAndGearTab = function () {
   return html;
 };
 
-// =========================================================================
-// TAB 3: LINE-UP ARTIS (LOKAL, HIDDEN GEM, MANCANEGARA & MYTHIC ELUSIVE)
-// =========================================================================
 StageCraftApp.prototype.renderArtistsTab = function () {
   var self = this;
   var lineup = this.getLineupArtists();
@@ -482,9 +473,6 @@ StageCraftApp.prototype.renderArtistsTab = function () {
   return html;
 };
 
-// =========================================================================
-// TAB 4: SPONSOR (CO-SPONSOR, MAIN SPONSOR, SOVEREIGN SULTAN) & BANK
-// =========================================================================
 StageCraftApp.prototype.renderSponsorsAndBankTab = function () {
   var self = this;
   var mult = this.getSponsorMultiplier();
@@ -547,9 +535,6 @@ StageCraftApp.prototype.renderSponsorsAndBankTab = function () {
   return html;
 };
 
-// =========================================================================
-// TAB 5: TIKET, PROMOSI & WEBSITE TICKETING PRIBADI AGENSI
-// =========================================================================
 StageCraftApp.prototype.renderTicketsAndWebTab = function () {
   var c = this.state.concert;
   var venue = this.getSelectedVenue();
@@ -586,9 +571,6 @@ StageCraftApp.prototype.renderTicketsAndWebTab = function () {
     '</div></div>';
 };
 
-// =========================================================================
-// TAB 6: TOP-UP KAS QRIS & GLOBAL LEADERBOARD
-// =========================================================================
 StageCraftApp.prototype.renderTopupAndLeaderboardTab = function () {
   var packages = [
     { name: 'Paket Modal Pemula', idr: 10000, reward: 50000000 },
@@ -632,9 +614,6 @@ StageCraftApp.prototype.loadLeaderboardAsync = async function () {
   }
 };
 
-// =========================================================================
-// BINDING AKSI TOMBOL DI DALAM TAB
-// =========================================================================
 StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
   var self = this;
 
@@ -863,9 +842,6 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
   });
 };
 
-// =========================================================================
-// SIMULASI HARIAN (PENJUALAN TIKET & RANDOM EVENT)
-// =========================================================================
 StageCraftApp.prototype.sellDailyTickets = function (demandBoost) {
   var venue = this.getSelectedVenue();
   var lineup = this.getLineupArtists();
@@ -932,9 +908,6 @@ StageCraftApp.prototype.advanceDay = function () {
   this.syncAndRefresh();
 };
 
-// =========================================================================
-// KONSER LIVE 3D (EUFORIA PENONTON, KEMBANG API, & INSIDEN REALTIME)
-// =========================================================================
 StageCraftApp.prototype.startLiveConcert = function () {
   if (this.state.concert.lineupIds.length === 0) {
     this.showToast('Kontrak minimal 1 artis terlebih dahulu!', 'error');

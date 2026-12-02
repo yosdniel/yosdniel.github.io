@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>StageCraft 3D — Simulasi Promotor Konser & Festival</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased overflow-hidden select-none">
+
+  <!-- 1. KANVAS PANGGUNG 3D FULLSCREEN -->
+  <div id="canvas-container" class="fixed inset-0 z-0 w-full h-[100dvh] touch-none"></div>
+
+  <!-- 2. TOP HUD BAR -->
+  <header id="top-hud" class="fixed top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2 md:px-6 md:pt-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      
+      <!-- Identitas Agensi, UID & Founder -->
+      <div class="glass-panel pointer-events-auto flex items-center gap-2.5 px-3 py-2 rounded-2xl border border-sky-400/25">
+        <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-base font-bold shadow-md shrink-0">
+          🎪
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 id="hud-agency-name" class="text-xs md:text-sm font-extrabold text-white truncate max-w-[115px] sm:max-w-[175px]">
+              Agensi EO
+            </h1>
+            <span id="hud-reputation" class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30">
+              ⭐ 1.0
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5 text-[10px] md:text-xs text-slate-400">
+            <span id="hud-founder-name" class="truncate max-w-[100px]">CEO: Founder</span>
+            <span>•</span>
+            <span id="hud-uid" class="font-mono text-sky-400">UID: ------</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saldo Kas, Hari ke-H & Tombol Lanjut Hari -->
+      <div class="glass-panel pointer-events-auto flex items-center gap-2 sm:gap-4 px-3 py-2 rounded-2xl border border-slate-700/60 ml-auto md:ml-0">
+        <div>
+          <span class="block text-[9px] uppercase tracking-wider text-slate-400">Kas Agensi</span>
+          <span id="hud-cash" class="font-mono text-xs md:text-sm font-bold text-emerald-400">
+            Rp 25.000.000
+          </span>
+        </div>
+        <div class="h-6 w-px bg-slate-800"></div>
+        <div>
+          <span class="block text-[9px] uppercase tracking-wider text-slate-400">Jadwal</span>
+          <span id="hud-day" class="font-mono text-xs md:text-sm font-bold text-sky-400">
+            H-14
+          </span>
+        </div>
+        <button id="btn-next-day" class="min-h-[38px] px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-xs font-bold text-white shadow-lg shadow-sky-500/20 active:scale-95 transition">
+          Lanjut Hari ⏭
+        </button>
+      </div>
+    </div>
+
+    <!-- Bar Kontrol Kamera 3D & Audio -->
+    <div class="max-w-7xl mx-auto mt-2 flex items-center justify-between gap-2">
+      <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+        <button data-cam="overview" class="cam-btn active-cam px-2.5 py-1 rounded-lg text-[11px] font-semibold glass-panel border border-sky-400/30 text-sky-300 whitespace-nowrap">
+          🎥 Arena
+        </button>
+        <button data-cam="stage" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold glass-panel border border-slate-700/60 text-slate-300 whitespace-nowrap">
+          🎸 Panggung
+        </button>
+        <button data-cam="crowd" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold glass-panel border border-slate-700/60 text-slate-300 whitespace-nowrap">
+          🙌 Penonton
+        </button>
+        <button id="btn-toggle-audio" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold glass-panel border border-slate-700/60 text-slate-300 whitespace-nowrap">
+          🔇 Audio
+        </button>
+      </div>
+
+      <button id="btn-reset-save" class="pointer-events-auto px-2.5 py-1 rounded-lg text-[10px] font-medium glass-panel border border-rose-500/30 text-rose-300 hover:bg-rose-950/40 whitespace-nowrap">
+        Ganti / Reset Agensi
+      </button>
+    </div>
+  </header>
+
+  <!-- 3. TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="fixed top-28 md:top-24 inset-x-3 md:inset-x-auto md:right-6 z-30 flex flex-col gap-2 pointer-events-none max-w-md ml-auto"></div>
+
+  <!-- 4. LIVE CONCERT CONTROL DECK (Saat Hari-H Live) -->
+  <section id="live-control-deck" class="hidden fixed bottom-3 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[640px] z-30 glass-panel rounded-2xl border border-indigo-400/30 p-3.5 shadow-2xl"></section>
+
+  <!-- 5. MAIN MANAGEMENT DOCK (Bottom-Sheet di Mobile, Floating Left Dock di Desktop) -->
+  <main id="management-dock" class="fixed bottom-0 inset-x-0 md:inset-x-auto md:left-6 md:bottom-6 md:w-[470px] lg:w-[510px] z-20 flex flex-col max-h-[68dvh] md:max-h-[76dvh] glass-panel rounded-t-3xl md:rounded-3xl border-t md:border border-sky-400/25 shadow-2xl transition-all duration-300">
+    
+    <!-- Header Dock & Toggle Minimize 3D -->
+    <div id="dock-header-bar" class="flex items-center justify-between px-4 pt-2.5 pb-2 border-b border-slate-800/80 cursor-pointer">
+      <div class="flex items-center gap-2">
+        <span class="h-1.5 w-8 rounded-full bg-slate-600 md:hidden"></span>
+        <span id="active-project-badge" class="text-xs font-bold text-sky-300 truncate max-w-[235px]">
+          Belum Ada Proyek Konser
+        </span>
+      </div>
+      <button id="btn-toggle-dock" class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-[11px] font-semibold text-slate-300 hover:text-white">
+        Lihat 3D ▾
+      </button>
+    </div>
+
+    <!-- Navigasi Tab -->
+    <nav id="main-tabs" class="flex items-center gap-1 px-3 py-2 border-b border-slate-800/80 overflow-x-auto no-scrollbar shrink-0">
+      <button data-tab="proposals" class="tab-btn active-tab min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        📋 Tender & Misi
+      </button>
+      <button data-tab="venue" class="tab-btn min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        🏟️ Venue & Gear
+      </button>
+      <button data-tab="artists" class="tab-btn min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        🎤 Line-Up Artis
+      </button>
+      <button data-tab="finance" class="tab-btn min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        🤝 Sponsor & Bank
+      </button>
+      <button data-tab="tickets" class="tab-btn min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        🎟️ Tiket & Web
+      </button>
+      <button data-tab="store" class="tab-btn min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition">
+        💎 Top-Up & Rank
+      </button>
+    </nav>
+
+    <!-- Area Konten Dinamis -->
+    <div id="tab-content-area" class="p-4 overflow-y-auto custom-scrollbar space-y-4 flex-1 pb-safe"></div>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

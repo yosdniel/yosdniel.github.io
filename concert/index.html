@@ -39,6 +39,12 @@
 
   <!-- 1. KANVAS PANGGUNG 3D FULLSCREEN -->
   <div id="canvas-container" class="fixed inset-0 z-0 w-full h-[100dvh] touch-none"></div>
+  <!-- OVERLAY LOGIN & PENDAFTARAN AGENSI BARU -->
+  <div id="onboarding-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xl overflow-y-auto">
+    <div id="onboarding-card" class="w-full max-w-lg my-auto glass-panel rounded-3xl border border-sky-400/30 p-5 sm:p-7 shadow-2xl">
+      <!-- Konten Form Daftar / Login dirender oleh onboardingUI.js -->
+    </div>
+  </div>
 
   <!-- 2. TOP HUD BAR -->
   <header id="top-hud" class="fixed top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2 md:px-6 md:pt-4 pointer-events-none">

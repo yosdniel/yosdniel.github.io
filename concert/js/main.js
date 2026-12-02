@@ -1,7 +1,7 @@
-import { SceneManager } from './engine3d/sceneManager.js?v=8';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=8';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v=8';
-import { SupabaseService } from './supabaseService.js?v=8';
+import { SceneManager } from './engine3d/sceneManager.js?v=9';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=9';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=9';
+import { SupabaseService } from './supabaseService.js?v=9';
 
 function StageCraftApp() {
   this.master = null;
@@ -54,9 +54,19 @@ StageCraftApp.prototype.showToast = function (msg, type) {
   }, 3600);
 };
 
+StageCraftApp.prototype.getUserRole = function () {
+  return (this.agency && this.agency.role) ? String(this.agency.role).toLowerCase() : 'player';
+};
+
+StageCraftApp.prototype.isStaffAccount = function () {
+  var role = this.getUserRole();
+  return role === 'admin' || role === 'developer';
+};
+
 StageCraftApp.prototype.getDefaultState = function (agencyRow) {
   return {
     day: 1,
+    role: (agencyRow.role || 'player').toLowerCase(),
     cash: Number(agencyRow.cash || 25000000),
     totalNetWorth: Number(agencyRow.total_net_worth || 25000000),
     reputation: Number(agencyRow.reputation || 1.0),
@@ -120,7 +130,9 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
       ? row.save_payload
       : this.getDefaultState(row);
 
+    saved.role = (row.role || 'player').toLowerCase();
     saved.cash = Number(row.cash);
+    saved.totalNetWorth = Math.max(Number(row.total_net_worth || 0), Number(row.cash));
     saved.reputation = Number(row.reputation);
     saved.completedConcerts = Number(row.completed_concerts || 0);
     saved.totalTicketsSold = Number(row.total_tickets_sold || 0);
@@ -135,10 +147,19 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
     var founderEl = document.getElementById('hud-founder-name');
     if (founderEl && row.founder_name) founderEl.textContent = 'CEO: ' + row.founder_name;
 
+    if (this.isStaffAccount()) {
+      this._initAdminConsole();
+    }
+
     var self = this;
     this.db.subscribeAgencyRealtime(row.agency_slug, function (updatedRow) {
       var diff = Number(updatedRow.cash) - self.state.cash;
       self.state.cash = Number(updatedRow.cash);
+      if (updatedRow.role) {
+        self.agency.role = updatedRow.role;
+        self.state.role = String(updatedRow.role).toLowerCase();
+        if (self.isStaffAccount()) self._initAdminConsole();
+      }
       self.updateHUD();
       if (diff > 0) {
         self.showToast('💰 Dana masuk ke kas agensi: +' + self.formatIDR(diff), 'success');
@@ -148,11 +169,133 @@ StageCraftApp.prototype.bootAgencySession = async function (identifier) {
     this.rebuild3DScene();
     this.updateHUD();
     this.switchTab(this.activeTab);
-    this.showToast('Selamat datang, ' + row.agency_name + '!', 'success');
+    this.showToast('Selamat datang, ' + row.agency_name + (this.isStaffAccount() ? ' [' + saved.role.toUpperCase() + ']' : '') + '!', 'success');
   } catch (e) {
     this.showToast('Gagal memuat sesi agensi: ' + e.message, 'error');
     throw e;
   }
+};
+
+/* ============================================================================
+   DEVELOPER & ADMIN CONSOLE (Hak Akses Bertingkat: 'admin' vs 'developer')
+   ============================================================================ */
+StageCraftApp.prototype._initAdminConsole = function () {
+  if (this._adminInitialized) return;
+  this._adminInitialized = true;
+
+  var self = this;
+  var role = this.getUserRole();
+  var isDev = role === 'developer';
+  var roleLabel = role.toUpperCase();
+
+  var uidBadge = document.getElementById('hud-uid-badge');
+  if (uidBadge && uidBadge.parentNode && !document.getElementById('btn-open-admin')) {
+    var devBtn = document.createElement('button');
+    devBtn.id = 'btn-open-admin';
+    devBtn.type = 'button';
+    devBtn.className = isDev
+      ? 'ml-1.5 px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer'
+      : 'ml-1.5 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer';
+    devBtn.textContent = '⚡ ' + roleLabel;
+    uidBadge.parentNode.appendChild(devBtn);
+  }
+
+  var cashButtonsHtml = isDev
+    ? '<div class="grid grid-cols-3 gap-2">' +
+        '<button type="button" data-adm-cash="50000000" class="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold">+50 Juta</button>' +
+        '<button type="button" data-adm-cash="500000000" class="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold">+500 Juta</button>' +
+        '<button type="button" data-adm-cash="5000000000" class="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold">+5 Miliar</button>' +
+      '</div>'
+    : '<div class="grid grid-cols-1 gap-2">' +
+        '<button type="button" data-adm-cash="50000000" class="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold">+50 Juta (Bantuan Kas Admin)</button>' +
+      '</div>';
+
+  var devOnlySectionHtml = isDev
+    ? '<div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">' +
+        '<div class="font-bold text-sky-300 mb-2">⭐ Reputasi & Simulasi Konser (Developer)</div>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+          '<button type="button" id="adm-btn-rep" class="py-1.5 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-bold">Reputasi 5.00 ★</button>' +
+          '<button type="button" id="adm-btn-soldout" class="py-1.5 px-2 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 font-bold">Hype 100% & Sold Out</button>' +
+        '</div>' +
+      '</div>'
+    : '';
+
+  var engineAndLoanHtml = isDev
+    ? '<div class="grid grid-cols-2 gap-2">' +
+        '<button type="button" id="adm-btn-pyro" class="py-1.5 px-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-bold">Tes Pyro Panggung</button>' +
+        '<button type="button" id="adm-btn-clearloan" class="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold">Hapus Hutang Bank</button>' +
+      '</div>'
+    : '<div class="grid grid-cols-1 gap-2">' +
+        '<button type="button" id="adm-btn-pyro" class="py-1.5 px-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-bold">Tes Pyro Panggung</button>' +
+      '</div>';
+
+  var modal = document.createElement('div');
+  modal.id = 'admin-dev-modal';
+  modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4';
+  modal.innerHTML =
+    '<div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-amber-500/40 p-5 text-slate-100 shadow-2xl">' +
+      '<div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">' +
+        '<div>' +
+          '<h3 class="text-sm font-extrabold text-amber-300 tracking-wide">⚡ STAGECRAFT ' + roleLabel + ' PANEL</h3>' +
+          '<p class="text-[11px] text-slate-400">Agensi: <strong class="text-white">' + this.agency.agency_name + '</strong> (' + this.agency.uid_code + ')</p>' +
+        '</div>' +
+        '<button id="btn-close-admin" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">✕</button>' +
+      '</div>' +
+
+      '<div class="space-y-3 text-xs">' +
+        '<div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">' +
+          '<div class="font-bold text-emerald-300 mb-2">💰 Suntik Dana Kas</div>' +
+          cashButtonsHtml +
+        '</div>' +
+        devOnlySectionHtml +
+        '<div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">' +
+          '<div class="font-bold text-rose-300 mb-2">🎆 Kontrol Panggung & Operasional</div>' +
+          engineAndLoanHtml +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(modal);
+
+  document.addEventListener('click', function (e) {
+    var target = e.target;
+    if (!target) return;
+    var currentRole = self.getUserRole();
+
+    if (target.id === 'btn-open-admin') {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    } else if (target.id === 'btn-close-admin' || target === modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    } else if (target.hasAttribute('data-adm-cash')) {
+      var addVal = Number(target.getAttribute('data-adm-cash') || 0);
+      if (currentRole === 'admin' && addVal > 50000000) return;
+      self.state.cash += addVal;
+      self.showToast('⚡ [' + currentRole.toUpperCase() + '] Kas ditambah +' + self.formatIDR(addVal), 'success');
+      self.syncAndRefresh();
+    } else if (target.id === 'adm-btn-pyro') {
+      self.venueBuilder.triggerPyro();
+      self.showToast('🎆 Efek Pyro panggung dipicu!', 'info');
+    } else if (currentRole === 'developer') {
+      if (target.id === 'adm-btn-rep') {
+        self.state.reputation = 5.0;
+        self.showToast('⚡ [DEV] Reputasi agensi diatur ke 5.00 ★', 'success');
+        self.syncAndRefresh();
+      } else if (target.id === 'adm-btn-soldout') {
+        var venue = self.getSelectedVenue();
+        self.state.concert.hype = 100;
+        self.state.concert.ticketsSold = venue ? Number(venue.capacity) : 500;
+        self.rebuild3DScene();
+        self.showToast('⚡ [DEV] Hype 100% & Tiket Sold Out (' + self.state.concert.ticketsSold + ' penonton)!', 'success');
+        self.syncAndRefresh();
+      } else if (target.id === 'adm-btn-clearloan') {
+        self.state.activeLoan = null;
+        self.showToast('⚡ [DEV] Pinjaman aktif dibersihkan.', 'success');
+        self.syncAndRefresh();
+      }
+    }
+  });
 };
 
 StageCraftApp.prototype._bindNavigationAndCamera = function () {
@@ -284,6 +427,9 @@ StageCraftApp.prototype.updateHUD = function () {
 };
 
 StageCraftApp.prototype.syncAndRefresh = function () {
+  if (this.state) {
+    this.state.totalNetWorth = Math.max(Number(this.state.totalNetWorth || 0), Number(this.state.cash || 0));
+  }
   this.updateHUD();
   this.switchTab(this.activeTab);
   if (this.db && this.agency) {

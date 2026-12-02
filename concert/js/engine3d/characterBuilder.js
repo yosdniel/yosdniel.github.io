@@ -1,165 +1,135 @@
-import * as THREE from 'three';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 function CharacterBuilder(scene) {
   this.scene = scene;
-  this.performerGroup = new THREE.Group();
-  this.crowdGroup = new THREE.Group();
-  this.scene.add(this.performerGroup);
-  this.scene.add(this.crowdGroup);
+  this.group = new THREE.Group();
+  this.scene.add(this.group);
 
   this.performers = [];
-  this.crowdInstanced = null;
-  this.glowInstanced = null;
-  this.crowdCount = 0;
-  this.crowdBasePositions = [];
+  this.crowd = [];
   this.isLiveMode = false;
-  this.dummy = new THREE.Object3D();
 }
 
-CharacterBuilder.prototype.clearPerformers = function () {
-  while (this.performerGroup.children.length > 0) {
-    this.performerGroup.remove(this.performerGroup.children[0]);
+CharacterBuilder.prototype.clear = function () {
+  while (this.group.children.length > 0) {
+    this.group.remove(this.group.children[0]);
   }
   this.performers = [];
+  this.crowd = [];
 };
 
-CharacterBuilder.prototype.clearCrowd = function () {
-  while (this.crowdGroup.children.length > 0) {
-    this.crowdGroup.remove(this.crowdGroup.children[0]);
+CharacterBuilder.prototype._createStylizedPerson = function (outfitHex, skinHex, scale, withGlowStick) {
+  var person = new THREE.Group();
+
+  var bodyGeo = new THREE.CylinderGeometry(0.24 * scale, 0.28 * scale, 0.85 * scale, 10);
+  var bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(outfitHex), roughness: 0.5 });
+  var body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = 0.65 * scale;
+  body.castShadow = true;
+  person.add(body);
+
+  var headGeo = new THREE.SphereGeometry(0.21 * scale, 12, 12);
+  var headMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(skinHex || '#f1c27d'), roughness: 0.6 });
+  var head = new THREE.Mesh(headGeo, headMat);
+  head.position.y = 1.28 * scale;
+  head.castShadow = true;
+  person.add(head);
+
+  if (withGlowStick) {
+    var stickGeo = new THREE.CylinderGeometry(0.03 * scale, 0.03 * scale, 0.42 * scale, 6);
+    var stickColors = [0x38bdf8, 0xf43f5e, 0xa855f7, 0x10b981, 0xfbbf24];
+    var pick = stickColors[Math.floor(Math.random() * stickColors.length)];
+    var stickMat = new THREE.MeshBasicMaterial({ color: pick });
+    var stick = new THREE.Mesh(stickGeo, stickMat);
+    stick.position.set(0.32 * scale, 1.15 * scale, 0.1 * scale);
+    stick.rotation.z = -0.3;
+    person.add(stick);
   }
-  this.crowdInstanced = null;
-  this.glowInstanced = null;
-  this.crowdCount = 0;
-  this.crowdBasePositions = [];
+
+  return person;
 };
 
-CharacterBuilder.prototype.spawnLineup = function (lineup, stageBounds) {
-  this.clearPerformers();
-  var list = Array.isArray(lineup) && lineup.length > 0 ? lineup : [
-    { name: 'Soundcheck Crew', outfit_color_hex: '#38bdf8' }
-  ];
+CharacterBuilder.prototype.spawnLineup = function (artists, stageBounds) {
+  for (var i = 0; i < this.performers.length; i++) {
+    this.group.remove(this.performers[i].mesh);
+  }
+  this.performers = [];
 
-  var stageY = (stageBounds && stageBounds.stageY) || 1.5;
-  var stageZ = (stageBounds && stageBounds.stageZ) || -10;
-  var stageW = (stageBounds && stageBounds.stageW) || 12;
+  if (!artists || artists.length === 0) return;
 
-  var count = Math.min(list.length, 6);
-  for (var i = 0; i < count; i++) {
-    var artist = list[i];
-    var colorHex = artist.outfit_color_hex || '#38bdf8';
-    var charHolder = new THREE.Group();
+  var stageY = stageBounds.stageY || 1.75;
+  var stageZ = stageBounds.stageZ || -12;
+  var stageW = stageBounds.stageW || 14;
 
-    // Badan Artis
-    var bodyMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.32, 0.75, 4, 8),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(colorHex), roughness: 0.4 })
-    );
-    bodyMesh.position.y = 0.75;
-    bodyMesh.castShadow = true;
-    charHolder.add(bodyMesh);
+  var count = artists.length;
+  for (var idx = 0; idx < count; idx++) {
+    var artist = artists[idx];
+    var ratio = count === 1 ? 0 : (idx / (count - 1)) * 2 - 1;
+    var px = ratio * (stageW * 0.34);
+    var pz = stageZ + 1.2 + (idx % 2) * 0.8;
 
-    // Kepala
-    var headMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
-    );
-    headMesh.position.y = 1.48;
-    charHolder.add(headMesh);
-
-    // Stand Mic
-    var micStand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 1.35, 6),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 })
-    );
-    micStand.position.set(0, 0.68, 0.45);
-    charHolder.add(micStand);
-
-    var spread = count > 1 ? (i / (count - 1) - 0.5) * (stageW * 0.65) : 0;
-    charHolder.position.set(spread, stageY, stageZ + 0.6);
-    this.performerGroup.add(charHolder);
+    var mesh = this._createStylizedPerson(artist.outfit_color_hex || '#38bdf8', '#f1c27d', 1.25, false);
+    mesh.position.set(px, stageY, pz);
+    this.group.add(mesh);
 
     this.performers.push({
-      group: charHolder,
+      mesh: mesh,
       baseY: stageY,
-      phase: i * 1.3
+      baseX: px,
+      phase: idx * 1.4
     });
   }
 };
 
-CharacterBuilder.prototype.spawnCrowd = function (ticketsSold, stageBounds) {
-  this.clearCrowd();
+CharacterBuilder.prototype.spawnCrowd = function (ticketCount, stageBounds) {
+  for (var i = 0; i < this.crowd.length; i++) {
+    this.group.remove(this.crowd[i].mesh);
+  }
+  this.crowd = [];
 
-  // Visualisasikan hingga max 650 karakter penonton agar tetap 60 FPS di ponsel
-  var visualCount = Math.min(650, Math.max(24, Math.round((ticketsSold || 60) / 10)));
-  this.crowdCount = visualCount;
-
-  var arenaW = (stageBounds && stageBounds.arenaW) || 26;
-  var arenaD = (stageBounds && stageBounds.arenaD) || 34;
-  var stageZ = (stageBounds && stageBounds.stageZ) || -10;
-  var stageD = (stageBounds && stageBounds.stageD) || 8;
+  var visualCount = Math.min(240, Math.max(12, Math.floor(ticketCount / 4)));
+  var arenaW = stageBounds.arenaW || 26;
+  var arenaD = stageBounds.arenaD || 34;
+  var stageZ = stageBounds.stageZ || -12;
+  var stageD = stageBounds.stageD || 8;
 
   var minZ = stageZ + stageD / 2 + 2.5;
-  var maxZ = arenaD / 2 - 2.0;
-  var maxX = arenaW / 2 - 1.8;
+  var maxZ = arenaD / 2 - 3.5;
 
-  var bodyGeo = new THREE.CapsuleGeometry(0.24, 0.58, 3, 6);
-  var bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
-  this.crowdInstanced = new THREE.InstancedMesh(bodyGeo, bodyMat, visualCount);
+  var outfits = ['#1e293b', '#334155', '#0f172a', '#1d4ed8', '#7e22ce', '#be123c', '#047857'];
 
-  var glowGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.36, 5);
-  var glowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  this.glowInstanced = new THREE.InstancedMesh(glowGeo, glowMat, visualCount);
-
-  var palette = [new THREE.Color(0x38bdf8), new THREE.Color(0xf43f5e), new THREE.Color(0xa855f7), new THREE.Color(0x10b981), new THREE.Color(0xf59e0b)];
-
-  for (var i = 0; i < visualCount; i++) {
-    var x = (Math.random() - 0.5) * 2 * maxX;
+  for (var c = 0; c < visualCount; c++) {
+    var x = (Math.random() - 0.5) * (arenaW - 2.5);
     var z = minZ + Math.random() * Math.max(4, maxZ - minZ);
-    var phase = Math.random() * Math.PI * 2;
-    this.crowdBasePositions.push({ x: x, z: z, phase: phase });
+    var outfit = outfits[c % outfits.length];
+    var hasStick = Math.random() > 0.35;
 
-    this.dummy.position.set(x, 0.55, z);
-    this.dummy.updateMatrix();
-    this.crowdInstanced.setMatrixAt(i, this.dummy.matrix);
+    var mesh = this._createStylizedPerson(outfit, '#e0ac69', 0.92, hasStick);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = Math.PI + (Math.random() - 0.5) * 0.5;
+    this.group.add(mesh);
 
-    this.dummy.position.set(x + 0.22, 1.15, z);
-    this.dummy.updateMatrix();
-    this.glowInstanced.setMatrixAt(i, this.dummy.matrix);
-    this.glowInstanced.setColorAt(i, palette[i % palette.length]);
+    this.crowd.push({
+      mesh: mesh,
+      phase: Math.random() * Math.PI * 2,
+      jumpAmp: 0.08 + Math.random() * 0.14
+    });
   }
-
-  this.crowdGroup.add(this.crowdInstanced);
-  this.crowdGroup.add(this.glowInstanced);
 };
 
 CharacterBuilder.prototype.update = function (elapsed) {
-  var jumpAmp = this.isLiveMode ? 0.22 : 0.05;
-  var tempo = this.isLiveMode ? 7.5 : 2.5;
-
+  var pSpeed = this.isLiveMode ? 6.5 : 2.2;
   for (var i = 0; i < this.performers.length; i++) {
     var p = this.performers[i];
-    p.group.position.y = p.baseY + Math.abs(Math.sin(elapsed * tempo + p.phase)) * jumpAmp;
-    p.group.rotation.y = Math.sin(elapsed * 1.8 + p.phase) * 0.25;
+    p.mesh.position.y = p.baseY + Math.abs(Math.sin(elapsed * pSpeed + p.phase)) * (this.isLiveMode ? 0.32 : 0.08);
+    p.mesh.position.x = p.baseX + Math.sin(elapsed * 1.4 + p.phase) * (this.isLiveMode ? 0.65 : 0.15);
   }
 
-  if (this.crowdInstanced && this.glowInstanced && this.crowdCount > 0) {
-    var crowdJump = this.isLiveMode ? 0.28 : 0.04;
-    for (var j = 0; j < this.crowdCount; j++) {
-      var pos = this.crowdBasePositions[j];
-      var yOffset = Math.abs(Math.sin(elapsed * tempo + pos.phase)) * crowdJump;
-
-      this.dummy.position.set(pos.x, 0.55 + yOffset, pos.z);
-      this.dummy.rotation.set(0, 0, 0);
-      this.dummy.updateMatrix();
-      this.crowdInstanced.setMatrixAt(j, this.dummy.matrix);
-
-      this.dummy.position.set(pos.x + 0.22, 1.15 + yOffset, pos.z);
-      this.dummy.rotation.z = Math.sin(elapsed * tempo + pos.phase) * 0.45;
-      this.dummy.updateMatrix();
-      this.glowInstanced.setMatrixAt(j, this.dummy.matrix);
-    }
-    this.crowdInstanced.instanceMatrix.needsUpdate = true;
-    this.glowInstanced.instanceMatrix.needsUpdate = true;
+  var cSpeed = this.isLiveMode ? 7.5 : 2.5;
+  for (var j = 0; j < this.crowd.length; j++) {
+    var c = this.crowd[j];
+    var amp = this.isLiveMode ? c.jumpAmp * 2.1 : c.jumpAmp * 0.35;
+    c.mesh.position.y = Math.abs(Math.sin(elapsed * cSpeed + c.phase)) * amp;
   }
 };
 

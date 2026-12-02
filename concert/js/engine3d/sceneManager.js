@@ -4,14 +4,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 function SceneManager(containerId) {
   this.container = document.getElementById(containerId);
   this.scene = new THREE.Scene();
-  this.scene.background = new THREE.Color(0x020617);
-  this.scene.fog = new THREE.FogExp2(0x020617, 0.011);
+  this.scene.background = new THREE.Color(0x04091a);
+  this.scene.fog = new THREE.FogExp2(0x04091a, 0.0085);
 
   var width = this.container ? this.container.clientWidth : window.innerWidth;
   var height = this.container ? this.container.clientHeight : window.innerHeight;
 
-  this.camera = new THREE.PerspectiveCamera(48, width / Math.max(1, height), 0.5, 450);
-  this.camera.position.set(0, 22, 38);
+  this.camera = new THREE.PerspectiveCamera(46, width / Math.max(1, height), 0.5, 500);
+  this.camera.position.set(0, 19, 36);
 
   this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   this.renderer.setSize(width, height);
@@ -19,7 +19,7 @@ function SceneManager(containerId) {
   this.renderer.shadowMap.enabled = true;
   this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  this.renderer.toneMappingExposure = 1.15;
+  this.renderer.toneMappingExposure = 1.28;
 
   if (this.container) {
     this.container.innerHTML = '';
@@ -29,19 +29,19 @@ function SceneManager(containerId) {
   this.controls = new OrbitControls(this.camera, this.renderer.domElement);
   this.controls.enableDamping = true;
   this.controls.dampingFactor = 0.06;
-  this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
-  this.controls.minDistance = 8;
-  this.controls.maxDistance = 125;
-  this.controls.target.set(0, 3, -6);
+  this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  this.controls.minDistance = 6;
+  this.controls.maxDistance = 120;
+  this.controls.target.set(0, 3.2, -7);
 
-  this.targetCamPos = new THREE.Vector3(0, 22, 38);
-  this.targetLookAt = new THREE.Vector3(0, 3, -6);
+  this.targetCamPos = new THREE.Vector3(0, 19, 36);
+  this.targetLookAt = new THREE.Vector3(0, 3.2, -7);
   this.isTransitioning = false;
   this.updatables = [];
   this.clock = new THREE.Clock();
 
   this._setupBaseLights();
-  this._setupDefaultBackdrop();
+  this._setupStarfieldBackdrop();
 
   var self = this;
   window.addEventListener('resize', function () {
@@ -52,35 +52,78 @@ function SceneManager(containerId) {
 }
 
 SceneManager.prototype._setupBaseLights = function () {
-  var hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x0f172a, 0.65);
-  hemiLight.position.set(0, 40, 0);
+  // Ambient & Hemisphere agar siluet karakter dan struktur truss terlihat jelas
+  var hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.95);
+  hemiLight.position.set(0, 45, 0);
   this.scene.add(hemiLight);
 
-  var dirLight = new THREE.DirectionalLight(0xe0f2fe, 0.9);
-  dirLight.position.set(18, 35, 22);
-  dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 1024;
-  dirLight.shadow.mapSize.height = 1024;
-  this.scene.add(dirLight);
+  // Key Light utama (cahaya bulan / stadion)
+  var keyLight = new THREE.DirectionalLight(0xf8fafc, 1.25);
+  keyLight.position.set(22, 38, 28);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 2048;
+  keyLight.shadow.mapSize.height = 2048;
+  keyLight.shadow.camera.near = 5;
+  keyLight.shadow.camera.far = 110;
+  var d = 32;
+  keyLight.shadow.camera.left = -d;
+  keyLight.shadow.camera.right = d;
+  keyLight.shadow.camera.top = d;
+  keyLight.shadow.camera.bottom = -d;
+  keyLight.shadow.bias = -0.0005;
+  this.scene.add(keyLight);
+
+  // Rim Light hangat dari belakang panggung untuk memisahkan siluet artis
+  var rimLight = new THREE.DirectionalLight(0xf59e0b, 0.75);
+  rimLight.position.set(-18, 20, -28);
+  this.scene.add(rimLight);
 };
 
-SceneManager.prototype._setupDefaultBackdrop = function () {
-  var gridHelper = new THREE.GridHelper(160, 40, 0x1e293b, 0x0f172a);
-  gridHelper.position.y = -0.05;
+SceneManager.prototype._setupStarfieldBackdrop = function () {
+  // Lantai kota/plaza luar arena
+  var groundGeo = new THREE.PlaneGeometry(360, 360);
+  var groundMat = new THREE.MeshStandardMaterial({
+    color: 0x060d1f,
+    roughness: 0.85,
+    metalness: 0.1
+  });
+  var ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.62;
+  ground.receiveShadow = true;
+  this.scene.add(ground);
+
+  // Grid halus di luar arena
+  var gridHelper = new THREE.GridHelper(220, 44, 0x1e3a5f, 0x0b162c);
+  gridHelper.position.y = -0.60;
   this.scene.add(gridHelper);
+
+  // Partikel bintang malam di langit
+  var starCount = 450;
+  var positions = new Float32Array(starCount * 3);
+  for (var i = 0; i < starCount; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 320;
+    positions[i * 3 + 1] = 28 + Math.random() * 95;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 320;
+  }
+  var starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  var starMat = new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.65, transparent: true, opacity: 0.75 });
+  var stars = new THREE.Points(starGeo, starMat);
+  this.scene.add(stars);
 };
 
 SceneManager.prototype.setCameraPreset = function (preset) {
   this.isTransitioning = true;
   if (preset === 'stage') {
-    this.targetCamPos.set(0, 6.5, 9.5);
-    this.targetLookAt.set(0, 3.8, -12);
+    this.targetCamPos.set(0, 5.2, 7.5);
+    this.targetLookAt.set(0, 3.4, -12);
   } else if (preset === 'crowd') {
-    this.targetCamPos.set(14, 5.2, 22);
-    this.targetLookAt.set(0, 3.2, -10);
+    this.targetCamPos.set(13, 4.8, 19);
+    this.targetLookAt.set(0, 2.8, -10);
   } else {
-    this.targetCamPos.set(0, 22, 38);
-    this.targetLookAt.set(0, 3, -6);
+    this.targetCamPos.set(0, 19, 36);
+    this.targetLookAt.set(0, 3.2, -7);
   }
 };
 
@@ -111,7 +154,7 @@ SceneManager.prototype._animate = function () {
   if (this.isTransitioning) {
     this.camera.position.lerp(this.targetCamPos, 0.08);
     this.controls.target.lerp(this.targetLookAt, 0.08);
-    if (this.camera.position.distanceTo(this.targetCamPos) < 0.25) {
+    if (this.camera.position.distanceTo(this.targetCamPos) < 0.2) {
       this.isTransitioning = false;
     }
   }

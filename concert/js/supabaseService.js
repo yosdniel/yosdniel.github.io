@@ -255,17 +255,11 @@ export class SupabaseService {
   constructor() {
     this.client = null;
     this.localFallbackKey = 'stagecraft_local_agencies_v1';
+    this._memoryAgencies = {};
     this._initClient();
   }
 
   _initClient() {
-    const cfg = typeof window !== 'undefined' ? (window.STAGECRAFT_CONFIG || {}) : {};
-    const url = cfg.supabaseUrl || cfg.SUPABASE_URL || '';
-    const anonKey = cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || '';
-
-    if (url && anonKey) {
-      this.client = createClient(url, anonKey);
-_initClient() {
     const cfg = typeof window !== 'undefined' ? (window.STAGECRAFT_CONFIG || {}) : {};
     const url = cfg.supabaseUrl || cfg.SUPABASE_URL || '';
     const anonKey = cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || '';
@@ -278,13 +272,15 @@ _initClient() {
   _readLocalAgencies() {
     try {
       const raw = localStorage.getItem(this.localFallbackKey);
-      return raw ? JSON.parse(raw) : {};
-    } catch (_) {
-      return {};
-    }
+      if (raw) {
+        this._memoryAgencies = JSON.parse(raw);
+      }
+    } catch (_) {}
+    return this._memoryAgencies;
   }
 
   _writeLocalAgencies(map) {
+    this._memoryAgencies = map;
     try {
       localStorage.setItem(this.localFallbackKey, JSON.stringify(map));
     } catch (_) {}

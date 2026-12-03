@@ -1,9 +1,9 @@
 import { SupabaseService } from './supabaseService.js?v=25';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
-import { SceneManager } from './engine3d/sceneManager.js?v=21';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=21';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v=21';
-import { ProductionBuilder } from './engine3d/productionBuilder.js?v=21';
+import { SceneManager } from './engine3d/sceneManager.js?v=22';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=22';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=22';
+import { ProductionBuilder } from './engine3d/productionBuilder.js?v=22';
 
 function StageCraftApp() {
   this.db = null;

@@ -50,7 +50,7 @@ const STYLES = {
   v_hall_samudra:    { sky: 0x080d14, floor: 0x555d66, wall: 0x8993a0, extras: ['roof', 'sideScreens'] },
   v_arena_nusantara: { sky: 0x03040b, floor: 0x1b202c, wall: 0x111827, stands: 11, extras: ['roof', 'ring', 'sideScreens'] },
   v_taman_merdeka:   { sky: 0x101b3d, floor: 0x2f4a2a, extras: ['tents', 'stars', 'sideScreens', 'city'] },
-  v_stadion_garuda:  { sky: 0x070d22, floor: 0x24502c, stands: 14, extras: ['bowl', 'towers', 'stars', 'sideScreens'] }
+  v_stadion_garuda:  { sky: 0x070d22, floor: 0x24502c, stands: 27, extras: ['bowl', 'stars', 'sideScreens'] }
 };
 
 // Pemandangan sekitar: warna langit, tanah, dan jumlah objek
@@ -66,6 +66,37 @@ const SCENERY = {
   v_taman_merdeka:   { top: 0x34489a, horizon: 0xffb27a, ground: 0x35552c, clouds: 1, mountains: 1, city: 70, trees: 450 },
   v_stadion_garuda:  { top: 0x050b24, horizon: 0x3d4a82, ground: 0x20262c, clouds: 0.45, mountains: 1, city: 280, trees: 160 }
 };
+
+// Tribun stadion: 3 tingkat, makin ke atas makin curam
+function bowlRows(W, D) {
+  const rows = [];
+  let offset = 0;
+  let y = 1;
+  [[10, 0.7], [8, 0.95], [9, 1.2]].forEach(([count, rise], tier) => {
+    if (tier) { offset += 1; y += 2.6; }
+    for (let i = 0; i < count; i++) {
+      rows.push({ rx: W * 0.72 + offset, rz: D * 0.72 + offset, y, rise, tier, first: i === 0 });
+      offset += 1.3;
+      y += rise;
+    }
+  });
+  return rows;
+}
+
+// Potongan-potongan elips penuh 360 derajat
+function ellipse(rx, rz, y, height, depth, n = 96) {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const b = ((i + 1) / n) * Math.PI * 2;
+    const dx = rx * (Math.cos(b) - Math.cos(a));
+    const dz = rz * (Math.sin(b) - Math.sin(a));
+    return {
+      p: [rx * Math.cos((a + b) / 2), y, rz * Math.sin((a + b) / 2)],
+      s: [Math.hypot(dx, dz) * 1.07, height, depth],
+      r: [0, Math.atan2(-dz, dx), 0], i
+    };
+  });
+}
 
 export function VenueBuilder(scene) {
   this.scene = scene;
@@ -335,7 +366,7 @@ VenueBuilder.prototype.buildArena = function (opts) {
     this._instances(box, M.stand, steps);
   }
 
-  const clear = Math.max(arenaW, arenaD) * (style.extras.includes('bowl') ? 1.15 : 0.8) + 22;
+  const clear = Math.max(arenaW, arenaD) * (style.extras.includes('bowl') ? 1.2 : 0.8) + 30;
   if (!indoor) this._buildScenery(env, clear, own);
 
   // Ukuran ruang indoor, dipakai juga untuk membatasi kamera
@@ -602,52 +633,51 @@ VenueBuilder.prototype._decorate = function (style, c) {
     this.rootGroup.add(ring);
   }
 
-  // Tribun melingkar stadion, terbuka di sisi belakang panggung
+  // Tribun stadion mengelilingi penuh sampai atas
   if (has('bowl')) {
+    const rows = bowlRows(W, D);
     const seats = [];
-    for (let r = 0; r < style.stands; r++) {
-      const rx = W * 0.72 + r * 1.4;
-      const rz = D * 0.72 + r * 1.4;
-      for (let i = 0; i < 72; i++) {
-        const a = (i / 72) * Math.PI * 2;
-        if (Math.sin(a) < -0.8) continue;
-        const next = a + Math.PI * 2 / 72;
-        const dx = rx * (Math.cos(next) - Math.cos(a));
-        const dz = rz * (Math.sin(next) - Math.sin(a));
-        seats.push({
-          p: [rx * Math.cos((a + next) / 2), (r + 1) * 0.5, rz * Math.sin((a + next) / 2)],
-          s: [Math.hypot(dx, dz) * 1.06, (r + 1), 1.4], r: [0, Math.atan2(-dz, dx), 0]
-        });
+    const aisles = [];
+    const fascia = [];
+    const bands = [];
+    for (const row of rows) {
+      for (const seg of ellipse(row.rx, row.rz, row.y - (row.rise + 0.7) / 2, row.rise + 0.7, 1.35)) {
+        (seg.i % 8 === 0 ? aisles : seats).push({ ...seg, tier: row.tier });
+      }
+      if (row.first && row.tier) {
+        fascia.push(...ellipse(row.rx - 0.9, row.rz - 0.9, row.y - 2, 2.4, 0.5));
+        bands.push(...ellipse(row.rx - 1.2, row.rz - 1.2, row.y - 1.4, 0.5, 0.12));
       }
     }
     const bowl = this._instances(box, mat(0xffffff), seats);
     const tone = new THREE.Color();
-    const palette = [0xb91c1c, 0xdc2626, 0xe5e7eb, 0x7f1d1d];
-    seats.forEach((seat, i) => bowl.setColorAt(i, tone.setHex(palette[Math.floor(seat.s[1] / 4) % 4]).multiplyScalar(0.75 + Math.random() * 0.35)));
+    seats.forEach((seat, i) => bowl.setColorAt(i, tone.setHex([0x1e40af, 0xe5e7eb, 0x1e3a8a][seat.tier])));
+    this._instances(box, mat(0x9ca3af), aisles);
+    this._instances(box, mat(0x111827), fascia);
+    this._instances(box, led, bands);
 
-    // Atap tribun, tiang penyangga, dan dinding luar
-    const roof = [];
-    const posts = [];
-    const facade = [];
-    const ox = W * 0.72 + style.stands * 1.4;
-    const oz = D * 0.72 + style.stands * 1.4;
-    const top = style.stands + 7;
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * Math.PI * 2;
-      const n = a + Math.PI * 2 / 72;
-      const m = (a + n) / 2;
-      if (Math.sin(m) < -0.8) continue;
-      const dx = ox * (Math.cos(n) - Math.cos(a));
-      const dz = oz * (Math.sin(n) - Math.sin(a));
-      const ry = Math.atan2(-dz, dx);
-      const len = Math.hypot(dx, dz) * 1.08;
-      roof.push({ p: [(ox - 4) * Math.cos(m), top, (oz - 4) * Math.sin(m)], s: [len, 0.5, 11], r: [0, ry, 0] });
-      facade.push({ p: [(ox + 1.5) * Math.cos(m), style.stands / 2, (oz + 1.5) * Math.sin(m)], s: [len, style.stands, 0.8], r: [0, ry, 0] });
-      if (i % 3 === 0) posts.push({ p: [(ox + 1) * Math.cos(m), top / 2, (oz + 1) * Math.sin(m)], s: [0.7, top, 0.7] });
+    // Fasad luar berlapis bilah logam
+    const last = rows[rows.length - 1];
+    const ox = last.rx + 2;
+    const oz = last.rz + 2;
+    const top = last.y + 6;
+    const skin = mat(0xd5dbe3, { metalness: 0.8, roughness: 0.3 });
+    const louvers = [];
+    for (let y = 1; y < top; y += 2.2) {
+      const bulge = Math.sin((y / top) * Math.PI) * 2.5;
+      louvers.push(...ellipse(ox + 1 + bulge, oz + 1 + bulge, y, 1.5, 0.4));
     }
-    this._instances(box, mat(0xcbd5e1, { metalness: 0.5, roughness: 0.4 }), roof);
-    this._instances(box, mat(0x64748b), facade);
-    this._instances(box, this._sharedMat.trussSteel, posts);
+    this._instances(box, mat(0x1f2937), ellipse(ox, oz, top / 2, top, 0.6));
+    this._instances(box, skin, louvers);
+
+    // Atap melingkar menutupi tribun, tengah lapangan terbuka
+    this._instances(box, skin, ellipse(ox - 6, oz - 6, top, 0.5, 18));
+    this._instances(box, mat(0xffffff, { emissive: 0xe0efff, emissiveIntensity: 3 }),
+      ellipse(ox - 15, oz - 15, top - 0.5, 0.4, 0.6).filter((seg) => seg.i % 2 === 0));
+    this._instances(box, this._sharedMat.trussSteel,
+      ellipse(ox - 10, oz - 10, top + 0.9, 0.35, 0.35));
+    this._instances(box, this._sharedMat.trussSteel,
+      ellipse(ox - 6, oz - 6, top + 0.7, 0.4, 18).filter((seg) => seg.i % 4 === 0).map((seg) => ({ ...seg, s: [0.35, 0.8, 18] })));
 
     // Garis lapangan
     const line = mat(0xe5e7eb);
@@ -818,13 +848,13 @@ VenueBuilder.prototype._buildAtmosphere = function (c) {
   const spots = [];
 
   if (style.stands && bowl) {
-    for (let r = 0; r < style.stands; r++) {
-      const rx = W * 0.72 + r * 1.4;
-      const rz = D * 0.72 + r * 1.4;
-      const n = Math.floor(Math.PI * (rx + rz) / 0.85);
+    for (const row of bowlRows(W, D)) {
+      const n = Math.floor(Math.PI * (row.rx + row.rz) / 0.8);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
-        if (Math.sin(a) > -0.78) spots.push([rx * Math.cos(a), r + 1, rz * Math.sin(a)]);
+        // Sisakan jalur tangga
+        if (Math.floor((i / n) * 96) % 8 === 0) continue;
+        spots.push([row.rx * Math.cos(a), row.y, row.rz * Math.sin(a)]);
       }
     }
   } else if (style.stands) {
@@ -842,7 +872,8 @@ VenueBuilder.prototype._buildAtmosphere = function (c) {
 
   if (spots.length) {
     // Batasi jumlah agar tetap ringan, dipilih secara acak merata
-    const limit = window.matchMedia('(pointer: coarse)').matches ? 2500 : 7000;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const limit = bowl ? (coarse ? 5000 : 16000) : (coarse ? 2500 : 7000);
     for (let i = spots.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [spots[i], spots[j]] = [spots[j], spots[i]];

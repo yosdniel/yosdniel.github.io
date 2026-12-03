@@ -1,3 +1,4 @@
+import { installConcertShow } from './systems/concertShow.js?v=32';
 import { SupabaseService } from './supabaseService.js?v=25';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
 import { SceneManager } from './engine3d/sceneManager.js?v=31';
@@ -198,6 +199,8 @@ StageCraftApp.prototype.bootAgencySession = async function (agencySlug) {
   this.state.portalLevel = Number(savedGame.portalLevel) || 0;
   this.state.claimedMissions = Array.isArray(savedGame.claimedMissions) ? savedGame.claimedMissions : [];
   this.state.activeProposal = savedGame.activeProposal || null;
+  this.state.concertHistory = Array.isArray(savedGame.concertHistory) ? savedGame.concertHistory : [];
+  this.state.achievements = Array.isArray(savedGame.achievements) ? savedGame.achievements : [];
 
   var defaultVenueId = (this.master.venues[0] && this.master.venues[0].id) || 'ven_ruko_stage';
   var cSaved = savedGame.concert || {};
@@ -566,6 +569,8 @@ StageCraftApp.prototype.syncAndRefresh = async function (skipCloudSave) {
         reputation: Number(this.state.reputation) || 1.0,
         totalTicketsSold: Number(this.state.totalTicketsSold) || 0,
         completedConcerts: Number(this.state.completedConcerts) || 0,
+        concertHistory: this.state.concertHistory || [],
+        achievements: this.state.achievements || [],
         portalLevel: Number(this.state.portalLevel) || 0,
         claimedMissions: this.state.claimedMissions || [],
         activeProposal: this.state.activeProposal || null,
@@ -1607,5 +1612,6 @@ StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
 
 var stageCraftApp = new StageCraftApp();
 window.stageCraftApp = stageCraftApp;
+installConcertShow(stageCraftApp);
 
 export { StageCraftApp, stageCraftApp };

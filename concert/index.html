@@ -30,6 +30,7 @@
     .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
   </style>
   <link rel="stylesheet" href="/concert/css/premium.css?v=31" />
+  <link rel="stylesheet" href="/concert/css/concert.css?v=32" />
 </head>
 <body class="select-none bg-[#060911] text-slate-100">
   <div id="app-preloader" role="status">
@@ -246,7 +247,7 @@
 
     let stageCraftApp;
     try {
-      ({ stageCraftApp } = await import('/concert/js/main.js?v=31'));
+      ({ stageCraftApp } = await import('/concert/js/main.js?v=32'));
     } catch (loadErr) {
       console.error('[StageCraft3D] Gagal memuat modul:', loadErr);
       document.getElementById('loader-text').textContent = 'Gagal memuat game: ' + loadErr.message + ' — muat ulang halaman.';

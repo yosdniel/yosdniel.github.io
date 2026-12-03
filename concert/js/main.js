@@ -1,7 +1,7 @@
 import { SupabaseService } from './supabaseService.js?v=25';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
 import { SceneManager } from './engine3d/sceneManager.js?v=21';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=20';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=21';
 import { CharacterBuilder } from './engine3d/characterBuilder.js?v=20';
 import { ProductionBuilder } from './engine3d/productionBuilder.js?v=20';
 
@@ -378,6 +378,7 @@ StageCraftApp.prototype.rebuildVenueSceneOnly = function () {
   this.charBuilder.spawnCrowd(bounds, c.ticketsSold, venue.capacity, lineup);
   this.sceneManager.syncVenueChildren();
   this.sceneManager.fitToVenue(bounds);
+  this.sceneManager.applyLayerVisibility('VENUE');
 };
 
 StageCraftApp.prototype.switchViewMode = function (mode, showFeedback) {

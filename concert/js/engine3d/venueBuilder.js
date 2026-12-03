@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { beamMaterial } from './productionBuilder.js?v=31';
 
 // Tekstur dibuat lewat canvas: tanpa file unduhan dan hemat memori
 function canvasTexture(size, draw) {
@@ -376,8 +377,11 @@ export class VenueBuilder {
     this._floorTex.repeat.set(arenaW / 6, arenaD / 6);
     this._box(M.floorAsphalt, [arenaW, 0.4, arenaD], [0, -0.2, 0]).castShadow = false;
     this._box(M.darkMetal, [stageW, stageH, stageD], [0, stageH / 2, stageZ]);
+    // Lantai panggung hitam mengilap
+    const gloss = own(new THREE.MeshPhysicalMaterial({ color: 0x0a0b10, roughness: 0.22, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.15 }));
+    this._box(gloss, [stageW - 0.12, 0.02, stageD - 0.12], [0, stageH + 0.008, stageZ]).castShadow = false;
 
-    const led = own(new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2 }));
+    const led = own(new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.5 }));
     this._box(led, [stageW + 0.1, 0.1, 0.1], [0, stageH - 0.1, frontZ + 0.04]);
 
     this._screenTex = own(canvasTexture(256, ledPixels));
@@ -441,10 +445,7 @@ export class VenueBuilder {
     this._buildAtmosphere({ arenaW, arenaD, stageW, stageH, stageZ, rigH, frontZ, room, style, accent, own });
     this._decorate(style, { arenaW, arenaD, stageW, stageH, stageZ, screenH, rigH, frontZ, screen, led, own, room });
 
-    const beamMat = own(new THREE.MeshBasicMaterial({
-      color: accent, transparent: true, opacity: 0.07,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-    }));
+    const beamMat = own(beamMaterial(accent, 0.16));
     const beamCount = Math.min(6, 2 + lightingTier);
     const lamps = [];
     for (let b = 0; b < beamCount; b++) {
@@ -458,7 +459,7 @@ export class VenueBuilder {
     }
     this._instances(box, M.speakerBox, lamps);
 
-    const key = own(new THREE.SpotLight(0xfff1e0, 250 * Math.max(1, stageW / 20), 110, 0.75, 0.6, 1.6));
+    const key = own(new THREE.SpotLight(0xfff1e0, 130 * Math.max(1, stageW / 20), 110, 0.75, 0.6, 1.6));
     key.position.set(0, rigH + 2, frontZ + 6);
     key.target.position.set(0, stageH, stageZ);
     key.castShadow = true;
@@ -549,7 +550,7 @@ export class VenueBuilder {
     this._buildScenery(env, clear, own);
     this._decorate(style, { arenaW, arenaD, stageW, stageH, stageZ, screenH: 3, rigH: 4, frontZ, own, room: null });
 
-    const key = own(new THREE.SpotLight(0xffe2bd, 70, 30, 0.7, 0.7, 1.5));
+    const key = own(new THREE.SpotLight(0xffe2bd, 38, 30, 0.7, 0.7, 1.5));
     key.position.set(0, 6, frontZ + 4);
     key.target.position.set(0, 1, stageZ);
     key.castShadow = true;
@@ -924,13 +925,23 @@ export class VenueBuilder {
       }
       spots.length = Math.min(spots.length, limit);
 
-      const torso = new THREE.CylinderGeometry(0.17, 0.23, 0.65, 6);
-      torso.translate(0, 0.33, 0);
-      const head = new THREE.IcosahedronGeometry(0.15, 0);
-      head.translate(0, 0.82, 0);
-      const parts = [torso.toNonIndexed(), head.index ? head.toNonIndexed() : head.clone()];
+      // Siluet penonton: badan, bahu, kepala, rambut, dan lengan terangkat
+      const body = new THREE.LatheGeometry([[0.001, 0], [0.15, 0.05], [0.14, 0.28], [0.21, 0.52], [0.17, 0.62], [0.05, 0.68], [0.001, 0.7]]
+        .map(([r, y]) => new THREE.Vector2(r, y)), 6);
+      body.scale(1, 1, 0.66);
+      const head = new THREE.IcosahedronGeometry(0.125, 0);
+      head.scale(0.9, 1.12, 0.95);
+      head.translate(0, 0.84, 0);
+      const arms = [-1, 1].map((k) => {
+        const a = new THREE.CylinderGeometry(0.035, 0.05, 0.46, 4);
+        a.rotateZ(-k * 0.45);
+        a.translate(k * 0.3, 0.72, 0);
+        return a;
+      });
+      const raw = [body, head, ...arms];
+      const parts = raw.map((g) => (g.index ? g.toNonIndexed() : g.clone()));
       const person = own(mergeGeometries(parts));
-      [torso, head, ...parts].forEach((g) => g.dispose());
+      [...raw, ...parts].forEach((g) => g.dispose());
 
       const crowdMat = own(new THREE.MeshStandardMaterial({ roughness: 0.8 }));
       crowdMat.onBeforeCompile = (shader) => {

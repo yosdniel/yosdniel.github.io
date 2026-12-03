@@ -21,7 +21,7 @@ export function SceneManager(containerId) {
   this.scene.background = new THREE.Color(0x03050c);
   this.scene.fog = new THREE.FogExp2(0x03050c, 0.01);
 
-  this.camera = new THREE.PerspectiveCamera(45, w / h, 0.5, 240);
+  this.camera = new THREE.PerspectiveCamera(45, w / h, 0.5, 1500);
   this.camera.position.set(0, 14, 28);
 
   // Dengan bloom, antialias ditangani oleh render target composer
@@ -118,11 +118,23 @@ SceneManager.prototype.refreshShadows = function () {
   this.renderer.shadowMap.needsUpdate = true;
 };
 
+// Panggil setelah buildArena agar kamera menyesuaikan ukuran venue
+SceneManager.prototype.fitToVenue = function (bounds) {
+  this.bounds = bounds;
+  this.controls.maxDistance = Math.min(300, Math.max(bounds.arenaW, bounds.arenaD) * 2.5);
+  this.camera.far = 1500;
+  this.camera.updateProjectionMatrix();
+  this.setCameraPreset('overview');
+};
+
 SceneManager.prototype.setCameraPreset = function (preset) {
+  const b = this.bounds || { arenaW: 24, arenaD: 30, stageZ: -8.4, stageD: 8, stageY: 1.55, stageW: 16 };
+  const front = b.stageZ + b.stageD / 2;
+  const look = [0, b.stageY + 1.5, b.stageZ];
   const presets = {
-    stage: [[0, 4.6, 4], [0, 3.0, -10]],
-    crowd: [[12, 6.5, 16], [0, 2.2, -4]],
-    overview: [[0, 15, 29], [0, 2.5, -6]]
+    stage: [[0, b.stageY + 3, front + b.stageW * 0.55], look],
+    crowd: [[b.arenaW * 0.35, 7, b.arenaD * 0.38], look],
+    overview: [[0, b.arenaD * 0.42, b.arenaD * 0.75], [0, 2.5, b.stageZ * 0.5]]
   };
   const [pos, target] = presets[preset] || presets.overview;
   this._camTargetPos = new THREE.Vector3(...pos);

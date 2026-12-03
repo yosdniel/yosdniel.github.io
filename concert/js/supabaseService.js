@@ -254,6 +254,7 @@ const FALLBACK_STAFF_CANDIDATES = [
 export class SupabaseService {
   constructor() {
     this.client = null;
+    this.schema = 'stagecraft_3d';
     this.localFallbackKey = 'stagecraft_local_agencies_v1';
     this._memoryAgencies = {};
     this._initClient();
@@ -265,7 +266,9 @@ export class SupabaseService {
     const anonKey = cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || '';
 
     if (url && anonKey) {
-      this.client = createClient(url, anonKey);
+      this.client = createClient(url, anonKey, {
+        db: { schema: this.schema }
+      });
     }
   }
 
@@ -321,15 +324,15 @@ export class SupabaseService {
         tiersRes,
         staffRes
       ] = await Promise.all([
-        this.client.from('sc_venues').select('*'),
-        this.client.from('sc_equipment').select('*'),
-        this.client.from('sc_artists').select('*'),
-        this.client.from('sc_sponsors').select('*'),
-        this.client.from('sc_proposals').select('*'),
-        this.client.from('sc_missions').select('*'),
-        this.client.from('sc_events').select('*'),
-        this.client.from('sc_office_tiers').select('*'),
-        this.client.from('sc_staff_candidates').select('*')
+        this.client.from('master_venues').select('*'),
+        this.client.from('master_equipment').select('*'),
+        this.client.from('master_artists').select('*'),
+        this.client.from('master_sponsors').select('*'),
+        this.client.from('master_client_proposals').select('*'),
+        this.client.from('master_missions').select('*'),
+        this.client.from('master_events').select('*'),
+        this.client.from('office_tiers').select('*'),
+        this.client.from('master_staff_candidates').select('*')
       ]);
 
       return {
@@ -355,7 +358,7 @@ export class SupabaseService {
     if (this.client) {
       try {
         const { data, error } = await this.client
-          .from('sc_agencies')
+          .from('promoter_agencies')
           .select('*')
           .eq('agency_slug', cleanSlug)
           .maybeSingle();
@@ -404,7 +407,7 @@ export class SupabaseService {
     if (this.client) {
       try {
         const { data, error } = await this.client
-          .from('sc_agencies')
+          .from('promoter_agencies')
           .insert([record])
           .select()
           .maybeSingle();
@@ -435,7 +438,7 @@ export class SupabaseService {
     if (this.client) {
       try {
         await this.client
-          .from('sc_agencies')
+          .from('promoter_agencies')
           .update(merged)
           .eq('agency_slug', cleanSlug);
       } catch (_) {}
@@ -455,7 +458,7 @@ export class SupabaseService {
 
     try {
       const { data, error } = await this.client
-        .from('sc_agency_staff')
+        .from('agency_staff')
         .select('*')
         .eq('agency_slug', cleanSlug);
 
@@ -498,7 +501,7 @@ export class SupabaseService {
 
     if (this.client) {
       try {
-        await this.client.from('sc_agency_staff').upsert([{
+        await this.client.from('agency_staff').upsert([{
           agency_slug: cleanSlug,
           candidate_id: candidate.id,
           name: candidate.name,
@@ -524,7 +527,7 @@ export class SupabaseService {
     if (this.client) {
       try {
         await this.client
-          .from('sc_agency_staff')
+          .from('agency_staff')
           .delete()
           .eq('agency_slug', cleanSlug)
           .eq('candidate_id', candidateId);
@@ -546,7 +549,7 @@ export class SupabaseService {
 
     if (this.client) {
       try {
-        await this.client.from('sc_topup_orders').insert([order]);
+        await this.client.from('topup_transactions').insert([order]);
       } catch (_) {}
     }
 
@@ -557,7 +560,7 @@ export class SupabaseService {
     if (this.client && orderId) {
       try {
         await this.client
-          .from('sc_topup_orders')
+          .from('topup_transactions')
           .update({ status: 'PAID', paid_at: new Date().toISOString() })
           .eq('order_id', orderId);
       } catch (_) {}
@@ -572,7 +575,7 @@ export class SupabaseService {
     if (this.client) {
       try {
         const { data, error } = await this.client
-          .from('sc_agencies')
+          .from('promoter_agencies')
           .select('agency_name, uid_code, reputation, cash, total_net_worth')
           .order('reputation', { ascending: false })
           .order('cash', { ascending: false })

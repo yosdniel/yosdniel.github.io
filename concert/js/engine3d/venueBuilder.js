@@ -19,6 +19,13 @@ export class VenueBuilder {
     this.currentBounds = { width: 42, depth: 36, stageZ: -10 };
   }
 
+  _ensureAttachedToVenueGroup() {
+    const venueGroup = this.sceneManager && this.sceneManager.venueGroup;
+    if (venueGroup && this.group.parent !== venueGroup) {
+      venueGroup.add(this.group);
+    }
+  }
+
   _tagVenueLayer(obj) {
     if (!obj) return;
     obj.userData.layer = 'venue';
@@ -36,6 +43,7 @@ export class VenueBuilder {
   }
 
   buildVenue(venue = {}, gear = {}) {
+    this._ensureAttachedToVenueGroup();
     this._clearGroup();
 
     const cap = Number(venue.capacity) || 350;
@@ -174,6 +182,7 @@ export class VenueBuilder {
   }
 
   triggerPyro() {
+    this._ensureAttachedToVenueGroup();
     if (!this.sceneManager || !this.sceneManager.scene) return;
     const { stageZ } = this.currentBounds;
     const xPositions = [-8.5, 8.5];

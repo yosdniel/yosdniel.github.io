@@ -1,6 +1,7 @@
 import { SceneManager } from './engine3d/sceneManager.js?v=12';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=14';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=15';
 import { CharacterBuilder } from './engine3d/characterBuilder.js?v=12';
+import { ProductionBuilder } from './engine3d/productionBuilder.js?v=15';
 import { SupabaseService } from './supabaseService.js?v=10';
 
 function StageCraftApp() {
@@ -15,9 +16,12 @@ function StageCraftApp() {
   this.venueBuilder = new VenueBuilder(this.sceneManager.scene);
   this.charBuilder = new CharacterBuilder(this.sceneManager.scene);
 
+  this.production = new ProductionBuilder(this.sceneManager.scene);
+
   var self = this;
   this.sceneManager.registerUpdatable(function (elapsed, dt) {
     self.venueBuilder.update(elapsed, dt);
+    self.production.update(elapsed);
     self.charBuilder.update(elapsed, dt);
   });
 
@@ -393,6 +397,16 @@ StageCraftApp.prototype.rebuild3DScene = function () {
     this._shownVenueId = venue.id;
     this.sceneManager.fitToVenue(bounds);
   }
+
+  this.production.build({
+    bounds: bounds,
+    venue: venue,
+    lineup: lineup,
+    stageTier: stg ? stg.tier : 1,
+    soundTier: snd ? snd.tier : 1,
+    lightingTier: lgt ? lgt.tier : 1,
+    lightColorHex: lgt ? lgt.light_color_hex : '#38bdf8'
+  });
 
   this.charBuilder.spawnLineup(lineup, bounds);
   this.charBuilder.spawnCrowd(Math.max(40, this.state.concert.ticketsSold), bounds);
@@ -1071,6 +1085,7 @@ StageCraftApp.prototype.startLiveConcert = function () {
   if (modal) modal.classList.remove('hidden');
 
   this.venueBuilder.isLiveMode = true;
+  this.production.isLiveMode = true;
   this.charBuilder.isLiveMode = true;
   this.sceneManager.setCameraPreset('stage');
   this.venueBuilder.triggerPyro();
@@ -1130,6 +1145,7 @@ StageCraftApp.prototype.startLiveConcert = function () {
 
 StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
   this.venueBuilder.isLiveMode = false;
+  this.production.isLiveMode = false;
   this.charBuilder.isLiveMode = false;
   this.sceneManager.setCameraPreset('overview');
 

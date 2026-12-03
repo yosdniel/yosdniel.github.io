@@ -1,4 +1,4 @@
-import { SupabaseService } from './supabaseService.js?v=15';
+import { SupabaseService } from './supabaseService.js?v=20';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
 import { SceneManager } from './engine3d/sceneManager.js?v=20';
 import { VenueBuilder } from './engine3d/venueBuilder.js?v=20';

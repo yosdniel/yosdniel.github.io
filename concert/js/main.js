@@ -1,8 +1,8 @@
 import { SupabaseService } from './supabaseService.js?v=25';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
-import { SceneManager } from './engine3d/sceneManager.js?v=20';
+import { SceneManager } from './engine3d/sceneManager.js?v=21';
 import { VenueBuilder } from './engine3d/venueBuilder.js?v=20';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v20';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=20';
 import { ProductionBuilder } from './engine3d/productionBuilder.js?v=20';
 
 function StageCraftApp() {
@@ -235,7 +235,6 @@ StageCraftApp.prototype.bootAgencySession = async function (agencySlug) {
   document.getElementById('game-hud')?.classList.remove('hidden');
   document.getElementById('management-dock')?.classList.remove('hidden');
 
-  // Awal masuk selalu tampilkan ruang kantor indoor bersih tanpa memunculkan venue/crowd
   this.rebuildOfficeSceneOnly();
   this.switchViewMode('OFFICE', false);
   this.renderActiveTab();
@@ -353,6 +352,10 @@ StageCraftApp.prototype.rebuildOfficeSceneOnly = function () {
 StageCraftApp.prototype.rebuildVenueSceneOnly = function () {
   if (!this.sceneManager || !this.venueBuilder || !this.charBuilder || !this.production) return;
   this._clearGroupChildren(this.sceneManager.venueGroup);
+  this.sceneManager.venueGroup.visible = true;
+  if (this.sceneManager.officeGroup) {
+    this.sceneManager.officeGroup.visible = false;
+  }
 
   var venue = this.getSelectedVenue();
   var lineup = this.getLineupArtists();

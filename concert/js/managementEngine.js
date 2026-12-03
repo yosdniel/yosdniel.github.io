@@ -29,6 +29,11 @@ export class ManagementEngine {
         this.timeScale = 1; // 0 = Pause, 1, 2, 4
         this.currentTimePhase = 'PAGI'; // PAGI | SIANG | SORE | MALAM
         this.autoSwitchedH7 = false;
+        this.officeTiersCache = [];
+    }
+
+    setOfficeTiers(tiers = []) {
+        this.officeTiersCache = tiers;
     }
 
     createDefaultState() {
@@ -39,6 +44,7 @@ export class ManagementEngine {
             officeTier: 1,
             officeTheme: 'modern_dark',
             furnitureLayout: [], // [{ slotIndex, furnitureId }]
+            hiredStaff: [], // [{ candidateId, name, nickname, gender, age, hometown, staffTier, roleId, title, monthlySalary, buffType, buffValue, baseSuccessRate, maxTargetTier, completedTasks, morale, assignedTask }]
             bankLoanBalance: 0,
             consecutiveNegativeRent: 0,
             isBankrupt: false,
@@ -50,8 +56,8 @@ export class ManagementEngine {
                 daysRemaining: null
             },
             contracts: [], // [{ id, artistId, artistName, totalFee, dpAmount, dpPaid, dpDeadlineDay, status, crewCount, privateCrewOnly, riders: [] }]
-            artistHistory: {}, // { [artistId]: { defaultCount, hesitationLevel } }
-            activeSponsorSearches: [], // [{ sponsorId, sponsorName, finishDay, offerAmount }]
+            artistHistory: {}, // { [artistId]: { artistName, defaultCount, hesitationLevel } }
+            activeSponsorSearches: [], // [{ sponsorId, sponsorName, finishDay, offerAmount, successChance, readyToClaim, succeeded }]
             activeViewMode: 'OFFICE' // 'OFFICE' | 'VENUE'
         };
     }
@@ -101,17 +107,25 @@ export class ManagementEngine {
         state.inGameDay += 1;
         const day = state.inGameDay;
 
-        // 1. Buff Hype Harian dari Furnitur Kantor
+        // 1. Buff Hype Harian dari Furnitur & Tim PR/Ticketing
         const dailyHypeBuff = this.getTotalBuff(state, 'HYPE_DAILY');
         if (dailyHypeBuff > 0 && agency) {
-            agency.hype = Math.min(100, (agency.hype || 0) + dailyHypeBuff);
+            agency.hype = Math.min(100, +(Number(agency.hype || 0) + dailyHypeBuff).toFixed(1));
         }
 
-        // 2. Cek Tenggat DP Artis (Maksimal 3 Hari)
+        // 2. Pemulihan Morale Harian Kru (jika kas agensi sehat / tidak minus)
+        if ((agency.cash || 0) >= 0 && Array.isArray(state.hiredStaff)) {
+            state.hiredStaff.forEach(staff => {
+                staff.morale = Math.min(100, (staff.morale ?? 100) + 3);
+            });
+        }
+
+        // 3. Cek Tenggat DP Artis (Maksimal 3 Hari)
         state.contracts.forEach(contract => {
             if (contract.status === 'PENDING_DP' && !contract.dpPaid && day > contract.dpDeadlineDay) {
                 contract.status = 'DEFAULTED';
-                const hist = state.artistHistory[contract.artistId] || { defaultCount: 0, hesitationLevel: 0 };
+                const hist = state.artistHistory[contract.artistId] || { artistName: contract.artistName, defaultCount: 0, hesitationLevel: 0 };
+                hist.artistName = contract.artistName;
                 hist.defaultCount += 1;
                 hist.hesitationLevel = Math.min(1.0, +(hist.hesitationLevel + 0.35).toFixed(2));
                 state.artistHistory[contract.artistId] = hist;
@@ -121,21 +135,27 @@ export class ManagementEngine {
             }
         });
 
-        // 3. Cek Pencarian Sponsor Outbound yang Selesai
-        state.activeSponsorSearches = state.activeSponsorSearches.filter(search => {
-            if (day >= search.finishDay) {
-                this.onNotification(`Pitching sponsor ${search.sponsorName} berhasil! Penawaran Rp ${search.offerAmount.toLocaleString('id-ID')} siap diklaim.`, 'success');
+        // 4. Cek Pencarian Sponsor Outbound yang Selesai
+        state.activeSponsorSearches.forEach(search => {
+            if (!search.readyToClaim && day >= search.finishDay) {
                 search.readyToClaim = true;
+                const roll = Math.random();
+                search.succeeded = roll <= (search.successChance || 0.65);
+
+                if (search.succeeded) {
+                    this.onNotification(`Pitching sponsor ${search.sponsorName} BERHASIL! Dana Rp ${search.offerAmount.toLocaleString('id-ID')} siap diklaim.`, 'success');
+                } else {
+                    this.onNotification(`Pitching sponsor ${search.sponsorName} DITOLAK. Tingkatkan tier kru Sponsorship atau reputasi agensi.`, 'warning');
+                }
             }
-            return true;
         });
 
-        // 4. Potongan Sewa / Maintenance Kantor setiap 30 Hari
+        // 5. Potongan Sewa Kantor, Gaji Kru & Bunga Pinjaman setiap 30 Hari
         if (day % 30 === 0) {
-            this._processMonthlyRentAndLoan(state, agency);
+            this._processMonthlyRentAndLoan(state, agency, this.officeTiersCache);
         }
 
-        // 5. Hitung Mundur Konser & Transisi Otomatis H-7 ke Venue
+        // 6. Hitung Mundur Konser & Transisi Otomatis H-7 ke Venue
         if (state.concertSchedule?.isPlanned && state.concertSchedule.targetShowDay) {
             const rem = state.concertSchedule.targetShowDay - day;
             state.concertSchedule.daysRemaining = rem;
@@ -157,14 +177,21 @@ export class ManagementEngine {
     _processMonthlyRentAndLoan(state, agency, officeTiers = []) {
         const tierInfo = officeTiers.find(t => t.tier === state.officeTier) || { monthly_rent: 7500000, name: 'Kantor Agensi' };
         const loanInterest = Math.round((state.bankLoanBalance || 0) * 0.05); // Bunga 5% per 30 hari
-        const totalMonthlyBill = Number(tierInfo.monthly_rent) + loanInterest;
+        const staffPayroll = this.getTotalMonthlyPayroll(state);
+        const totalMonthlyBill = Number(tierInfo.monthly_rent) + loanInterest + staffPayroll;
 
         agency.cash = (agency.cash || 0) - totalMonthlyBill;
 
         if (agency.cash < 0) {
             state.consecutiveNegativeRent = (state.consecutiveNegativeRent || 0) + 1;
+
+            // Morale seluruh kru turun drastis jika gaji & operasional telat/minus
+            (state.hiredStaff || []).forEach(staff => {
+                staff.morale = Math.max(15, (staff.morale ?? 100) - 25);
+            });
+
             this.onNotification(
-                `Tagihan bulanan Rp ${totalMonthlyBill.toLocaleString('id-ID')} membuat kas MINUS! Peringatan kebangkrutan (${state.consecutiveNegativeRent}/3).`,
+                `Tagihan bulanan (Sewa + Gaji Kru + Bunga) Rp ${totalMonthlyBill.toLocaleString('id-ID')} membuat kas MINUS! Peringatan kebangkrutan (${state.consecutiveNegativeRent}/3).`,
                 'warning'
             );
 
@@ -174,7 +201,10 @@ export class ManagementEngine {
             }
         } else {
             state.consecutiveNegativeRent = 0;
-            this.onNotification(`Sewa & maintenance bulanan kantor sebesar Rp ${totalMonthlyBill.toLocaleString('id-ID')} lunas terbayar.`, 'info');
+            this.onNotification(
+                `Tagihan bulanan Rp ${totalMonthlyBill.toLocaleString('id-ID')} (Sewa Kantor + Gaji ${state.hiredStaff?.length || 0} Kru) lunas terbayar.`,
+                'info'
+            );
         }
     }
 
@@ -248,11 +278,106 @@ export class ManagementEngine {
         return { ok: true, message: `Tema interior studio diubah ke ${theme.name}.` };
     }
 
+    // --- REKRUTMEN, GAJI & TINGKAT KESUKSESAN KRU PROMOTOR ---
+    hireStaff(state, agency, candidate, maxStaffCapacity) {
+        if (!candidate) return { ok: false, message: 'Data kandidat kru tidak valid.' };
+        if (state.officeTier < Number(candidate.min_office_tier || 1)) {
+            return { ok: false, message: `Membutuhkan Kantor Tier ${candidate.min_office_tier}.` };
+        }
+        if ((state.hiredStaff || []).length >= maxStaffCapacity) {
+            return { ok: false, message: `Kapasitas kantor penuh (Maks. ${maxStaffCapacity} kru). Upgrade kantor terlebih dahulu.` };
+        }
+        if ((state.hiredStaff || []).some(s => s.candidateId === candidate.id)) {
+            return { ok: false, message: `${candidate.full_name} sudah bergabung di tim agensi.` };
+        }
+        const hireCost = Number(candidate.hire_cost || 0);
+        if (agency.cash < hireCost) {
+            return { ok: false, message: 'Kas agensi tidak cukup untuk biaya rekrutmen awal.' };
+        }
+
+        agency.cash -= hireCost;
+        state.hiredStaff = state.hiredStaff || [];
+        state.hiredStaff.push({
+            candidateId: candidate.id,
+            name: candidate.full_name,
+            nickname: candidate.nickname,
+            gender: candidate.gender || 'MALE',
+            age: candidate.age || 24,
+            hometown: candidate.hometown || 'Jakarta',
+            staffTier: candidate.staff_tier || 'JUNIOR',
+            roleId: candidate.role_id,
+            title: candidate.role_title,
+            monthlySalary: Number(candidate.monthly_salary || 0),
+            buffType: candidate.buff_type,
+            buffValue: Number(candidate.buff_value || 0),
+            baseSuccessRate: Number(candidate.base_success_rate || 0.60),
+            maxTargetTier: Number(candidate.max_target_tier || 1),
+            completedTasks: 0,
+            morale: 100,
+            assignedTask: 'STANDBY'
+        });
+
+        this.onStateDirty();
+        return {
+            ok: true,
+            message: `${candidate.full_name} [${candidate.staff_tier}] resmi bergabung sebagai ${candidate.role_title}!`
+        };
+    }
+
+    dismissStaff(state, candidateId) {
+        const idx = (state.hiredStaff || []).findIndex(s => s.candidateId === candidateId);
+        if (idx === -1) return { ok: false, message: 'Kru tidak ditemukan.' };
+        const removed = state.hiredStaff.splice(idx, 1)[0];
+        this.onStateDirty();
+        return { ok: true, message: `${removed.name} telah diberhentikan dari tim agensi.` };
+    }
+
+    getTotalMonthlyPayroll(state) {
+        return (state.hiredStaff || []).reduce((sum, s) => sum + Number(s.monthlySalary || 0), 0);
+    }
+
+    evaluateStaffTaskSuccess(staff, targetDifficultyTier = 1) {
+        if (!staff) return { success: false, finalRatePercent: 0, tierPenaltyApplied: false };
+
+        const baseRate = Number(staff.baseSuccessRate || 0.60);
+        const moraleFactor = ((staff.morale ?? 100) - 80) * 0.002;
+        const experienceBonus = Math.min(0.06, (staff.completedTasks || 0) * 0.01);
+
+        // Penalti jika kru tier rendah menangani target kesulitan tinggi
+        const tierGap = Math.max(0, targetDifficultyTier - (staff.maxTargetTier || 1));
+        const tierPenalty = tierGap * 0.18;
+
+        const finalRate = Math.min(0.99, Math.max(0.10, baseRate + moraleFactor + experienceBonus - tierPenalty));
+        const isSuccess = Math.random() <= finalRate;
+
+        if (isSuccess) {
+            staff.completedTasks = (staff.completedTasks || 0) + 1;
+            staff.morale = Math.min(100, (staff.morale ?? 100) + 2);
+        } else {
+            staff.morale = Math.max(25, (staff.morale ?? 100) - 8);
+        }
+
+        return {
+            success: isSuccess,
+            finalRatePercent: Math.round(finalRate * 100),
+            tierPenaltyApplied: tierGap > 0
+        };
+    }
+
+    // --- AKUMULASI BUFF GABUNGAN (FURNITUR + KRU) ---
     getTotalBuff(state, buffType) {
-        return (state.furnitureLayout || []).reduce((sum, slot) => {
+        const furnitureBuff = (state.furnitureLayout || []).reduce((sum, slot) => {
             const item = FURNITURE_CATALOG.find(f => f.id === slot.furnitureId);
             return item && item.buffType === buffType ? sum + item.buffValue : sum;
         }, 0);
+
+        const staffBuff = (state.hiredStaff || []).reduce((sum, staff) => {
+            if (staff.buffType !== buffType) return sum;
+            const moraleMultiplier = (staff.morale ?? 100) >= 50 ? 1.0 : 0.5;
+            return sum + (Number(staff.buffValue || 0) * moraleMultiplier);
+        }, 0);
+
+        return +(furnitureBuff + staffBuff).toFixed(3);
     }
 
     // --- NEGOSIASI ARTIS, DP 3 HARI & RIDERS LOGISTIK ---
@@ -265,17 +390,32 @@ export class ManagementEngine {
         const repBonus = ((agency.reputation || 1) - 1) * 0.12;
         const difficulty = Number(artist.negotiation_difficulty || 0.25);
 
-        const successChance = Math.min(0.95, Math.max(0.10, (0.65 + repBonus + negoBuff + (offeredFeeRatio - 1.0) * 0.8) - difficulty - (effectiveHesitation * 0.5)));
+        // Jika ada kru Talent Liaison terbaik, gabungkan tingkat kesuksesannya
+        const bestTalentStaff = (state.hiredStaff || [])
+            .filter(s => s.roleId === 'talent_liaison')
+            .sort((a, b) => (b.baseSuccessRate || 0) - (a.baseSuccessRate || 0))[0];
+
+        const staffRateBonus = bestTalentStaff ? ((bestTalentStaff.baseSuccessRate - 0.55) * 0.35) : 0;
+
+        const successChance = Math.min(
+            0.96,
+            Math.max(0.10, (0.60 + repBonus + negoBuff + staffRateBonus + (offeredFeeRatio - 1.0) * 0.8) - difficulty - (effectiveHesitation * 0.5))
+        );
         const roll = Math.random();
 
-        // Jika ragu karena pernah gagal bayar DP, artis menuntut DP awal lebih besar (misal 50% vs 30%)
+        // Jika ragu karena pernah gagal bayar DP, artis menuntut DP awal lebih besar
         const dpPercentage = effectiveHesitation > 0 ? Math.min(0.75, 0.30 + effectiveHesitation * 0.4) : 0.30;
+
+        if (bestTalentStaff && roll <= successChance) {
+            bestTalentStaff.completedTasks = (bestTalentStaff.completedTasks || 0) + 1;
+        }
 
         return {
             accepted: roll <= successChance,
             successChance: Math.round(successChance * 100),
             effectiveHesitation,
-            dpPercentage
+            dpPercentage,
+            handledByStaff: bestTalentStaff ? `${bestTalentStaff.name} [${bestTalentStaff.staffTier}]` : 'CEO (Mandiri)'
         };
     }
 
@@ -324,11 +464,80 @@ export class ManagementEngine {
         const rider = contract.riders.find(r => r.id === riderId);
         if (!rider) return { ok: false, message: 'Item riders tidak ditemukan.' };
         if (rider.fulfilled) return { ok: false, message: 'Riders ini sudah terpenuhi.' };
-        if (agency.cash < rider.cost) return { ok: false, message: 'Kas agensi tidak mencukupi untuk membeli kebutuhan logistik ini.' };
 
-        agency.cash -= rider.cost;
+        const ridersDiscount = Math.min(0.45, this.getTotalBuff(state, 'RIDERS_DISCOUNT'));
+        const finalCost = Math.round(rider.cost * (1 - ridersDiscount));
+
+        if (agency.cash < finalCost) {
+            return { ok: false, message: `Kas agensi tidak mencukupi (Butuh Rp ${finalCost.toLocaleString('id-ID')}).` };
+        }
+
+        agency.cash -= finalCost;
         rider.fulfilled = true;
+        rider.paidCost = finalCost;
         this.onStateDirty();
-        return { ok: true, message: `Logistik "${rider.name}" untuk ${contract.artistName} berhasil dipesan!` };
+
+        const discountNote = ridersDiscount > 0 ? ` (Hemat ${Math.round(ridersDiscount * 100)}% berkat tim logistik!)` : '';
+        return { ok: true, message: `Logistik "${rider.name}" untuk ${contract.artistName} berhasil dipesan${discountNote}` };
+    }
+
+    // --- SPONSOR INBOUND (MENGAJUKAN DIRI) VS OUTBOUND (DICARI / PITCHING) ---
+    startOutboundSponsorPitch(state, agency, sponsor) {
+        if (!sponsor) return { ok: false, message: 'Data sponsor tidak valid.' };
+        if ((state.activeSponsorSearches || []).some(s => s.sponsorId === sponsor.id && !s.readyToClaim)) {
+            return { ok: false, message: `Tim sedang melakukan pitching ke ${sponsor.name}.` };
+        }
+
+        const searchCost = Number(sponsor.search_cost || 5000000);
+        if (agency.cash < searchCost) {
+            return { ok: false, message: `Kas tidak cukup untuk biaya riset & presentasi proposal (Rp ${searchCost.toLocaleString('id-ID')}).` };
+        }
+
+        const bestSponsorStaff = (state.hiredStaff || [])
+            .filter(s => s.roleId === 'sponsor_exec')
+            .sort((a, b) => (b.baseSuccessRate || 0) - (a.baseSuccessRate || 0))[0];
+
+        const targetTier = sponsor.sponsor_tier === 'SOVEREIGN_TITLE' ? 4 : (sponsor.sponsor_tier === 'MAIN_SPONSOR' ? 3 : 2);
+        let successChance = 0.50 + this.getTotalBuff(state, 'SPONSOR_CHANCE');
+
+        if (bestSponsorStaff) {
+            const evalRes = this.evaluateStaffTaskSuccess(bestSponsorStaff, targetTier);
+            successChance = Math.min(0.96, (evalRes.finalRatePercent / 100) + this.getTotalBuff(state, 'SPONSOR_CHANCE') * 0.5);
+        }
+
+        agency.cash -= searchCost;
+        const durationDays = Number(sponsor.search_days || 3);
+
+        state.activeSponsorSearches.push({
+            sponsorId: sponsor.id,
+            sponsorName: sponsor.name,
+            finishDay: state.inGameDay + durationDays,
+            offerAmount: Number(sponsor.payout || 0),
+            successChance: +successChance.toFixed(2),
+            handledBy: bestSponsorStaff ? `${bestSponsorStaff.name} [${bestSponsorStaff.staffTier}]` : 'CEO (Mandiri)',
+            readyToClaim: false,
+            succeeded: false
+        });
+
+        this.onStateDirty();
+        return {
+            ok: true,
+            message: `Pitching ke ${sponsor.name} dimulai (${durationDays} hari, peluang sukses ${Math.round(successChance * 100)}%).`
+        };
+    }
+
+    claimOutboundSponsor(state, agency, sponsorId) {
+        const idx = (state.activeSponsorSearches || []).findIndex(s => s.sponsorId === sponsorId && s.readyToClaim);
+        if (idx === -1) return { ok: false, message: 'Hasil pitching sponsor belum tersedia.' };
+
+        const search = state.activeSponsorSearches.splice(idx, 1)[0];
+        if (!search.succeeded) {
+            this.onStateDirty();
+            return { ok: false, message: `Penawaran ${search.sponsorName} ditolak pihak brand.` };
+        }
+
+        agency.cash += search.offerAmount;
+        this.onStateDirty();
+        return { ok: true, message: `Dana sponsor ${search.sponsorName} sebesar Rp ${search.offerAmount.toLocaleString('id-ID')} masuk ke kas agensi!` };
     }
 }

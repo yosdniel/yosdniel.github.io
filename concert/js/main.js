@@ -292,16 +292,18 @@ StageCraftApp.prototype._initAdminConsole = function () {
   var isDev = role === 'developer';
   var roleLabel = role.toUpperCase();
 
-  var uidBadge = document.getElementById('hud-uid-badge');
-  if (uidBadge && uidBadge.parentNode && !document.getElementById('btn-open-admin')) {
+  var staffHud = document.getElementById('staff-admin-hud');
+  if (staffHud && !document.getElementById('btn-open-admin')) {
+    staffHud.classList.remove('hidden');
+
     var devBtn = document.createElement('button');
     devBtn.id = 'btn-open-admin';
     devBtn.type = 'button';
     devBtn.className = isDev
-      ? 'ml-1.5 px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer'
-      : 'ml-1.5 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer';
-    devBtn.textContent = '⚡ ' + roleLabel;
-    uidBadge.parentNode.appendChild(devBtn);
+      ? 'px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer'
+      : 'px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/50 text-[10px] font-extrabold tracking-wider uppercase transition cursor-pointer';
+    devBtn.textContent = roleLabel + ' PANEL';
+    staffHud.appendChild(devBtn);
   }
 
   var cashButtonsHtml = isDev

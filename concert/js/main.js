@@ -1,6 +1,6 @@
 import { SupabaseService } from './supabaseService.js?v=11';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=2';
-import { SceneManager } from './engine3d/sceneManager.js?v=14';
+import { SceneManager } from './engine3d/sceneManager.js?v=15';
 import { VenueBuilder } from './engine3d/venueBuilder.js?v=15';
 import { CharacterBuilder } from './engine3d/characterBuilder.js?v=12';
 import { ProductionBuilder } from './engine3d/productionBuilder.js?v=15';
@@ -139,14 +139,16 @@ StageCraftApp.prototype.init = async function () {
     var self = this;
     this.sceneManager.registerUpdatable(function (elapsed, dt) {
       self.mgmt.update(dt, self.state.mgmt, self.state);
-      if (self.venueBuilder && typeof self.venueBuilder.update === 'function') {
-        self.venueBuilder.update(elapsed, dt);
-      }
-      if (self.charBuilder && typeof self.charBuilder.update === 'function') {
-        self.charBuilder.update(elapsed, dt);
-      }
-      if (self.production && typeof self.production.update === 'function') {
-        self.production.update(elapsed, dt);
+      if (self.viewMode === 'VENUE') {
+        if (self.venueBuilder && typeof self.venueBuilder.update === 'function') {
+          self.venueBuilder.update(elapsed, dt);
+        }
+        if (self.charBuilder && typeof self.charBuilder.update === 'function') {
+          self.charBuilder.update(elapsed, dt);
+        }
+        if (self.production && typeof self.production.update === 'function') {
+          self.production.update(elapsed, dt);
+        }
       }
     });
   }
@@ -163,7 +165,7 @@ StageCraftApp.prototype.init = async function () {
   }
 
   this.state.mgmt = this.mgmt.createInitialMgmtState({});
-  this.rebuild3DScene();
+  this.rebuildOfficeSceneOnly();
   this.switchViewMode('OFFICE', false);
   this.updateHUD();
 };
@@ -233,7 +235,8 @@ StageCraftApp.prototype.bootAgencySession = async function (agencySlug) {
   document.getElementById('game-hud')?.classList.remove('hidden');
   document.getElementById('management-dock')?.classList.remove('hidden');
 
-  this.rebuild3DScene();
+  // Awal masuk selalu tampilkan ruang kantor indoor bersih tanpa memunculkan venue/crowd
+  this.rebuildOfficeSceneOnly();
   this.switchViewMode('OFFICE', false);
   this.renderActiveTab();
   this.updateHUD();
@@ -325,30 +328,87 @@ StageCraftApp.prototype._highlightTimeScaleButtons = function (scale) {
   });
 };
 
+StageCraftApp.prototype._clearGroupChildren = function (group) {
+  if (!group) return;
+  while (group.children.length > 0) {
+    group.remove(group.children[0]);
+  }
+};
+
+StageCraftApp.prototype.rebuildOfficeSceneOnly = function () {
+  if (!this.sceneManager) return;
+  var mgmt = this.state.mgmt || {};
+  this.sceneManager.loadOfficeScene(
+    mgmt.officeTier || 1,
+    mgmt.officeTheme || 'modern_dark',
+    mgmt.furnitureLayout || [],
+    mgmt.hiredStaff || []
+  );
+  if (this.sceneManager.venueGroup) {
+    this._clearGroupChildren(this.sceneManager.venueGroup);
+    this.sceneManager.venueGroup.visible = false;
+  }
+};
+
+StageCraftApp.prototype.rebuildVenueSceneOnly = function () {
+  if (!this.sceneManager || !this.venueBuilder || !this.charBuilder || !this.production) return;
+  this._clearGroupChildren(this.sceneManager.venueGroup);
+
+  var venue = this.getSelectedVenue();
+  var lineup = this.getLineupArtists();
+  var c = this.state.concert;
+
+  var bounds = this.venueBuilder.buildVenue(venue, {
+    stageEqId: c.stageEqId,
+    soundEqId: c.soundEqId,
+    lightEqId: c.lightEqId,
+    fxEqId: c.fxEqId
+  });
+
+  this.production.buildProduction(bounds, {
+    stageEqId: c.stageEqId,
+    soundEqId: c.soundEqId,
+    lightEqId: c.lightEqId,
+    fxEqId: c.fxEqId
+  });
+
+  this.charBuilder.spawnCrowd(bounds, c.ticketsSold, venue.capacity, lineup);
+  this.sceneManager.syncVenueChildren();
+  this.sceneManager.fitToVenue(bounds);
+};
+
 StageCraftApp.prototype.switchViewMode = function (mode, showFeedback) {
-  this.viewMode = mode === 'VENUE' ? 'VENUE' : 'OFFICE';
-  this._highlightViewModeButtons(this.viewMode);
+  var targetMode = mode === 'VENUE' ? 'VENUE' : 'OFFICE';
+  this.viewMode = targetMode;
+  this._highlightViewModeButtons(targetMode);
+
+  if (targetMode === 'VENUE') {
+    this.rebuildVenueSceneOnly();
+  } else {
+    this.rebuildOfficeSceneOnly();
+  }
 
   if (this.sceneManager) {
     var mgmt = this.state.mgmt || {};
-    this.sceneManager.setViewMode(this.viewMode, {
+    this.sceneManager.setViewMode(targetMode, {
       officeTier: mgmt.officeTier || 1,
       officeTheme: mgmt.officeTheme || 'modern_dark',
       furnitureLayout: mgmt.furnitureLayout || [],
       hiredStaff: mgmt.hiredStaff || []
     });
+    this.sceneManager.updateTimeOfDayLighting(this.mgmt.getTimePhase(mgmt.dayProgress || 0));
   }
 
   var badge = document.getElementById('active-project-badge');
   if (badge) {
-    badge.textContent = this.viewMode === 'OFFICE'
-      ? 'Interior Kantor 3D (Anti-Noclip) • ' + (this.getCurrentOfficeTierObj().name || 'Tier 1')
+    badge.textContent = targetMode === 'OFFICE'
+      ? 'Kantor Indoor 3D • ' + (this.getCurrentOfficeTierObj().name || 'Tier 1')
       : 'Venue Konser 3D • ' + (this.getSelectedVenue().name || 'Venue');
   }
 
   if (showFeedback) {
     this.showToast(
-      this.viewMode === 'OFFICE' ? 'Beralih ke tampilan Interior Kantor 3D.' : 'Beralih ke tampilan Venue Konser 3D.',
+      targetMode === 'OFFICE' ? 'Beralih ke tampilan Kantor Indoor 3D.' : 'Beralih ke tampilan Venue Konser 3D.',
       'info'
     );
   }
@@ -402,42 +462,17 @@ StageCraftApp.prototype.getSponsorMultiplier = function () {
 };
 
 StageCraftApp.prototype.rebuild3DScene = function () {
-  if (!this.sceneManager || !this.venueBuilder || !this.charBuilder || !this.production) return;
-
-  var venue = this.getSelectedVenue();
-  var lineup = this.getLineupArtists();
-  var c = this.state.concert;
-  var mgmt = this.state.mgmt || {};
-
-  var bounds = this.venueBuilder.buildVenue(venue, {
-    stageEqId: c.stageEqId,
-    soundEqId: c.soundEqId,
-    lightEqId: c.lightEqId,
-    fxEqId: c.fxEqId
-  });
-
-  this.production.buildProduction(bounds, {
-    stageEqId: c.stageEqId,
-    soundEqId: c.soundEqId,
-    lightEqId: c.lightEqId,
-    fxEqId: c.fxEqId
-  });
-
-  this.charBuilder.spawnCrowd(bounds, c.ticketsSold, venue.capacity, lineup);
-
-  this.sceneManager.loadOfficeScene(
-    mgmt.officeTier || 1,
-    mgmt.officeTheme || 'modern_dark',
-    mgmt.furnitureLayout || [],
-    mgmt.hiredStaff || []
-  );
-
-  this.sceneManager.syncVenueChildren();
-  this.sceneManager.fitToVenue(bounds);
-  if (this.viewMode === 'OFFICE') {
-    this.sceneManager._applyOfficeCameraBounds();
+  if (this.viewMode === 'VENUE') {
+    this.rebuildVenueSceneOnly();
+    if (this.sceneManager) {
+      this.sceneManager.applyLayerVisibility('VENUE');
+    }
+  } else {
+    this.rebuildOfficeSceneOnly();
+    if (this.sceneManager) {
+      this.sceneManager.applyLayerVisibility('OFFICE');
+    }
   }
-  this.sceneManager.updateTimeOfDayLighting(this.mgmt.getTimePhase(mgmt.dayProgress || 0));
 };
 
 StageCraftApp.prototype._updateClockHUD = function (day, clockStr, phase) {
@@ -724,7 +759,7 @@ StageCraftApp.prototype.renderVenueAndGearTab = function () {
       '<p class="text-[11px] text-slate-300 mt-1">' + (v.description || '') + '</p>' +
       '<button data-select-venue="' + v.id + '" ' + (selected || locked ? 'disabled' : '') + ' class="mt-2 w-full py-1.5 rounded-lg text-xs font-bold ' +
       (selected ? 'bg-purple-600/30 text-purple-300' : locked ? 'bg-slate-800 text-slate-500' : 'bg-purple-600 hover:bg-purple-500 text-white') + '">' +
-      (selected ? '✓ Venue Aktif di 3D' : locked ? 'Butuh Reputasi ★ ' + v.min_reputation : 'Sewa & Pindah Venue (' + self.formatIDR(v.rental_cost) + ')') +
+      (selected ? '✓ Venue Terpilih' : locked ? 'Butuh Reputasi ★ ' + v.min_reputation : 'Sewa Venue (' + self.formatIDR(v.rental_cost) + ')') +
       '</button></div>';
   });
   html += '</div></div>';
@@ -755,56 +790,6 @@ StageCraftApp.prototype.renderVenueAndGearTab = function () {
   return html;
 };
 
-StageCraftApp.prototype.renderArtistsAndRidersTab = function () {
-  var self = this;
-  var contracts = (this.state.mgmt && this.state.mgmt.contracts) || [];
-  var html = '';
-
-  if (contracts.length > 0) {
-    html += '<div class="mb-4"><h3 class="text-xs font-extrabold text-amber-300 uppercase tracking-wider mb-2">Kontrak Artis, Termin DP & Riders</h3><div class="space-y-2">';
-    contracts.forEach(function (ctr) {
-      var daysLeft = Number(ctr.dpDeadlineDay) - Number(self.state.mgmt.inGameDay);
-      html += '<div class="p-3 rounded-xl bg-slate-900/90 border border-amber-500/35 space-y-2">' +
-        '<div class="flex justify-between items-center">' +
-        '<div class="text-xs font-bold text-white">' + ctr.artistName + ' <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-sky-300">' + ctr.status + '</span></div>' +
-        '<div class="text-[11px] font-bold text-amber-300">Fee: ' + self.formatIDR(ctr.totalFee) + '</div></div>';
-
-      if (!ctr.dpPaid && ctr.status === 'PENDING_DP') {
-        html += '<div class="flex justify-between items-center text-[11px] bg-rose-950/40 border border-rose-500/30 p-2 rounded-lg">' +
-          '<span class="text-rose-200">DP (' + Math.round(ctr.dpPercentage * 100) + '%): <strong>' + self.formatIDR(ctr.dpAmount) + '</strong> (Jatuh tempo: ' + Math.max(0, daysLeft) + ' hari)</span>' +
-          '<button data-pay-dp="' + ctr.contractId + '" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[10px]">Bayar DP</button></div>';
-      }
-
-      if (Array.isArray(ctr.riders) && ctr.riders.length > 0) {
-        html += '<div class="space-y-1 pt-1">';
-        ctr.riders.forEach(function (r) {
-          html += '<div class="flex justify-between items-center text-[11px] bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">' +
-            '<span class="' + (r.fulfilled ? 'text-emerald-300 line-through' : 'text-slate-200') + '">' + r.label + '</span>' +
-            (r.fulfilled
-              ? '<span class="text-[10px] text-emerald-400 font-bold">✓ Terpenuhi</span>'
-              : '<button data-fulfill-rider="' + ctr.contractId + '|' + r.id + '" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold">Penuhi (' + self.formatIDR(r.cost) + ')</button>') +
-            '</div>';
-        });
-        html += '</div>';
-      }
-      html += '</div>';
-    });
-    html += '</div></div>';
-  }
-
-  html += '<div class="flex justify-between items-center mb-2">' +
-    '<h3 class="text-sm font-bold text-rose-300 uppercase tracking-wider">Katalog Artis (Line-Up: ' + (this.state.concert.lineupIds.length) + '/5)</h3>' +
-    '<span class="text-[11px] text-slate-400">Reputasi: ★ ' + Number(this.state.reputation).toFixed(2) + '</span></div>' +
-    '<div class="grid grid-cols-1 gap-2.5">';
-
-  this.master.artists.forEach(function (a) {
-    var hasContract = self.state.concert.lineupIds.indexOf(a.id) !== -1;
-    var locked = self.state.reputation < Number(a.min_reputation);
-    var isMythic = String(a.tier_label || '').toUpperCase().indexOf('MYTHIC') !== -1;
-    var hist = self.state.mgmt.artistHistory && self.state.mgmt.artistHistory[a.id];
-
-    var badgeStyle = isMythic
-      ? 'bg-gradient-to-r from-amber-500/30 to-rose-500/30 text-amber-200
 StageCraftApp.prototype.renderArtistsAndRidersTab = function () {
   var self = this;
   var contracts = (this.state.mgmt && this.state.mgmt.contracts) || [];
@@ -1057,7 +1042,7 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       var res = self.mgmt.upgradeOffice(self.state.mgmt, self.state, tierObj);
       self.showToast(res.message, res.ok ? 'success' : 'error');
       if (res.ok) {
-        self.rebuild3DScene();
+        self.rebuildOfficeSceneOnly();
         self.switchViewMode('OFFICE', false);
         self.syncAndRefresh();
       }
@@ -1070,7 +1055,7 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       var res = self.mgmt.applyStudioTheme(self.state.mgmt, self.state, themeId);
       self.showToast(res.message, res.ok ? 'success' : 'error');
       if (res.ok) {
-        self.rebuild3DScene();
+        self.rebuildOfficeSceneOnly();
         self.switchViewMode('OFFICE', false);
         self.syncAndRefresh();
       }
@@ -1084,7 +1069,7 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       var res = self.mgmt.buyFurniture(self.state.mgmt, self.state, fId, maxSlots);
       self.showToast(res.message, res.ok ? 'success' : 'error');
       if (res.ok) {
-        self.rebuild3DScene();
+        self.rebuildOfficeSceneOnly();
         self.switchViewMode('OFFICE', false);
         self.syncAndRefresh();
       }
@@ -1102,7 +1087,7 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
         if (self.db && self.db.hireAgencyStaff && self.agency) {
           self.db.hireAgencyStaff(self.agency.agency_slug, cand, self.state.mgmt.inGameDay).catch(function () {});
         }
-        self.rebuild3DScene();
+        self.rebuildOfficeSceneOnly();
         self.switchViewMode('OFFICE', false);
         self.syncAndRefresh();
       }
@@ -1118,7 +1103,7 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
         if (self.db && self.db.dismissAgencyStaff && self.agency) {
           self.db.dismissAgencyStaff(self.agency.agency_slug, candId).catch(function () {});
         }
-        self.rebuild3DScene();
+        self.rebuildOfficeSceneOnly();
         self.switchViewMode('OFFICE', false);
         self.syncAndRefresh();
       }
@@ -1171,8 +1156,10 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       }
       self.state.cash -= Number(v.rental_cost);
       self.state.concert.venueId = v.id;
-      self.rebuild3DScene();
-      self.showToast('Venue dipindahkan ke ' + v.name + '!', 'success');
+      if (self.viewMode === 'VENUE') {
+        self.rebuildVenueSceneOnly();
+      }
+      self.showToast('Venue dipilih: ' + v.name + '!', 'success');
       self.syncAndRefresh();
     });
   });
@@ -1192,8 +1179,10 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       self.state.cash -= finalCost;
       self.state.concert[stateKey] = eq.id;
       self.state.concert.hype = Math.min(100, self.state.concert.hype + Math.round(Number(eq.hype_bonus || 0) * 100));
-      self.rebuild3DScene();
-      self.showToast('Terpasang di panggung 3D: ' + eq.name, 'success');
+      if (self.viewMode === 'VENUE') {
+        self.rebuildVenueSceneOnly();
+      }
+      self.showToast('Peralatan disiapkan: ' + eq.name, 'success');
       self.syncAndRefresh();
     });
   });
@@ -1218,7 +1207,9 @@ StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
       var contract = self.mgmt.createArtistContract(self.state.mgmt, art, Number(art.fee), evalRes.dpPercentage);
       self.state.concert.lineupIds.push(art.id);
       self.state.concert.hype = Math.min(100, self.state.concert.hype + Math.round(art.popularity * 0.35));
-      self.rebuild3DScene();
+      if (self.viewMode === 'VENUE') {
+        self.rebuildVenueSceneOnly();
+      }
       self.showToast(
         'Deal! ' + art.name + ' sepakat (Ditangani: ' + evalRes.handledByStaff + '). Lunasi DP ' + self.formatIDR(contract.dpAmount) + ' dalam 3 hari!',
         'success'
@@ -1415,8 +1406,8 @@ StageCraftApp.prototype.sellDailyTickets = function (demandBoost) {
   this.state.totalTicketsSold += soldToday;
   this.state.cash += netIncome;
 
-  if (soldToday > 0) {
-    this.rebuild3DScene();
+  if (soldToday > 0 && this.viewMode === 'VENUE') {
+    this.rebuildVenueSceneOnly();
   }
   return soldToday;
 };
@@ -1588,7 +1579,7 @@ StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
   this.state.concert.ticketsSold = 0;
   this.state.concert.hype = 15;
 
-  this.rebuild3DScene();
+  this.rebuildOfficeSceneOnly();
   this.switchViewMode('OFFICE', false);
   this.showToast('Konser Selesai! Euforia ' + finalEuphoria + '% • Reputasi: ' + (totalRepGain >= 0 ? '+' : '') + totalRepGain.toFixed(2) + ' ★', 'success');
   this.syncAndRefresh();

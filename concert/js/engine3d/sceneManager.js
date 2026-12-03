@@ -121,7 +121,11 @@ SceneManager.prototype.refreshShadows = function () {
 // Panggil setelah buildArena agar kamera menyesuaikan ukuran venue
 SceneManager.prototype.fitToVenue = function (bounds) {
   this.bounds = bounds;
-  this.controls.maxDistance = Math.min(300, Math.max(bounds.arenaW, bounds.arenaD) * 2.5);
+  const room = bounds.room;
+  this.controls.maxDistance = room
+    ? Math.max(room.halfW * 2, room.maxZ - room.minZ) * 0.85
+    : Math.min(220, Math.max(bounds.arenaW, bounds.arenaD) * 1.8);
+  this.controls.enablePan = !room;
   this.camera.far = 1500;
   this.camera.updateProjectionMatrix();
   this.setCameraPreset('overview');
@@ -137,8 +141,19 @@ SceneManager.prototype.setCameraPreset = function (preset) {
     overview: [[0, b.arenaD * 0.42, b.arenaD * 0.75], [0, 2.5, b.stageZ * 0.5]]
   };
   const [pos, target] = presets[preset] || presets.overview;
-  this._camTargetPos = new THREE.Vector3(...pos);
+  this._camTargetPos = this._keepInside(new THREE.Vector3(...pos));
   this._ctrlTargetPos = new THREE.Vector3(...target);
+};
+
+// Menahan kamera tetap di dalam ruangan pada venue indoor
+SceneManager.prototype._keepInside = function (v) {
+  const room = this.bounds && this.bounds.room;
+  if (!room) return v;
+  const pad = 1;
+  v.x = THREE.MathUtils.clamp(v.x, -room.halfW + pad, room.halfW - pad);
+  v.y = THREE.MathUtils.clamp(v.y, 1, room.height - pad);
+  v.z = THREE.MathUtils.clamp(v.z, room.minZ + pad, room.maxZ - pad);
+  return v;
 };
 
 SceneManager.prototype._animate = function () {
@@ -158,6 +173,10 @@ SceneManager.prototype._animate = function () {
   }
 
   this.controls.update();
+  if (this.bounds && this.bounds.room) {
+    this._keepInside(this.camera.position);
+    this.camera.lookAt(this.controls.target);
+  }
   for (const update of this.updatables) update(elapsed, dt);
 
   // Bayangan diperbarui berkala agar karakter yang bergerak atau baru dimuat ikut

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STUDIO_THEMES } from '../managementEngine.js?v=2';
+import { STUDIO_THEMES } from '../managementEngine.js?v=3';
 
 export function buildPromoterOffice(officeTier = 1, officeTheme = 'modern_dark', furnitureLayout = [], hiredStaff = []) {
   const group = new THREE.Group();

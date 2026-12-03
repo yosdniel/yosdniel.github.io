@@ -2,686 +2,294 @@
 <html lang="id" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <base href="/concert/">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>StageCraft 3D — Simulasi Promotor Konser & Festival</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 44V26l14-8 14 8v18M24 44v-8h16v8M32 18v-4' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StageCraft 3D — Music Promoter & Concert Tycoon</title>
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.45.0"
-      }
-    }
-  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace']
-          },
-          keyframes: {
-            shimmer: {
-              '0%': { transform: 'translateX(-100%)' },
-              '100%': { transform: 'translateX(100%)' }
-            },
-            floatSlow: {
-              '0%, 100%': { transform: 'translateY(0px)' },
-              '50%': { transform: 'translateY(-6px)' }
-            }
-          },
-          animation: {
-            shimmer: 'shimmer 1.8s infinite',
-            'float-slow': 'floatSlow 3s ease-in-out infinite'
+            sans: ['Plus Jakarta Sans', 'sans-serif']
           }
         }
       }
     };
   </script>
 
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.169.0",
+        "three/addons/": "https://esm.sh/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
   <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
     .glass-panel {
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.86), rgba(9, 14, 28, 0.92));
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
     }
-    .glass-card {
-      background: rgba(15, 23, 42, 0.68);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-    .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.30); border-radius: 9999px; }
-    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.55); }
-    button svg, a svg { pointer-events: none; }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.8);
+    }
   </style>
-  <link rel="stylesheet" href="css/style.css?v=9" />
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased overflow-hidden select-none">
+<body class="bg-[#090d16] text-slate-100 antialiased">
 
-  <!-- 0. PRE-RENDER LOADING SCREEN -->
-  <div id="app-preloader" class="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 bg-slate-950 transition-opacity duration-500">
-    <div class="absolute inset-0 overflow-hidden pointer-events-none">
-      <div class="absolute top-1/4 left-1/2 -translate-x-1/2 w-[340px] h-[340px] rounded-full bg-sky-500/15 blur-[100px]"></div>
-      <div class="absolute bottom-1/4 left-1/3 w-[260px] h-[260px] rounded-full bg-indigo-500/15 blur-[90px]"></div>
-    </div>
+  <div id="canvas-container"></div>
 
-    <div class="relative z-10 w-full max-w-xs flex flex-col items-center text-center">
-      <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-2xl shadow-sky-500/30 border border-white/20 animate-float-slow mb-4">
-        <i data-lucide="sparkles" class="w-8 h-8"></i>
-      </div>
-      <h1 class="text-xl font-extrabold tracking-tight text-white">
-        StageCraft <span class="text-sky-400">3D</span>
-      </h1>
-      <p class="text-[11px] font-medium text-slate-400 mt-0.5 mb-5">
-        Concert & Festival Promoter Simulator
-      </p>
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
 
-      <div class="w-full h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden p-0.5 mb-2.5">
-        <div id="loader-progress-bar" class="h-full rounded-full bg-gradient-to-r from-sky-400 via-indigo-400 to-emerald-400 transition-all duration-300" style="width: 15%"></div>
-      </div>
+  <header id="game-hud" class="hidden fixed top-2.5 inset-x-2.5 z-20 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 glass-panel px-3.5 py-2 rounded-2xl shadow-2xl pointer-events-auto overflow-x-auto custom-scroll">
 
-      <div class="flex items-center justify-between w-full text-[11px]">
-        <span id="loader-status-text" class="text-slate-400 font-medium truncate pr-2">Menyiapkan konfigurasi cloud...</span>
-        <span id="loader-percent-text" class="font-mono font-bold text-sky-400 shrink-0">15%</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- 1. KANVAS PANGGUNG & KANTOR 3D FULLSCREEN -->
-  <div id="canvas-container" class="fixed inset-0 z-0 w-full h-[100dvh] touch-none"></div>
-
-  <!-- 2. OVERLAY LOGIN & PENDAFTARAN AGENSI BARU -->
-  <div id="onboarding-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xl overflow-y-auto">
-    <div id="onboarding-card" class="w-full max-w-lg my-auto glass-panel rounded-3xl border border-sky-400/30 p-5 sm:p-7 shadow-2xl">
-    </div>
-  </div>
-
-  <!-- 3. TOP HUD BAR (Hanya Statistik & Kontrol Operasional Player) -->
-  <header id="game-hud" class="hidden fixed top-0 inset-x-0 z-20 px-3 pt-2.5 pb-2 md:px-6 md:pt-4 pointer-events-none">
-    <div class="max-w-7xl mx-auto flex flex-col gap-2">
-      
-      <!-- Baris Utama HUD -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <!-- Identitas Agensi, Kantor & Founder -->
-        <div class="glass-panel pointer-events-auto flex items-center gap-2.5 px-3 py-2 rounded-2xl border border-sky-400/25 shadow-lg">
-          <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shrink-0 ring-1 ring-white/15">
-            <i data-lucide="radio" class="w-4 h-4"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h1 id="hud-agency-name" class="text-xs md:text-sm font-extrabold text-white truncate max-w-[125px] sm:max-w-[190px]">
-                Agensi EO
-              </h1>
-              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">
-                <i data-lucide="star" class="w-2.5 h-2.5 fill-amber-300"></i>
-                <span id="hud-reputation">1.00</span>
-              </span>
-            </div>
-            <div class="flex items-center gap-1.5 text-[10px] md:text-[11px] text-slate-400 flex-wrap mt-0.5">
-              <span class="inline-flex items-center gap-1 truncate max-w-[115px]">
-                <i data-lucide="user-check" class="w-3 h-3 text-slate-400 shrink-0"></i>
-                <span id="hud-founder-name" class="truncate">CEO: Founder</span>
-              </span>
-              <span>•</span>
-              <span id="hud-uid-badge" class="font-mono text-sky-400">UID: ------</span>
-              <span class="hidden sm:inline">•</span>
-              <span class="hidden sm:inline-flex items-center gap-1 text-indigo-300 font-semibold">
-                <i data-lucide="building-2" class="w-3 h-3"></i>
-                <span id="hud-office-tier">Tier 1 • Ruko</span>
-              </span>
-              <span class="hidden lg:inline">•</span>
-              <span class="hidden lg:inline-flex items-center gap-1 text-amber-300 font-semibold">
-                <i data-lucide="users" class="w-3 h-3"></i>
-                <span id="hud-staff-count">0 / 1 Kru</span>
-              </span>
-            </div>
-          </div>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
         </div>
-
-        <!-- Saldo Kas, Waktu Real-Time & Tombol Aksi Utama -->
-        <div class="glass-panel pointer-events-auto flex items-center gap-2 sm:gap-3 px-3 py-2 rounded-2xl border border-slate-700/60 shadow-lg ml-auto md:ml-0">
-          <div class="flex items-center gap-2">
-            <div class="hidden sm:flex h-7 w-7 rounded-lg bg-emerald-500/15 border border-emerald-400/30 items-center justify-center text-emerald-400">
-              <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
-            </div>
-            <div>
-              <span class="block text-[9px] uppercase tracking-wider text-slate-400">Kas Agensi</span>
-              <span id="hud-cash" class="font-mono text-xs md:text-sm font-bold text-emerald-400">
-                Rp 25.000.000
-              </span>
-            </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1.5">
+            <span id="hud-agency-name" class="text-xs font-extrabold text-white tracking-tight">Agensi EO</span>
+            <span id="hud-uid-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/25">UID: ------</span>
           </div>
-          <div class="hidden md:block h-6 w-px bg-slate-800"></div>
-          <div class="hidden md:block">
-            <span class="block text-[9px] uppercase tracking-wider text-slate-400">Hype / Tiket</span>
-            <div class="font-mono text-xs font-bold text-amber-300 flex items-center gap-1">
-              <i data-lucide="flame" class="w-3 h-3 text-amber-400"></i>
-              <span id="hud-hype">15%</span> • <span id="hud-tickets" class="text-slate-200">0 / 220</span>
-            </div>
-          </div>
-          <div class="h-6 w-px bg-slate-800"></div>
-          <div>
-            <span class="flex items-center gap-1 text-[9px] font-mono text-amber-300">
-              <i data-lucide="clock" class="w-2.5 h-2.5"></i>
-              <span id="hud-clock">09:30 WIB (PAGI)</span>
-            </span>
-            <span id="hud-day" class="font-mono text-xs md:text-sm font-bold text-sky-400">
-              Hari ke-1
+          <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+            <span id="hud-founder-name">CEO: Founder</span>
+            <span>•</span>
+            <span class="inline-flex items-center gap-0.5 text-amber-300 font-bold">
+              <i data-lucide="star" class="w-3 h-3 fill-amber-300 text-amber-300"></i>
+              <span id="hud-reputation">1.00</span>
             </span>
           </div>
-          <button id="btn-next-day" type="button" title="Lewati ke Hari Berikutnya" class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-[11px] font-bold text-white active:scale-95 transition whitespace-nowrap inline-flex items-center gap-1">
-            <span>+1 Hari</span>
-            <i data-lucide="skip-forward" class="w-3.5 h-3.5 text-sky-400"></i>
-          </button>
-          <button id="btn-launch-concert" type="button" disabled class="opacity-50 min-h-[36px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-[11px] sm:text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 active:scale-95 transition whitespace-nowrap inline-flex items-center gap-1.5">
-            <i data-lucide="mic-2" class="w-3.5 h-3.5"></i>
-            <span>Gelar Konser</span>
-          </button>
         </div>
       </div>
 
-      <!-- Baris Kedua: Switch Kantor/Venue 3D, Kamera, Kontrol Kecepatan Waktu & Ganti Agensi -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <!-- Switch View 3D Kantor <-> Venue -->
-          <div class="flex items-center p-0.5 rounded-xl glass-panel border border-slate-700/80 gap-0.5">
-            <button type="button" data-viewmode="OFFICE" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 text-white transition whitespace-nowrap inline-flex items-center gap-1.5">
-              <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
-              <span>Kantor 3D</span>
-            </button>
-            <button type="button" data-viewmode="VENUE" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800/80 text-slate-300 hover:text-white transition whitespace-nowrap inline-flex items-center gap-1.5">
-              <i data-lucide="tent" class="w-3.5 h-3.5"></i>
-              <span>Venue 3D</span>
-            </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-800/90 text-[11px] leading-tight">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Kantor & Kru</div>
+          <div class="font-bold text-indigo-300 flex items-center gap-1">
+            <span id="hud-office-tier">Tier 1</span>
+            <span class="text-slate-600">•</span>
+            <span id="hud-staff-count" class="text-emerald-300">0 / 1 Kru</span>
           </div>
-
-          <!-- Preset Kamera -->
-          <button type="button" data-cam="overview" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-sky-400/35 text-sky-300 hover:bg-sky-500/15 whitespace-nowrap transition inline-flex items-center gap-1.5">
-            <i data-lucide="video" class="w-3.5 h-3.5"></i>
-            <span>Overview</span>
-          </button>
-          <button type="button" data-cam="stage" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-slate-700/70 text-slate-300 hover:border-sky-400/35 whitespace-nowrap transition inline-flex items-center gap-1.5">
-            <i data-lucide="music" class="w-3.5 h-3.5"></i>
-            <span>Panggung</span>
-          </button>
-          <button type="button" data-cam="crowd" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-slate-700/70 text-slate-300 hover:border-sky-400/35 whitespace-nowrap transition inline-flex items-center gap-1.5">
-            <i data-lucide="users-round" class="w-3.5 h-3.5"></i>
-            <span>Penonton</span>
-          </button>
         </div>
 
-        <div class="pointer-events-auto flex items-center gap-1.5 ml-auto">
-          <!-- Kontrol Kecepatan Waktu -->
-          <div class="flex items-center p-0.5 rounded-xl glass-panel border border-slate-700/80 gap-0.5">
-            <button type="button" data-timescale="0" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition inline-flex items-center" title="Jeda Waktu">
-              <i data-lucide="pause" class="w-3 h-3"></i>
-            </button>
-            <button type="button" data-timescale="1" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-indigo-600 text-white transition">1x</button>
-            <button type="button" data-timescale="2" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition">2x</button>
-            <button type="button" data-timescale="4" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition">4x</button>
-          </div>
+        <div class="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-800/90 text-[11px] leading-tight">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Kas Agensi</div>
+          <div id="hud-cash" class="font-extrabold text-emerald-400 font-mono">Rp 25.000.000</div>
+        </div>
 
-          <button type="button" id="btn-switch-account" class="px-2.5 py-1 rounded-xl text-[10px] font-semibold glass-panel border border-rose-500/35 text-rose-300 hover:bg-rose-950/50 whitespace-nowrap transition inline-flex items-center gap-1">
-            <i data-lucide="log-out" class="w-3 h-3"></i>
-            <span>Ganti Agensi</span>
-          </button>
+        <div class="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-800/90 text-[11px] leading-tight">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400">Hype & Tiket</div>
+          <div class="font-bold text-white flex items-center gap-1.5">
+            <span id="hud-hype" class="text-rose-300">15%</span>
+            <span class="text-slate-600">•</span>
+            <span id="hud-tickets" class="text-sky-300 font-mono">0 / 350</span>
+          </div>
         </div>
       </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center bg-slate-900/90 p-0.5 rounded-xl border border-slate-800">
+          <button type="button" data-viewmode="OFFICE" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 text-white transition whitespace-nowrap inline-flex items-center gap-1">
+            <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+            <span>Kantor</span>
+          </button>
+          <button type="button" data-viewmode="VENUE" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800/80 text-slate-300 hover:text-white transition whitespace-nowrap inline-flex items-center gap-1">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+            <span>Venue</span>
+          </button>
+        </div>
+
+        <div class="px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 text-right leading-tight">
+          <div id="hud-day" class="text-[10px] font-extrabold text-amber-300">Hari ke-1</div>
+          <div id="hud-clock" class="text-[10px] font-mono text-slate-300">08:00 WIB (PAGI)</div>
+        </div>
+
+        <div class="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800">
+          <button type="button" data-timescale="0" title="Jeda Waktu" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition inline-flex items-center">
+            <i data-lucide="pause" class="w-3 h-3"></i>
+          </button>
+          <button type="button" data-timescale="1" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-indigo-600 text-white transition">1x</button>
+          <button type="button" data-timescale="3" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition">3x</button>
+          <button type="button" data-timescale="8" class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-800/80 text-slate-300 hover:text-white transition">8x</button>
+        </div>
+
+        <button type="button" id="btn-next-day" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-200 transition whitespace-nowrap inline-flex items-center gap-1">
+          <i data-lucide="skip-forward" class="w-3.5 h-3.5 text-sky-400"></i>
+          <span>+1 Hari</span>
+        </button>
+
+        <button type="button" id="btn-launch-concert" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:opacity-95 text-[11px] font-extrabold text-white shadow-lg shadow-rose-600/25 transition whitespace-nowrap inline-flex items-center gap-1">
+          <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+          <span>Gelar Konser</span>
+        </button>
+      </div>
+
     </div>
   </header>
 
-  <!-- 3B. LOKASI KHUSUS ADMIN / DEVELOPER HUD (Sudut Kanan Bawah — Terpisah dari HUD Utama) -->
-  <aside id="staff-admin-hud" class="hidden fixed bottom-4 right-4 z-30 pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-2xl glass-panel border border-amber-500/45 shadow-2xl">
-    <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
-    <span class="text-[10px] font-mono uppercase tracking-wider text-amber-300/90 font-bold">Staff Tools</span>
+  <div class="fixed top-20 left-3 z-20 flex flex-wrap items-center gap-1.5 pointer-events-auto max-w-[calc(100vw-24px)] lg:max-w-[58vw]">
+    <span id="active-project-badge" class="px-2.5 py-1 rounded-xl text-[11px] font-bold glass-panel border border-sky-400/30 text-sky-200 whitespace-nowrap">
+      Interior Kantor 3D
+    </span>
+    <button type="button" data-cam="overview" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-sky-400/50 bg-sky-500/20 text-sky-200 whitespace-nowrap transition inline-flex items-center gap-1">
+      <i data-lucide="eye" class="w-3 h-3"></i>
+      <span>Overview</span>
+    </button>
+    <button type="button" data-cam="stage" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-slate-700/70 text-slate-300 hover:border-sky-400/35 whitespace-nowrap transition inline-flex items-center gap-1">
+      <i data-lucide="monitor" class="w-3 h-3"></i>
+      <span>Meja & Panggung</span>
+    </button>
+    <button type="button" data-cam="crowd" class="cam-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold glass-panel border border-slate-700/70 text-slate-300 hover:border-sky-400/35 whitespace-nowrap transition inline-flex items-center gap-1">
+      <i data-lucide="users" class="w-3 h-3"></i>
+      <span>Area Kru / Crowd</span>
+    </button>
+  </div>
+
+  <aside id="management-dock" class="hidden fixed bottom-3 inset-x-2.5 lg:left-auto lg:right-3 lg:top-20 lg:bottom-3 lg:w-[430px] z-20 flex flex-col glass-panel rounded-2xl shadow-2xl overflow-hidden pointer-events-auto">
+    <div class="grid grid-cols-7 gap-1 p-1.5 bg-slate-950/75 border-b border-slate-800/90 shrink-0">
+      <button type="button" data-tab="office" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-sky-400/60 bg-sky-500/20 text-[10px] font-extrabold text-white transition active:scale-95">
+        <i data-lucide="building-2" class="w-3.5 h-3.5 text-indigo-300"></i>
+        <span>Kantor</span>
+      </button>
+      <button type="button" data-tab="proposals" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="briefcase" class="w-3.5 h-3.5 text-sky-300"></i>
+        <span>Tender</span>
+      </button>
+      <button type="button" data-tab="venue" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="sliders" class="w-3.5 h-3.5 text-purple-300"></i>
+        <span>Venue</span>
+      </button>
+      <button type="button" data-tab="artists" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="mic-2" class="w-3.5 h-3.5 text-rose-300"></i>
+        <span>Artis</span>
+      </button>
+      <button type="button" data-tab="sponsors" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="landmark" class="w-3.5 h-3.5 text-emerald-300"></i>
+        <span>Sponsor</span>
+      </button>
+      <button type="button" data-tab="tickets" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="ticket" class="w-3.5 h-3.5 text-amber-300"></i>
+        <span>Tiket</span>
+      </button>
+      <button type="button" data-tab="topup" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
+        <i data-lucide="wallet" class="w-3.5 h-3.5 text-cyan-300"></i>
+        <span>Modal</span>
+      </button>
+    </div>
+
+    <div id="tab-content-panel" class="flex-1 overflow-y-auto p-3.5 custom-scroll max-h-[36vh] lg:max-h-none"></div>
   </aside>
 
-  <!-- 4. TOAST NOTIFICATIONS -->
-  <div id="toast-container" class="fixed top-32 md:top-28 inset-x-3 md:inset-x-auto md:right-6 z-40 flex flex-col gap-2 pointer-events-none max-w-md ml-auto"></div>
+  <div id="staff-admin-hud" class="fixed bottom-3 left-3 z-30 flex items-center gap-1.5 pointer-events-auto">
+    <button type="button" id="btn-switch-account" class="px-2.5 py-1.5 rounded-xl glass-panel border border-slate-700/80 hover:border-sky-400/50 text-[11px] font-bold text-slate-300 hover:text-white transition inline-flex items-center gap-1.5 shadow-lg">
+      <i data-lucide="log-out" class="w-3.5 h-3.5 text-sky-400"></i>
+      <span>Ganti Akun</span>
+    </button>
+  </div>
 
-  <!-- 5. LIVE CONCERT CONTROL DECK -->
-  <section id="live-concert-modal" class="hidden fixed top-32 md:top-28 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[540px] z-30 glass-panel rounded-2xl border border-emerald-400/40 p-4 shadow-2xl">
-    <div class="flex justify-between items-center mb-2">
-      <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300 animate-pulse">
-        <i data-lucide="radio" class="w-3.5 h-3.5 text-rose-400"></i>
-        <span>KONSER SEDANG BERLANGSUNG (LIVE 3D)</span>
-      </span>
-      <span id="live-euphoria-text" class="text-xs font-mono font-bold text-amber-300">Euforia Penonton: 75%</span>
-    </div>
-    <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden mb-3">
-      <div id="live-progress-bar" class="h-full bg-gradient-to-r from-sky-400 via-indigo-500 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
-    </div>
-    <div id="live-incident-box" class="hidden p-3 rounded-xl bg-amber-950/70 border border-amber-400/50"></div>
-  </section>
-
-  <!-- 5B. MODAL KEBANGKRUTAN -->
-  <div id="bankruptcy-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/90 backdrop-blur-xl p-4">
-    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-rose-500/50 p-6 text-center shadow-2xl">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-400 mb-3">
-        <i data-lucide="alert-octagon" class="w-8 h-8"></i>
+  <div id="onboarding-modal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="w-full max-w-md glass-panel rounded-3xl p-6 border border-slate-700/70 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center">
+          <i data-lucide="music" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold text-white">StageCraft 3D</h1>
+          <p class="text-xs text-slate-400">Music Promoter & Concert Tycoon</p>
+        </div>
       </div>
-      <h2 class="text-xl font-extrabold text-rose-400">AGENSI DINYATAKAN BANGKRUT!</h2>
-      <p class="text-xs text-slate-300 mt-2 leading-relaxed">
-        Kas agensi mengalami defisit (minus) sebanyak <strong>3 kali berturut-turut</strong> saat jatuh tempo pembayaran sewa kantor, gaji kru, dan bunga pinjaman bank.
+      <p class="text-xs text-slate-300 leading-relaxed mb-4">
+        Kelola kantor promotor 3D, rekrut kru & staf, negosiasi kontrak artis, cari sponsor, dan gelar konser berskala besar.
       </p>
-      <button type="button" onclick="localStorage.removeItem('stagecraft_active_slug'); location.reload();" class="mt-5 w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2">
-        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-        <span>Mulai Agensi Baru dari Awal</span>
+      <div class="text-[11px] text-slate-400 bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        Menghubungkan sesi agensi ke database... Jika belum otomatis masuk, gunakan tombol <strong class="text-sky-300">Ganti Akun</strong> di pojok kiri bawah.
+      </div>
+    </div>
+  </div>
+
+  <div id="live-concert-modal" class="hidden fixed bottom-3 left-3 right-3 lg:right-[456px] z-30 glass-panel rounded-2xl p-4 border border-rose-500/40 shadow-2xl pointer-events-auto">
+    <div class="flex items-center justify-between mb-2">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+        <span class="text-xs font-extrabold uppercase tracking-wider text-rose-300">Live Concert In Progress</span>
+      </div>
+      <span id="live-euphoria-text" class="text-xs font-extrabold text-amber-300">Euforia Penonton: 0%</span>
+    </div>
+    <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+      <div id="live-progress-bar" class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+    </div>
+    <div id="live-incident-box" class="hidden mt-3 p-3 rounded-xl bg-amber-950/50 border border-amber-500/40"></div>
+  </div>
+
+  <div id="bankruptcy-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+    <div class="w-full max-w-md glass-panel rounded-3xl p-6 border border-rose-500/50 text-center space-y-3">
+      <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
+        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-extrabold text-white">Agensi Mengalami Kebangkrutan</h2>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Kas agensi tercatat defisit selama 3 siklus tagihan bulanan berturut-turut. Muat ulang halaman untuk memulai sesi baru atau ganti akun.
+      </p>
+      <button type="button" onclick="location.reload()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition">
+        Muat Ulang Sesi
       </button>
     </div>
   </div>
 
-  <!-- 6. MAIN MANAGEMENT DOCK (7 Tab Lengkap dengan Lucide Icons) -->
-  <main id="management-dock" class="hidden fixed bottom-0 inset-x-0 md:inset-x-auto md:left-6 md:bottom-6 md:w-[580px] lg:w-[640px] z-20 flex flex-col max-h-[68dvh] md:max-h-[78dvh] glass-panel rounded-t-3xl md:rounded-3xl border-t md:border border-sky-400/30 shadow-[0_-10px_40px_rgba(2,6,23,0.85)] transition-all duration-300">
-    
-    <!-- Header Dock & Toggle Minimize 3D -->
-    <div id="dock-header-bar" class="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5 border-b border-slate-800/80">
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="h-2 w-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] shrink-0"></span>
-        <span id="active-project-badge" class="text-xs font-bold text-sky-200 truncate">
-          Manajemen Kantor, Kru & Konser
-        </span>
-      </div>
-      <button type="button" id="btn-toggle-dock" class="px-3 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-[11px] font-bold text-slate-200 hover:text-white shrink-0 transition inline-flex items-center gap-1">
-        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-        <span>Lihat 3D</span>
-      </button>
-    </div>
-
-    <!-- Navigasi Tab: 7 Tab Manajemen -->
-    <nav id="main-tabs" class="grid grid-cols-4 sm:grid-cols-7 gap-1 px-2.5 py-2 border-b border-slate-800/80 bg-slate-950/40 shrink-0">
-      <button type="button" data-tab="office" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="building-2" class="w-4 h-4 text-indigo-400"></i>
-        <span class="truncate max-w-full">Kantor & Kru</span>
-      </button>
-      <button type="button" data-tab="proposals" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="clipboard-list" class="w-4 h-4 text-sky-400"></i>
-        <span class="truncate max-w-full">Tender & Misi</span>
-      </button>
-      <button type="button" data-tab="venue" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="speaker" class="w-4 h-4 text-purple-400"></i>
-        <span class="truncate max-w-full">Venue & Gear</span>
-      </button>
-      <button type="button" data-tab="artists" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="mic-2" class="w-4 h-4 text-rose-400"></i>
-        <span class="truncate max-w-full">Artis & Riders</span>
-      </button>
-      <button type="button" data-tab="sponsors" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="handshake" class="w-4 h-4 text-emerald-400"></i>
-        <span class="truncate max-w-full">Sponsor & Bank</span>
-      </button>
-      <button type="button" data-tab="tickets" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="ticket" class="w-4 h-4 text-amber-400"></i>
-        <span class="truncate max-w-full">Tiket & Web</span>
-      </button>
-      <button type="button" data-tab="topup" class="tab-btn flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl border border-slate-800/70 bg-slate-900/50 hover:bg-slate-800/70 text-[10px] font-bold text-slate-300 transition active:scale-95">
-        <i data-lucide="trophy" class="w-4 h-4 text-yellow-400"></i>
-        <span class="truncate max-w-full">Top-Up & Rank</span>
-      </button>
-    </nav>
-
-    <!-- Area Konten Dinamis -->
-    <div id="tab-content-panel" class="p-4 overflow-y-auto custom-scrollbar space-y-4 flex-1 pb-6">
-      <div class="text-xs text-slate-400 text-center py-6">Memuat data kantor, panggung & Supabase...</div>
-    </div>
-  </main>
-
-  <!-- 7. BOOTSTRAP CONFIG + PRELOADER + ONBOARDING + ENGINE 3D & MAIN.JS -->
   <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-
-    function refreshLucideIcons() {
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
-      }
+    import { stageCraftApp } from './js/main.js?v=16';
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
     }
-    refreshLucideIcons();
-
-    const FOUNDER_BACKGROUNDS = [
-      {
-        id: 'bg_indie',
-        icon: 'guitar',
-        title: 'Eks-Manajer Band Indie',
-        bonusText: 'Kas Awal Rp 25 Jt • Reputasi 1.2 • Fokus Relasi Artis',
-        startingCash: 25000000,
-        startingRep: 1.2
-      },
-      {
-        id: 'bg_corporate',
-        icon: 'briefcase',
-        title: 'Eksekutif Marketing Korporat',
-        bonusText: 'Kas Awal Rp 35 Jt • Reputasi 1.0 • Modal Sponsor Besar',
-        startingCash: 35000000,
-        startingRep: 1.0
-      },
-      {
-        id: 'bg_tech',
-        icon: 'code-2',
-        title: 'Arsitek Platform Digital',
-        bonusText: 'Kas Awal Rp 28 Jt • Reputasi 1.1 • Siap Infrastruktur Web',
-        startingCash: 28000000,
-        startingRep: 1.1
-      }
-    ];
-
-    function updateLoader(percent, statusText) {
-      const bar = document.getElementById('loader-progress-bar');
-      const pct = document.getElementById('loader-percent-text');
-      const txt = document.getElementById('loader-status-text');
-      if (bar) bar.style.width = percent + '%';
-      if (pct) pct.textContent = percent + '%';
-      if (txt && statusText) txt.textContent = statusText;
-    }
-
-    function hidePreloader() {
-      const preloader = document.getElementById('app-preloader');
-      if (!preloader) return;
-      updateLoader(100, 'Siap digunakan!');
-      setTimeout(() => {
-        preloader.classList.add('opacity-0', 'pointer-events-none');
-        setTimeout(() => {
-          preloader.remove();
-        }, 500);
-      }, 220);
-    }
-
-    function relocateAdminButtonToDedicatedHud() {
-      const adminBtn = document.getElementById('btn-open-admin');
-      const staffHud = document.getElementById('staff-admin-hud');
-      if (adminBtn && staffHud) {
-        staffHud.classList.remove('hidden');
-        if (adminBtn.parentNode !== staffHud) {
-          staffHud.appendChild(adminBtn);
-        }
-      }
-      refreshLucideIcons();
-    }
-
-    function revealGameWorkspace() {
-      document.getElementById('game-hud')?.classList.remove('hidden');
-      document.getElementById('management-dock')?.classList.remove('hidden');
-      relocateAdminButtonToDedicatedHud();
-      refreshLucideIcons();
-    }
-
-    function generateSlug(name) {
-      return (name || 'agensi').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    }
-
-    function generateUid() {
-      return String(Math.floor(100000 + Math.random() * 900000));
-    }
-
-    async function loadSupabaseConfig() {
-      if (window.STAGECRAFT_CONFIG?.SUPABASE_URL) return window.STAGECRAFT_CONFIG;
-      updateLoader(25, 'Menghubungkan ke server konfigurasi...');
-      const res = await fetch('/api/concert-config');
-      if (!res.ok) throw new Error('Endpoint /api/concert-config gagal dimuat (' + res.status + ')');
-      const data = await res.json();
-      window.STAGECRAFT_CONFIG = {
-        SUPABASE_URL: data.supabaseUrl || data.SUPABASE_URL,
-        SUPABASE_ANON_KEY: data.supabaseAnonKey || data.SUPABASE_ANON_KEY
-      };
-      return window.STAGECRAFT_CONFIG;
-    }
-
-    async function ensureStageCraftApp() {
-      if (window.stageCraftApp && window.stageCraftApp.db && window.stageCraftApp.master) {
-        return window.stageCraftApp;
-      }
-      await loadSupabaseConfig();
-
-      const modulesToCheck = [
-        { path: './js/supabaseService.js?v=11', label: 'Memuat layanan database...' },
-        { path: './js/managementEngine.js?v=1', label: 'Menyiapkan engine manajemen kantor & kru...' },
-        { path: './js/engine3d/officeBuilder.js?v=1', label: 'Merender interior kantor promotor 3D...' },
-        { path: './js/engine3d/sceneManager.js?v=13', label: 'Menyiapkan engine pencahayaan 3D...' },
-        { path: './js/engine3d/venueBuilder.js?v=15', label: 'Merender konstruksi panggung 3D...' },
-        { path: './js/engine3d/characterBuilder.js?v=12', label: 'Menyiapkan model penonton & artis...' },
-        { path: './js/engine3d/productionBuilder.js?v=15', label: 'Memasang alat musik & booth...' },
-        { path: './js/main.js?v=16', label: 'Menginisialisasi sistem permainan...' }
-      ];
-
-      let lastMod = null;
-      for (let i = 0; i < modulesToCheck.length; i++) {
-        const item = modulesToCheck[i];
-        updateLoader(30 + i * 7, item.label);
-        try {
-          lastMod = await import(item.path);
-        } catch (e) {
-          throw new Error(`File gagal dimuat [${item.path}]: ${e.message}`);
-        }
-      }
-
-      const app = lastMod.stageCraftApp || window.stageCraftApp;
-      if (!app) {
-        throw new Error('Modul main.js tidak mengekspor stageCraftApp.');
-      }
-      window.stageCraftApp = app;
-      if (!app.master || !app.db) {
-        updateLoader(88, 'Menyinkronkan data master & agensi...');
-        await app.init();
-      }
-      return app;
-    }
-
-    function renderOnboarding(mode = 'register') {
-      const overlay = document.getElementById('onboarding-modal');
-      const card = document.getElementById('onboarding-card');
-      overlay.classList.remove('hidden');
-
-      const headerHtml = `
-        <div class="text-center mb-5">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-lg shadow-sky-500/25 mb-2.5">
-            <i data-lucide="sparkles" class="w-6 h-6"></i>
-          </div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">StageCraft 3D</h2>
-          <p class="text-xs text-slate-400 mt-1">Bangun kerajaan promotor konser & festival musikmu</p>
-        </div>
-        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900/90 border border-slate-800 mb-5">
-          <button id="ob-tab-reg" type="button" class="py-2 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 ${mode === 'register' ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
-            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
-            <span>Daftar Agensi Baru</span>
-          </button>
-          <button id="ob-tab-log" type="button" class="py-2 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 ${mode === 'login' ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}">
-            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
-            <span>Lanjutkan Save (Login)</span>
-          </button>
-        </div>
-      `;
-
-      if (mode === 'register') {
-        card.innerHTML = headerHtml + `
-          <form id="form-register" class="space-y-3.5">
-            <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">Nama Founder / CEO</label>
-              <input id="inp-founder" type="text" required maxlength="32" placeholder="Contoh: Budiawan Sutarjo"
-                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">Nama Agensi Promotor (EO)</label>
-              <input id="inp-agency" type="text" required maxlength="36" placeholder="Contoh: Mindspace Studio"
-                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white" />
-              <p class="text-[11px] text-slate-400 mt-1">Domain Portal Tiket: <span id="prev-domain" class="font-mono text-sky-400">tiket.agensi-kamu.id</span></p>
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Latar Belakang Founder</label>
-              <div class="space-y-2">
-                ${FOUNDER_BACKGROUNDS.map((bg, i) => `
-                  <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/50 cursor-pointer">
-                    <input type="radio" name="founder_bg" value="${bg.id}" ${i === 0 ? 'checked' : ''} class="mt-1 accent-sky-500" />
-                    <div>
-                      <div class="text-xs font-bold text-white flex items-center gap-1.5">
-                        <i data-lucide="${bg.icon}" class="w-3.5 h-3.5 text-sky-400"></i>
-                        <span>${bg.title}</span>
-                      </div>
-                      <div class="text-[11px] text-emerald-400 mt-0.5">${bg.bonusText}</div>
-                    </div>
-                  </label>
-                `).join('')}
-              </div>
-            </div>
-            <p id="reg-error" class="hidden text-xs text-rose-400"></p>
-            <button id="btn-reg-submit" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-sm font-extrabold text-white shadow-lg inline-flex items-center justify-center gap-2">
-              <i data-lucide="rocket" class="w-4 h-4"></i>
-              <span>Dirikan Agensi & Mulai Karier</span>
-            </button>
-          </form>
-        `;
-
-        refreshLucideIcons();
-        document.getElementById('ob-tab-log').onclick = () => renderOnboarding('login');
-        const agencyInput = document.getElementById('inp-agency');
-        agencyInput.oninput = () => {
-          document.getElementById('prev-domain').textContent = 'tiket.' + (generateSlug(agencyInput.value) || 'agensi-kamu') + '.id';
-        };
-
-        document.getElementById('form-register').onsubmit = async (e) => {
-          e.preventDefault();
-          const founderName = document.getElementById('inp-founder').value.trim();
-          const agencyName = agencyInput.value.trim();
-          const bgId = document.querySelector('input[name="founder_bg"]:checked').value;
-          const errEl = document.getElementById('reg-error');
-          const btn = document.getElementById('btn-reg-submit');
-          btn.disabled = true;
-          btn.textContent = 'Mendaftarkan Agensi ke Cloud...';
-
-          try {
-            const cfg = await loadSupabaseConfig();
-            const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { db: { schema: 'stagecraft_3d' } });
-            const slug = generateSlug(agencyName) + '-' + Math.floor(10 + Math.random() * 89);
-            const uidCode = generateUid();
-            const bg = FOUNDER_BACKGROUNDS.find(b => b.id === bgId) || FOUNDER_BACKGROUNDS[0];
-
-            const { error } = await sb.from('promoter_agencies').insert({
-              uid_code: uidCode,
-              agency_slug: slug,
-              founder_name: founderName,
-              agency_name: agencyName,
-              role: 'player',
-              portal_domain: `tiket.${slug}.id`,
-              background_id: bg.id,
-              cash: bg.startingCash,
-              total_net_worth: bg.startingCash,
-              reputation: bg.startingRep
-            });
-
-            if (error) throw error;
-
-            localStorage.setItem('stagecraft_active_slug', slug);
-            document.getElementById('hud-founder-name').textContent = 'CEO: ' + founderName;
-
-            const app = await ensureStageCraftApp();
-            await app.bootAgencySession(slug);
-            revealGameWorkspace();
-          } catch (err) {
-            errEl.textContent = 'Gagal mendaftar: ' + err.message;
-            errEl.classList.remove('hidden');
-            btn.disabled = false;
-            btn.innerHTML = '<i data-lucide="rocket" class="w-4 h-4"></i><span>Dirikan Agensi & Mulai Karier</span>';
-            refreshLucideIcons();
-          }
-        };
-      } else {
-        card.innerHTML = headerHtml + `
-          <form id="form-login" class="space-y-4">
-            <div class="p-3 rounded-xl bg-sky-950/40 border border-sky-500/25 text-xs text-sky-200">
-              Masukkan <strong>UID 6-Digit</strong> atau <strong>Slug Nama Agensi</strong> untuk memulihkan progres dari Cloud Supabase.
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">UID 6-Digit atau Slug Agensi</label>
-              <input id="inp-login-id" type="text" required placeholder="Contoh: 068801 atau mindspace-studio"
-                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm font-mono text-white" />
-            </div>
-            <p id="log-error" class="hidden text-xs text-rose-400"></p>
-            <button id="btn-log-submit" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-sm font-extrabold text-white shadow-lg inline-flex items-center justify-center gap-2">
-              <i data-lucide="cloud-download" class="w-4 h-4"></i>
-              <span>Muat Data Agensi dari Cloud</span>
-            </button>
-          </form>
-        `;
-
-        refreshLucideIcons();
-        document.getElementById('ob-tab-reg').onclick = () => renderOnboarding('register');
-        document.getElementById('form-login').onsubmit = async (e) => {
-          e.preventDefault();
-          const idVal = document.getElementById('inp-login-id').value.trim();
-          const errEl = document.getElementById('log-error');
-          const btn = document.getElementById('btn-log-submit');
-          btn.disabled = true;
-          btn.textContent = 'Mencari di Cloud...';
-
-          try {
-            const app = await ensureStageCraftApp();
-            const row = await app.db.getAgencyByIdentifier(idVal);
-            if (!row) {
-              throw new Error('Data agensi tidak ditemukan. Periksa kembali UID atau Slug.');
-            }
-            document.getElementById('hud-founder-name').textContent = 'CEO: ' + row.founder_name;
-            await app.bootAgencySession(row.agency_slug);
-            revealGameWorkspace();
-          } catch (err) {
-            errEl.textContent = err.message;
-            errEl.classList.remove('hidden');
-            btn.disabled = false;
-            btn.innerHTML = '<i data-lucide="cloud-download" class="w-4 h-4"></i><span>Muat Data Agensi dari Cloud</span>';
-            refreshLucideIcons();
-          }
-        };
-      }
-    }
-
-    let isDockMinimized = false;
-    document.getElementById('btn-toggle-dock')?.addEventListener('click', () => {
-      isDockMinimized = !isDockMinimized;
-      const tabs = document.getElementById('main-tabs');
-      const panel = document.getElementById('tab-content-panel');
-      const btn = document.getElementById('btn-toggle-dock');
-      tabs.classList.toggle('hidden', isDockMinimized);
-      panel.classList.toggle('hidden', isDockMinimized);
-      btn.innerHTML = isDockMinimized
-        ? '<i data-lucide="chevron-up" class="w-3.5 h-3.5"></i><span>Buka Panel</span>'
-        : '<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i><span>Lihat 3D</span>';
-      refreshLucideIcons();
+    stageCraftApp.init().catch(function (err) {
+      console.error('[StageCraft3D] Init error:', err);
+      stageCraftApp.showToast('Gagal menginisialisasi StageCraft 3D: ' + (err && err.message ? err.message : err), 'error');
     });
-
-    (async function bootstrap() {
-      try {
-        const app = await ensureStageCraftApp();
-        if (app.agency) {
-          document.getElementById('hud-founder-name').textContent = 'CEO: ' + app.agency.founder_name;
-          revealGameWorkspace();
-        } else {
-          renderOnboarding('register');
-        }
-      } catch (err) {
-        console.error('Bootstrap error:', err);
-        renderOnboarding('register');
-        const errEl = document.getElementById('reg-error');
-        if (errEl) {
-          errEl.textContent = 'Info Sistem: ' + err.message;
-          errEl.classList.remove('hidden');
-        }
-      } finally {
-        hidePreloader();
-        refreshLucideIcons();
-      }
-    })();
   </script>
 </body>
 </html>

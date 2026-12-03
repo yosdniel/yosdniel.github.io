@@ -805,3 +805,796 @@ StageCraftApp.prototype.renderArtistsAndRidersTab = function () {
 
     var badgeStyle = isMythic
       ? 'bg-gradient-to-r from-amber-500/30 to-rose-500/30 text-amber-200
+StageCraftApp.prototype.renderArtistsAndRidersTab = function () {
+  var self = this;
+  var contracts = (this.state.mgmt && this.state.mgmt.contracts) || [];
+  var html = '';
+
+  if (contracts.length > 0) {
+    html += '<div class="mb-4"><h3 class="text-xs font-extrabold text-amber-300 uppercase tracking-wider mb-2">Kontrak Artis, Termin DP & Riders</h3><div class="space-y-2">';
+    contracts.forEach(function (ctr) {
+      var daysLeft = Number(ctr.dpDeadlineDay) - Number(self.state.mgmt.inGameDay);
+      html += '<div class="p-3 rounded-xl bg-slate-900/90 border border-amber-500/35 space-y-2">' +
+        '<div class="flex justify-between items-center">' +
+        '<div class="text-xs font-bold text-white">' + ctr.artistName + ' <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-sky-300">' + ctr.status + '</span></div>' +
+        '<div class="text-[11px] font-bold text-amber-300">Fee: ' + self.formatIDR(ctr.totalFee) + '</div></div>';
+
+      if (!ctr.dpPaid && ctr.status === 'PENDING_DP') {
+        html += '<div class="flex justify-between items-center text-[11px] bg-rose-950/40 border border-rose-500/30 p-2 rounded-lg">' +
+          '<span class="text-rose-200">DP (' + Math.round(ctr.dpPercentage * 100) + '%): <strong>' + self.formatIDR(ctr.dpAmount) + '</strong> (Jatuh tempo: ' + Math.max(0, daysLeft) + ' hari)</span>' +
+          '<button data-pay-dp="' + ctr.contractId + '" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[10px]">Bayar DP</button></div>';
+      }
+
+      if (Array.isArray(ctr.riders) && ctr.riders.length > 0) {
+        html += '<div class="space-y-1 pt-1">';
+        ctr.riders.forEach(function (r) {
+          html += '<div class="flex justify-between items-center text-[11px] bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">' +
+            '<span class="' + (r.fulfilled ? 'text-emerald-300 line-through' : 'text-slate-200') + '">' + r.label + '</span>' +
+            (r.fulfilled
+              ? '<span class="text-[10px] text-emerald-400 font-bold">✓ Terpenuhi</span>'
+              : '<button data-fulfill-rider="' + ctr.contractId + '|' + r.id + '" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold">Penuhi (' + self.formatIDR(r.cost) + ')</button>') +
+            '</div>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+    });
+    html += '</div></div>';
+  }
+
+  html += '<div class="flex justify-between items-center mb-2">' +
+    '<h3 class="text-sm font-bold text-rose-300 uppercase tracking-wider">Katalog Artis (Line-Up: ' + (this.state.concert.lineupIds.length) + '/5)</h3>' +
+    '<span class="text-[11px] text-slate-400">Reputasi: ★ ' + Number(this.state.reputation).toFixed(2) + '</span></div>' +
+    '<div class="grid grid-cols-1 gap-2.5">';
+
+  this.master.artists.forEach(function (a) {
+    var hasContract = self.state.concert.lineupIds.indexOf(a.id) !== -1;
+    var locked = self.state.reputation < Number(a.min_reputation);
+    var isMythic = String(a.tier_label || '').toUpperCase().indexOf('MYTHIC') !== -1;
+    var hist = self.state.mgmt.artistHistory && self.state.mgmt.artistHistory[a.id];
+
+    var badgeStyle = isMythic
+      ? 'bg-gradient-to-r from-amber-500/30 to-rose-500/30 text-amber-200 border border-amber-400/50'
+      : a.origin === 'INTERNATIONAL'
+      ? 'bg-purple-500/20 text-purple-300'
+      : 'bg-sky-500/20 text-sky-300';
+
+    html += '<div class="p-3 rounded-xl border ' + (hasContract ? 'bg-emerald-950/40 border-emerald-400/60' : isMythic ? 'bg-slate-900/95 border-amber-500/40' : 'bg-slate-900/80 border-slate-800') + '">' +
+      '<div class="flex justify-between items-start gap-2">' +
+      '<div>' +
+      '<span class="text-[10px] px-2 py-0.5 rounded-full font-bold ' + badgeStyle + '">' + a.tier_label + ' • ' + a.origin + '</span>' +
+      '<h4 class="text-xs font-bold text-white mt-1">' + a.name + ' <span class="text-slate-400 font-normal">(' + a.genre + ')</span></h4>' +
+      '</div>' +
+      '<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">★ ' + a.min_reputation + '</span>' +
+      '</div>' +
+      '<p class="text-[11px] text-slate-400 mt-1">' + (a.backstory || a.bio || '') + '</p>' +
+      (hist && hist.hesitationLevel > 0 ? '<div class="mt-1 text-[10px] text-rose-400 font-bold">Artis Ragu (Pernah Gagal DP ' + hist.defaultCount + 'x — Syarat DP awal lebih tinggi)</div>' : '') +
+      '<div class="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-300">' +
+      '<span>Fee: <strong class="text-amber-300">' + self.formatIDR(a.fee) + '</strong></span>' +
+      '<span>• Kru Artis: <strong>' + (a.crew_count || 6) + ' org</strong></span>' +
+      '<span>• Pop: <strong>' + a.popularity + '</strong></span>' +
+      (Number(a.sponsor_multiplier) > 1 ? '<span class="text-emerald-300 font-bold">• Sponsor ' + a.sponsor_multiplier + 'x</span>' : '') +
+      '</div>' +
+      '<button data-book-artist="' + a.id + '" ' + (hasContract || locked ? 'disabled' : '') + ' class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold ' +
+      (hasContract ? 'bg-emerald-600/30 text-emerald-300' : locked ? 'bg-slate-800 text-slate-500' : isMythic ? 'bg-gradient-to-r from-amber-500 to-rose-600 hover:opacity-90 text-white' : 'bg-sky-600 hover:bg-sky-500 text-white') + '">' +
+      (hasContract ? '✓ Dalam Kontrak / Line-Up' : locked ? 'Butuh Reputasi ★ ' + a.min_reputation : 'Ajukan Negosiasi Kontrak (' + self.formatIDR(a.fee) + ')') +
+      '</button></div>';
+  });
+
+  html += '</div>';
+  return html;
+};
+
+StageCraftApp.prototype.renderSponsorsAndBankTab = function () {
+  var self = this;
+  var mult = this.getSponsorMultiplier();
+  var hasMythic = this.hasMythicArtist();
+  var activeSearches = this.state.mgmt.activeSponsorSearches || [];
+
+  var html = '<div class="mb-4"><div class="flex justify-between items-center mb-2">' +
+    '<h3 class="text-sm font-bold text-emerald-300 uppercase tracking-wider">Sponsor Inbound & Outbound</h3>' +
+    '<span class="text-xs text-amber-300 font-bold">Pengali Artis: ' + mult.toFixed(2) + 'x</span></div>' +
+    '<div class="grid grid-cols-1 gap-2.5">';
+
+  this.master.sponsors.forEach(function (sp) {
+    var signed = self.state.concert.sponsorIds.indexOf(sp.id) !== -1;
+    var isOutbound = sp.acquisition_type === 'OUTBOUND';
+    var searchItem = activeSearches.find(function (s) { return s.sponsorId === sp.id; });
+    var repLocked = self.state.reputation < Number(sp.min_reputation) || self.state.concert.hype < Number(sp.min_hype);
+    var mythicLocked = sp.requires_mythic_artist && !hasMythic;
+    var finalPayout = Math.round(Number(sp.payout) * mult);
+
+    var isSovereign = sp.sponsor_tier === 'SOVEREIGN_TITLE';
+    var isMain = sp.sponsor_tier === 'MAIN_SPONSOR';
+
+    var actionBtnHtml = '';
+    if (signed) {
+      actionBtnHtml = '<button disabled class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600/30 text-emerald-300">✓ Sponsor Aktif</button>';
+    } else if (mythicLocked) {
+      actionBtnHtml = '<button disabled class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-500">Wajib Kontrak Artis Mythic Elusive</button>';
+    } else if (repLocked) {
+      actionBtnHtml = '<button disabled class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-500">Syarat Reputasi / Hype Belum Cukup</button>';
+    } else if (isOutbound) {
+      if (searchItem && searchItem.readyToClaim) {
+        actionBtnHtml = '<button data-claim-outbound="' + sp.id + '" class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950">Buka Hasil Pitching Sponsor</button>';
+      } else if (searchItem) {
+        var remDays = Math.max(0, searchItem.finishDay - self.state.mgmt.inGameDay);
+        actionBtnHtml = '<button disabled class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold bg-indigo-950 text-indigo-300 border border-indigo-500/40">Sedang Pitching (' + remDays + ' Hari Lagi • ' + Math.round(searchItem.successChance * 100) + '%)</button>';
+      } else {
+        actionBtnHtml = '<button data-pitch-outbound="' + sp.id + '" class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white">Kirim Proposal Pitching (' + self.formatIDR(sp.search_cost || 5000000) + ' • ' + (sp.search_days || 3) + ' Hari)</button>';
+      }
+    } else {
+      actionBtnHtml = '<button data-sign-sponsor="' + sp.id + '" class="mt-2.5 w-full py-1.5 rounded-lg text-xs font-bold ' +
+        (isSovereign ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white') + '">Teken Kontrak Sponsor (Inbound)</button>';
+    }
+
+    html += '<div class="p-3 rounded-xl border ' + (signed ? 'bg-emerald-950/50 border-emerald-400' : isSovereign ? 'bg-amber-950/25 border-amber-400/50' : 'bg-slate-900/80 border-slate-800') + '">' +
+      '<div class="flex justify-between items-start">' +
+      '<div><span class="text-[10px] px-2 py-0.5 rounded font-bold ' + (isSovereign ? 'bg-amber-500/30 text-amber-200' : isMain ? 'bg-indigo-500/30 text-indigo-200' : 'bg-slate-800 text-slate-300') + '">' + sp.sponsor_tier + '</span> ' +
+      '<span class="text-[10px] px-1.5 py-0.5 rounded ' + (isOutbound ? 'bg-purple-500/20 text-purple-300' : 'bg-emerald-500/20 text-emerald-300') + '">' + (isOutbound ? 'OUTBOUND' : 'INBOUND') + '</span>' +
+      '<h4 class="text-xs font-bold text-white mt-1">' + sp.name + '</h4>' +
+      '<p class="text-[11px] text-slate-400">' + sp.category + ' • Syarat: ★ ' + sp.min_reputation + ' & Hype ' + sp.min_hype + '%</p></div>' +
+      '<div class="text-right"><div class="text-xs font-extrabold text-emerald-400">' + self.formatIDR(finalPayout) + '</div>' +
+      (mult > 1 ? '<div class="text-[10px] text-amber-300">(Dasar ' + self.formatIDR(sp.payout) + ')</div>' : '') + '</div></div>' +
+      actionBtnHtml + '</div>';
+  });
+  html += '</div></div>';
+
+  var maxLoan = (this.state.mgmt.officeTier || 1) * 150000000;
+  var curDebt = Number(this.state.mgmt.bankLoanBalance || 0);
+
+  html += '<div><h3 class="text-sm font-bold text-sky-300 uppercase tracking-wider mb-2">Fasilitas Kredit & Pinjaman Bank</h3>' +
+    '<div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800 space-y-2.5">' +
+    '<div class="flex justify-between text-xs"><span class="text-slate-400">Hutang Bank Aktif (Bunga 5% / 30 Hari):</span><strong class="text-rose-400">' + this.formatIDR(curDebt) + '</strong></div>' +
+    '<div class="flex justify-between text-xs"><span class="text-slate-400">Sisa Limit Kredit (Kantor Tier ' + this.state.mgmt.officeTier + '):</span><strong class="text-emerald-400">' + this.formatIDR(Math.max(0, maxLoan - curDebt)) + '</strong></div>' +
+    '<div class="grid grid-cols-2 gap-2 pt-1">' +
+    '<button data-mgmt-loan="25000000" class="py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">Pinjam Rp 25 Jt</button>' +
+    '<button data-mgmt-loan="100000000" class="py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Pinjam Rp 100 Jt</button>' +
+    '</div>' +
+    (curDebt > 0
+      ? '<button data-mgmt-repay="1" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Cicil / Lunasi Hutang dari Kas</button>'
+      : '') +
+    '</div></div>';
+
+  return html;
+};
+
+StageCraftApp.prototype.renderTicketsAndWebTab = function () {
+  var c = this.state.concert;
+  var sched = this.state.mgmt.concertSchedule || {};
+  var venue = this.getSelectedVenue();
+  var feeRates = [0.20, 0.10, 0.05, 0.00];
+  var upgradeCosts = [12000000, 45000000, 150000000, 0];
+  var lvl = this.state.portalLevel || 0;
+  var currentFeePct = Math.round(feeRates[lvl] * 100);
+
+  return '<div class="space-y-3">' +
+    '<div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800">' +
+    '<h3 class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">Penjadwalan Hari-H Konser</h3>' +
+    (sched.isPlanned
+      ? '<div class="text-xs text-slate-300">Konser dijadwalkan pada <strong class="text-amber-300">Hari ke-' + sched.targetShowDay + '</strong> (Sisa <strong class="text-sky-300">' + Math.max(0, sched.daysRemaining) + ' hari</strong> • Otomatis pindah ke Venue saat H-7).</div>'
+      : '<div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-300">Belum ada jadwal resmi konser.</span>' +
+        '<button data-schedule-concert="14" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Jadwalkan H+14 Hari</button></div>') +
+    '</div>' +
+
+    '<div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800">' +
+    '<h3 class="text-xs font-bold text-sky-300 uppercase tracking-wider mb-2">Pengaturan Harga & Promosi Tiket</h3>' +
+    '<div class="text-xs text-slate-300 mb-2">Harga Tiket Saat Ini: <strong class="text-emerald-400 text-sm">' + this.formatIDR(c.ticketPrice) + '</strong></div>' +
+    '<div class="flex gap-2 mb-3">' +
+    '<button data-ticket-delta="-25000" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">- Rp 25.000</button>' +
+    '<button data-ticket-delta="25000" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">+ Rp 25.000</button>' +
+    '<button data-ticket-delta="100000" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">+ Rp 100.000</button>' +
+    '</div>' +
+    '<div class="text-xs text-slate-300 mb-2">Terjual: <strong>' + c.ticketsSold + ' / ' + venue.capacity + '</strong> tiket (Hype: <strong>' + Math.round(c.hype) + '%</strong>)</div>' +
+    '<div class="grid grid-cols-2 gap-2 mt-3">' +
+    '<button data-promo-type="social" class="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white">Kampanye Medsos (Rp 2 Jt)<br><span class="text-[10px] font-normal text-indigo-200">+10% Hype & Tarik Penonton</span></button>' +
+    '<button data-promo-type="billboard" class="py-2 px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white">Billboard & Media (Rp 8 Jt)<br><span class="text-[10px] font-normal text-purple-200">+24% Hype & Lonjakan Tiket</span></button>' +
+    '</div></div>' +
+
+    '<div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800">' +
+    '<h3 class="text-xs font-bold text-emerald-300 uppercase tracking-wider mb-1">Website Ticketing Pribadi Agensi</h3>' +
+    '<p class="text-[11px] text-slate-400">Domain Aktif: <strong class="text-sky-300">' + this.agency.portal_domain + '</strong></p>' +
+    '<div class="mt-2 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs space-y-1">' +
+    '<div>Level Portal Web: <strong class="text-amber-300">Level ' + lvl + ' / 3</strong></div>' +
+    '<div>Potongan Komisi Vendor Tiket: <strong class="' + (currentFeePct === 0 ? 'text-emerald-400' : 'text-rose-400') + '">' + currentFeePct + '% per tiket</strong></div>' +
+    '</div>' +
+    (lvl < 3
+      ? '<button data-upgrade-portal="1" class="mt-3 w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Upgrade ke Level ' + (lvl + 1) + ' (' + this.formatIDR(upgradeCosts[lvl]) + ')</button>'
+      : '<div class="mt-3 py-2 text-center rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold">✓ Infrastruktur Ticketing Mandiri Maksimal (0% Potongan)</div>') +
+    '</div></div>';
+};
+
+StageCraftApp.prototype.renderTopupAndLeaderboardTab = function () {
+  var packages = [
+    { name: 'Paket Modal Pemula', idr: 10000, reward: 50000000 },
+    { name: 'Paket Festival Nasional', idr: 25000, reward: 200000000 },
+    { name: 'Paket Tur Stadion Sultan', idr: 50000, reward: 1000000000 }
+  ];
+
+  var html = '<div class="space-y-3">' +
+    '<div><h3 class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">Suntikan Modal Instan (QRIS)</h3><div class="space-y-2">';
+
+  var self = this;
+  packages.forEach(function (pkg, idx) {
+    html += '<div class="p-3 rounded-xl bg-slate-900/85 border border-slate-800 flex justify-between items-center">' +
+      '<div><div class="text-xs font-bold text-white">' + pkg.name + '</div>' +
+      '<div class="text-xs text-emerald-400 font-bold">+' + self.formatIDR(pkg.reward) + ' Kas Game</div></div>' +
+      '<button data-topup-idx="' + idx + '" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">QRIS Rp ' + pkg.idr.toLocaleString('id-ID') + '</button>' +
+      '</div>';
+  });
+
+  html += '<div id="qris-payment-box" class="hidden p-3 rounded-xl bg-sky-950/60 border border-sky-400/50 text-xs"></div></div>' +
+    '<div><h3 class="text-xs font-bold text-sky-300 uppercase tracking-wider mb-2">Peringkat Promotor Global (Realtime)</h3>' +
+    '<div id="leaderboard-list" class="p-3 rounded-xl bg-slate-900/85 border border-slate-800 text-xs text-slate-400">Memuat peringkat...</div></div></div>';
+
+  return html;
+};
+
+StageCraftApp.prototype.loadLeaderboardAsync = async function () {
+  var box = document.getElementById('leaderboard-list');
+  if (!box || !this.db) return;
+  try {
+    var rows = await this.db.getLeaderboard();
+    var self = this;
+    box.innerHTML = rows.map(function (r, idx) {
+      return '<div class="flex justify-between items-center py-1.5 border-b border-slate-800/80 last:border-0">' +
+        '<div><span class="font-bold text-amber-300">#' + (idx + 1) + '</span> <strong class="text-white">' + r.agency_name + '</strong> <span class="text-[10px] text-slate-400">(' + r.uid_code + ')</span></div>' +
+        '<div class="text-right"><span class="text-amber-300 font-bold">★ ' + Number(r.reputation).toFixed(2) + '</span> • <span class="text-emerald-400">' + self.formatIDR(r.cash) + '</span></div>' +
+        '</div>';
+    }).join('');
+  } catch (e) {
+    box.textContent = 'Gagal memuat leaderboard.';
+  }
+};
+
+StageCraftApp.prototype._bindDynamicTabActions = function (panel) {
+  var self = this;
+
+  panel.querySelectorAll('[data-upgrade-office]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var targetTier = Number(this.getAttribute('data-upgrade-office'));
+      var tierObj = (self.master.officeTiers || []).find(function (t) { return Number(t.tier) === targetTier; });
+      var res = self.mgmt.upgradeOffice(self.state.mgmt, self.state, tierObj);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) {
+        self.rebuild3DScene();
+        self.switchViewMode('OFFICE', false);
+        self.syncAndRefresh();
+      }
+    });
+  });
+
+  panel.querySelectorAll('[data-apply-theme]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var themeId = this.getAttribute('data-apply-theme');
+      var res = self.mgmt.applyStudioTheme(self.state.mgmt, self.state, themeId);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) {
+        self.rebuild3DScene();
+        self.switchViewMode('OFFICE', false);
+        self.syncAndRefresh();
+      }
+    });
+  });
+
+  panel.querySelectorAll('[data-buy-furniture]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var fId = this.getAttribute('data-buy-furniture');
+      var maxSlots = Number(self.getCurrentOfficeTierObj().max_furniture_slots || 2);
+      var res = self.mgmt.buyFurniture(self.state.mgmt, self.state, fId, maxSlots);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) {
+        self.rebuild3DScene();
+        self.switchViewMode('OFFICE', false);
+        self.syncAndRefresh();
+      }
+    });
+  });
+
+  panel.querySelectorAll('[data-hire-staff]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var candId = this.getAttribute('data-hire-staff');
+      var cand = (self.master.staffCandidates || []).find(function (c) { return c.id === candId; });
+      var maxStaff = Number(self.getCurrentOfficeTierObj().max_staff_capacity || 1);
+      var res = self.mgmt.hireStaff(self.state.mgmt, self.state, cand, maxStaff);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) {
+        if (self.db && self.db.hireAgencyStaff && self.agency) {
+          self.db.hireAgencyStaff(self.agency.agency_slug, cand, self.state.mgmt.inGameDay).catch(function () {});
+        }
+        self.rebuild3DScene();
+        self.switchViewMode('OFFICE', false);
+        self.syncAndRefresh();
+      }
+    });
+  });
+
+  panel.querySelectorAll('[data-dismiss-staff]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var candId = this.getAttribute('data-dismiss-staff');
+      var res = self.mgmt.dismissStaff(self.state.mgmt, candId);
+      self.showToast(res.message, res.ok ? 'info' : 'error');
+      if (res.ok) {
+        if (self.db && self.db.dismissAgencyStaff && self.agency) {
+          self.db.dismissAgencyStaff(self.agency.agency_slug, candId).catch(function () {});
+        }
+        self.rebuild3DScene();
+        self.switchViewMode('OFFICE', false);
+        self.syncAndRefresh();
+      }
+    });
+  });
+
+  panel.querySelectorAll('[data-accept-proposal]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-accept-proposal');
+      var prop = self.master.proposals.find(function (p) { return p.id === id; });
+      if (!prop) return;
+      self.state.activeProposal = prop;
+      self.state.cash += Number(prop.down_payment);
+      var prepDays = Number(prop.days_to_prepare);
+      self.state.concert.daysRemaining = prepDays;
+      self.state.mgmt.concertSchedule = {
+        isPlanned: true,
+        concertName: prop.event_name,
+        venueId: self.state.concert.venueId,
+        targetShowDay: self.state.mgmt.inGameDay + prepDays,
+        daysRemaining: prepDays
+      };
+      self.mgmt.autoSwitchedH7 = false;
+      self.showToast('Tender diterima! Uang muka DP +' + self.formatIDR(prop.down_payment) + ' masuk ke kas.', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-claim-mission]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-claim-mission');
+      var m = self.master.missions.find(function (item) { return item.id === id; });
+      if (!m || self.state.claimedMissions.indexOf(id) !== -1) return;
+      self.state.claimedMissions.push(id);
+      self.state.cash += Number(m.reward_cash);
+      self.state.reputation = Math.min(5.0, self.state.reputation + Number(m.reward_reputation));
+      self.showToast('Misi selesai! Hadiah +' + self.formatIDR(m.reward_cash) + ' & +' + m.reward_reputation + ' ★', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-select-venue]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-select-venue');
+      var v = self.master.venues.find(function (item) { return item.id === id; });
+      if (!v) return;
+      if (self.state.cash < Number(v.rental_cost)) {
+        self.showToast('Kas tidak cukup untuk menyewa ' + v.name, 'error');
+        return;
+      }
+      self.state.cash -= Number(v.rental_cost);
+      self.state.concert.venueId = v.id;
+      self.rebuild3DScene();
+      self.showToast('Venue dipindahkan ke ' + v.name + '!', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-buy-eq]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-buy-eq');
+      var stateKey = this.getAttribute('data-eq-cat');
+      var eq = self.master.equipment.find(function (item) { return item.id === id; });
+      if (!eq) return;
+      var prodDiscount = Math.min(0.45, self.mgmt.getTotalBuff(self.state.mgmt, 'PRODUCTION_DISCOUNT'));
+      var finalCost = Math.round(Number(eq.cost) * (1 - prodDiscount));
+      if (self.state.cash < finalCost) {
+        self.showToast('Kas tidak cukup untuk memasang ' + eq.name, 'error');
+        return;
+      }
+      self.state.cash -= finalCost;
+      self.state.concert[stateKey] = eq.id;
+      self.state.concert.hype = Math.min(100, self.state.concert.hype + Math.round(Number(eq.hype_bonus || 0) * 100));
+      self.rebuild3DScene();
+      self.showToast('Terpasang di panggung 3D: ' + eq.name, 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-book-artist]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-book-artist');
+      var art = self.master.artists.find(function (item) { return item.id === id; });
+      if (!art) return;
+      if (self.state.concert.lineupIds.length >= 5) {
+        self.showToast('Slot line-up panggung sudah penuh (maksimal 5 penampil).', 'warning');
+        return;
+      }
+
+      var evalRes = self.mgmt.evaluateArtistNegotiation(self.state.mgmt, self.state, art, 1.0);
+      if (!evalRes.accepted) {
+        self.showToast('Negosiasi ditolak manajemen ' + art.name + ' (Peluang: ' + evalRes.successChance + '% • Ditangani: ' + evalRes.handledByStaff + ').', 'warning');
+        self.syncAndRefresh();
+        return;
+      }
+
+      var contract = self.mgmt.createArtistContract(self.state.mgmt, art, Number(art.fee), evalRes.dpPercentage);
+      self.state.concert.lineupIds.push(art.id);
+      self.state.concert.hype = Math.min(100, self.state.concert.hype + Math.round(art.popularity * 0.35));
+      self.rebuild3DScene();
+      self.showToast(
+        'Deal! ' + art.name + ' sepakat (Ditangani: ' + evalRes.handledByStaff + '). Lunasi DP ' + self.formatIDR(contract.dpAmount) + ' dalam 3 hari!',
+        'success'
+      );
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-pay-dp]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var ctrId = this.getAttribute('data-pay-dp');
+      var res = self.mgmt.payArtistDP(self.state.mgmt, self.state, ctrId);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-fulfill-rider]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var parts = this.getAttribute('data-fulfill-rider').split('|');
+      var res = self.mgmt.fulfillSingleRider(self.state.mgmt, self.state, parts[0], parts[1]);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-sign-sponsor]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-sign-sponsor');
+      var sp = self.master.sponsors.find(function (item) { return item.id === id; });
+      if (!sp || self.state.concert.sponsorIds.indexOf(id) !== -1) return;
+
+      var mult = self.getSponsorMultiplier();
+      var totalPayout = Math.round(Number(sp.payout) * mult);
+      self.state.concert.sponsorIds.push(id);
+      self.state.cash += totalPayout;
+      self.showToast('Dana sponsor ' + sp.name + ' cair: +' + self.formatIDR(totalPayout), 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-pitch-outbound]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-pitch-outbound');
+      var sp = self.master.sponsors.find(function (item) { return item.id === id; });
+      var res = self.mgmt.startOutboundSponsorPitch(self.state.mgmt, self.state, sp);
+      self.showToast(res.message, res.ok ? 'info' : 'error');
+      if (res.ok) self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-claim-outbound]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.getAttribute('data-claim-outbound');
+      var res = self.mgmt.claimOutboundSponsor(self.state.mgmt, self.state, id);
+      if (res.ok && self.state.concert.sponsorIds.indexOf(id) === -1) {
+        self.state.concert.sponsorIds.push(id);
+      }
+      self.showToast(res.message, res.ok ? 'success' : 'warning');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-mgmt-loan]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var amt = Number(this.getAttribute('data-mgmt-loan'));
+      var res = self.mgmt.takeBankLoan(self.state.mgmt, self.state, amt);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-mgmt-repay]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var res = self.mgmt.repayBankLoan(self.state.mgmt, self.state, self.state.mgmt.bankLoanBalance);
+      self.showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-schedule-concert]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var days = Number(this.getAttribute('data-schedule-concert') || 14);
+      self.state.concert.daysRemaining = days;
+      self.state.mgmt.concertSchedule = {
+        isPlanned: true,
+        concertName: 'Konser Mandiri ' + self.agency.agency_name,
+        venueId: self.state.concert.venueId,
+        targetShowDay: self.state.mgmt.inGameDay + days,
+        daysRemaining: days
+      };
+      self.mgmt.autoSwitchedH7 = false;
+      self.showToast('Konser resmi dijadwalkan untuk ' + days + ' hari ke depan!', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-ticket-delta]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var delta = Number(this.getAttribute('data-ticket-delta'));
+      self.state.concert.ticketPrice = Math.max(25000, self.state.concert.ticketPrice + delta);
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-promo-type]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var type = this.getAttribute('data-promo-type');
+      var cost = type === 'billboard' ? 8000000 : 2000000;
+      var hypeGain = type === 'billboard' ? 24 : 10;
+      if (self.state.cash < cost) {
+        self.showToast('Kas tidak cukup untuk biaya promosi!', 'error');
+        return;
+      }
+      self.state.cash -= cost;
+      self.state.concert.hype = Math.min(100, self.state.concert.hype + hypeGain);
+      self.sellDailyTickets(type === 'billboard' ? 1.8 : 1.35);
+      self.showToast('Promosi berhasil! Hype melonjak ke ' + Math.round(self.state.concert.hype) + '%', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-upgrade-portal]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var upgradeCosts = [12000000, 45000000, 150000000, 0];
+      var lvl = self.state.portalLevel || 0;
+      if (lvl >= 3) return;
+      var cost = upgradeCosts[lvl];
+      if (self.state.cash < cost) {
+        self.showToast('Kas tidak cukup untuk upgrade website agensi.', 'error');
+        return;
+      }
+      self.state.cash -= cost;
+      self.state.portalLevel = lvl + 1;
+      self.showToast('Website ticketing ' + self.agency.portal_domain + ' naik ke Level ' + self.state.portalLevel + '!', 'success');
+      self.syncAndRefresh();
+    });
+  });
+
+  panel.querySelectorAll('[data-topup-idx]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var idx = Number(this.getAttribute('data-topup-idx'));
+      var packages = [
+        { name: 'Paket Modal Pemula', idr: 10000, reward: 50000000 },
+        { name: 'Paket Festival Nasional', idr: 25000, reward: 200000000 },
+        { name: 'Paket Tur Stadion Sultan', idr: 50000, reward: 1000000000 }
+      ];
+      var pkg = packages[idx];
+      if (!pkg) return;
+
+      try {
+        var order = await self.db.createTopupOrder(self.agency.agency_slug, pkg.name, pkg.idr, pkg.reward);
+        var qrisBox = document.getElementById('qris-payment-box');
+        if (qrisBox) {
+          qrisBox.classList.remove('hidden');
+          qrisBox.innerHTML = '<div class="font-bold text-sky-300 mb-1">Invoice QRIS: ' + order.order_id + '</div>' +
+            '<p class="text-slate-300 mb-2">Nominal: <strong>Rp ' + pkg.idr.toLocaleString('id-ID') + '</strong> → Kas Game <strong>+' + self.formatIDR(pkg.reward) + '</strong></p>' +
+            '<button id="btn-confirm-qris" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">Konfirmasi Pembayaran QRIS Selesai</button>';
+
+          document.getElementById('btn-confirm-qris').addEventListener('click', async function () {
+            await self.db.confirmTopupOrder(order.order_id);
+            self.state.cash += pkg.reward;
+            qrisBox.classList.add('hidden');
+            self.showToast('Top-Up QRIS Berhasil! +' + self.formatIDR(pkg.reward) + ' masuk ke kas.', 'success');
+            self.syncAndRefresh();
+          });
+        }
+      } catch (err) {
+        self.showToast('Gagal membuat tagihan QRIS: ' + err.message, 'error');
+      }
+    });
+  });
+};
+
+StageCraftApp.prototype.sellDailyTickets = function (demandBoost) {
+  var venue = this.getSelectedVenue();
+  var lineup = this.getLineupArtists();
+  if (lineup.length === 0) return 0;
+
+  var totalPop = lineup.reduce(function (sum, a) { return sum + Number(a.popularity || 20); }, 0);
+  var fairPrice = 80000 + totalPop * 6500;
+  var priceRatio = Math.max(0.25, Math.min(1.6, fairPrice / Math.max(25000, this.state.concert.ticketPrice)));
+
+  var ticketBuff = 1 + this.mgmt.getTotalBuff(this.state.mgmt, 'TICKET_SALES');
+  var rawSales = Math.round((totalPop * 6 + this.state.concert.hype * 8) * priceRatio * ticketBuff * (demandBoost || 1.0));
+  var remainingCap = Math.max(0, venue.capacity - this.state.concert.ticketsSold);
+  var soldToday = Math.min(remainingCap, Math.max(5, rawSales));
+
+  var feeRates = [0.20, 0.10, 0.05, 0.00];
+  var netRatio = 1 - feeRates[this.state.portalLevel || 0];
+  var netIncome = Math.round(soldToday * this.state.concert.ticketPrice * netRatio);
+
+  this.state.concert.ticketsSold += soldToday;
+  this.state.totalTicketsSold += soldToday;
+  this.state.cash += netIncome;
+
+  if (soldToday > 0) {
+    this.rebuild3DScene();
+  }
+  return soldToday;
+};
+
+StageCraftApp.prototype._onInGameDayAdvanced = function (day) {
+  this.state.day = day;
+
+  var dailyEvents = this.master.events.filter(function (e) { return e.event_scope === 'DAILY'; });
+  var demandMult = 1.0;
+  if (dailyEvents.length > 0 && Math.random() < 0.65) {
+    var ev = dailyEvents[Math.floor(Math.random() * dailyEvents.length)];
+    this.state.concert.hype = Math.max(5, Math.min(100, this.state.concert.hype + Number(ev.hype_delta || 0)));
+    this.state.cash += Number(ev.cash_delta || 0);
+    demandMult = Number(ev.ticket_demand_multiplier || 1.0);
+    this.showToast(ev.title + ' — ' + ev.description, ev.event_type === 'POSITIVE' ? 'success' : 'warning');
+  }
+
+  var sold = this.sellDailyTickets(demandMult);
+  if (sold > 0) {
+    this.showToast('Hari ke-' + day + ': Terjual ' + sold + ' tiket baru!', 'info');
+  }
+
+  if (this.state.activeProposal && this.state.concert.daysRemaining > 0) {
+    this.state.concert.daysRemaining -= 1;
+  }
+
+  this.syncAndRefresh(true);
+};
+
+StageCraftApp.prototype.advanceDay = function () {
+  this.state.mgmt.dayProgress = 0.0;
+  this.mgmt._processNewDay(this.state.mgmt, this.state);
+};
+
+StageCraftApp.prototype._handleBankruptcyGameOver = function () {
+  this.mgmt.setTimeScale(0);
+  var modal = document.getElementById('bankruptcy-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  } else {
+    this.showToast('BANGKRUT! Kas agensi minus 3x berturut-turut saat tagihan bulanan.', 'error');
+  }
+};
+
+StageCraftApp.prototype.startLiveConcert = function () {
+  if (this.state.concert.lineupIds.length === 0) {
+    this.showToast('Kontrak minimal 1 artis terlebih dahulu!', 'error');
+    return;
+  }
+
+  this.switchViewMode('VENUE', false);
+
+  var modal = document.getElementById('live-concert-modal');
+  if (modal) modal.classList.remove('hidden');
+
+  this.venueBuilder.isLiveMode = true;
+  this.production.isLiveMode = true;
+  this.charBuilder.isLiveMode = true;
+  this.sceneManager.setCameraPreset('stage');
+  this.venueBuilder.triggerPyro();
+
+  var showQualityBuff = Math.round(this.mgmt.getTotalBuff(this.state.mgmt, 'SHOW_QUALITY') * 100);
+  var unfulfilledRidersCount = 0;
+  (this.state.mgmt.contracts || []).forEach(function (ctr) {
+    if (ctr.status === 'ACTIVE' && Array.isArray(ctr.riders)) {
+      ctr.riders.forEach(function (r) {
+        if (!r.fulfilled) unfulfilledRidersCount += 1;
+      });
+    }
+  });
+
+  var ridersPenalty = unfulfilledRidersCount * 6;
+  if (ridersPenalty > 0) {
+    this.showToast('Terdapat ' + unfulfilledRidersCount + ' item riders artis belum dipenuhi (-' + ridersPenalty + '% euforia)!', 'warning');
+  }
+
+  var progress = 0;
+  var euphoria = Math.max(25, Math.min(98, 55 + Math.round(this.state.concert.hype * 0.35) + showQualityBuff - ridersPenalty));
+  var self = this;
+
+  var incidents = this.master.events.filter(function (e) { return e.event_scope === 'LIVE_INCIDENT'; });
+  var incidentReduceChance = Math.min(0.85, this.mgmt.getTotalBuff(this.state.mgmt, 'INCIDENT_REDUCE'));
+  var incidentShown = false;
+
+  var updateLiveUI = function () {
+    var bar = document.getElementById('live-progress-bar');
+    var euphTxt = document.getElementById('live-euphoria-text');
+    if (bar) bar.style.width = progress + '%';
+    if (euphTxt) euphTxt.textContent = 'Euforia Penonton: ' + euphoria + '%';
+  };
+  updateLiveUI();
+
+  if (this.liveTimer) clearInterval(this.liveTimer);
+  this.liveTimer = setInterval(function () {
+    progress += 10;
+    if (progress % 30 === 0) {
+      self.venueBuilder.triggerPyro();
+    }
+
+    if (progress === 50 && !incidentShown && incidents.length > 0 && Math.random() > incidentReduceChance) {
+      incidentShown = true;
+      var inc = incidents[Math.floor(Math.random() * incidents.length)];
+      var incBox = document.getElementById('live-incident-box');
+      if (incBox) {
+        incBox.classList.remove('hidden');
+        incBox.innerHTML = '<div class="text-xs font-bold text-amber-300">' + inc.title + '</div>' +
+          '<p class="text-[11px] text-slate-300 mt-0.5">' + inc.description + '</p>' +
+          '<button id="btn-mitigate-incident" class="mt-2 px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">Tangani Sekarang (' + self.formatIDR(inc.mitigation_cost) + ')</button>';
+
+        document.getElementById('btn-mitigate-incident').addEventListener('click', function () {
+          if (self.state.cash >= Number(inc.mitigation_cost)) {
+            self.state.cash -= Number(inc.mitigation_cost);
+            euphoria = Math.min(100, euphoria + Number(inc.euphoria_bonus || 8));
+            self.venueBuilder.triggerPyro();
+            incBox.classList.add('hidden');
+            updateLiveUI();
+          }
+        });
+      }
+    }
+
+    updateLiveUI();
+
+    if (progress >= 100) {
+      clearInterval(self.liveTimer);
+      self.finishLiveConcert(euphoria);
+    }
+  }, 900);
+};
+
+StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
+  var self = this;
+  this.venueBuilder.isLiveMode = false;
+  this.production.isLiveMode = false;
+  this.charBuilder.isLiveMode = false;
+
+  var modal = document.getElementById('live-concert-modal');
+  if (modal) modal.classList.add('hidden');
+  var incBox = document.getElementById('live-incident-box');
+  if (incBox) incBox.classList.add('hidden');
+
+  var lineup = this.getLineupArtists();
+  var extraRep = lineup.reduce(function (sum, a) { return sum + Number(a.bonus_reputation || 0); }, 0);
+  var baseRepGain = finalEuphoria >= 75 ? 0.35 : finalEuphoria >= 50 ? 0.15 : -0.15;
+  var totalRepGain = baseRepGain + extraRep;
+
+  this.state.reputation = Math.max(1.0, Math.min(5.0, this.state.reputation + totalRepGain));
+  this.state.completedConcerts += 1;
+
+  if (this.state.activeProposal) {
+    var p = this.state.activeProposal;
+    if (this.state.concert.ticketsSold >= Number(p.req_min_tickets)) {
+      var remainingPay = Number(p.budget_payout) - Number(p.down_payment);
+      this.state.cash += remainingPay;
+      this.showToast('Tender "' + p.event_name + '" Sukses! Pelunasan +' + self.formatIDR(remainingPay), 'success');
+    } else {
+      this.showToast('Target tiket tender belum tercapai, pelunasan akhir dibatalkan klien.', 'warning');
+    }
+    this.state.activeProposal = null;
+  }
+
+  this.state.mgmt.contracts = [];
+  this.state.mgmt.concertSchedule = { isPlanned: false, concertName: '', venueId: null, targetShowDay: null, daysRemaining: null };
+  this.mgmt.autoSwitchedH7 = false;
+
+  this.state.concert.lineupIds = [];
+  this.state.concert.sponsorIds = [];
+  this.state.concert.ticketsSold = 0;
+  this.state.concert.hype = 15;
+
+  this.rebuild3DScene();
+  this.switchViewMode('OFFICE', false);
+  this.showToast('Konser Selesai! Euforia ' + finalEuphoria + '% • Reputasi: ' + (totalRepGain >= 0 ? '+' : '') + totalRepGain.toFixed(2) + ' ★', 'success');
+  this.syncAndRefresh();
+};
+
+var stageCraftApp = new StageCraftApp();
+window.stageCraftApp = stageCraftApp;
+
+export { StageCraftApp, stageCraftApp };

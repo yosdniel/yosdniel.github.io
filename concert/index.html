@@ -338,15 +338,16 @@
       const modulesToCheck = [
         { path: './js/supabaseService.js?v=10', label: 'Memuat layanan database...' },
         { path: './js/engine3d/sceneManager.js?v=12', label: 'Menyiapkan engine pencahayaan 3D...' },
-        { path: './js/engine3d/venueBuilder.js?v=14', label: 'Merender konstruksi panggung 3D...' },
+        { path: './js/engine3d/venueBuilder.js?v=15', label: 'Merender konstruksi panggung 3D...' },
         { path: './js/engine3d/characterBuilder.js?v=12', label: 'Menyiapkan model penonton & artis...' },
-        { path: './js/main.js?v=14', label: 'Menginisialisasi sistem manajemen...' }
+        { path: './js/engine3d/productionBuilder.js?v=15', label: 'Memasang alat musik & booth...' },
+        { path: './js/main.js?v=15', label: 'Menginisialisasi sistem manajemen...' }
       ];
 
       let lastMod = null;
       for (let i = 0; i < modulesToCheck.length; i++) {
         const item = modulesToCheck[i];
-        updateLoader(35 + i * 10, item.label);
+        updateLoader(35 + i * 8, item.label);
         try {
           lastMod = await import(item.path);
         } catch (e) {

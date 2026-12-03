@@ -265,3 +265,331 @@ export class SupabaseService {
 
     if (url && anonKey) {
       this.client = createClient(url, anonKey);
+_initClient() {
+    const cfg = typeof window !== 'undefined' ? (window.STAGECRAFT_CONFIG || {}) : {};
+    const url = cfg.supabaseUrl || cfg.SUPABASE_URL || '';
+    const anonKey = cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || '';
+
+    if (url && anonKey) {
+      this.client = createClient(url, anonKey);
+    }
+  }
+
+  _readLocalAgencies() {
+    try {
+      const raw = localStorage.getItem(this.localFallbackKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  _writeLocalAgencies(map) {
+    try {
+      localStorage.setItem(this.localFallbackKey, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  _normalizeSlug(name = '') {
+    return String(name)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'agensi-eo';
+  }
+
+  async getMasterData() {
+    const fallback = {
+      venues: FALLBACK_VENUES,
+      equipment: FALLBACK_EQUIPMENT,
+      artists: FALLBACK_ARTISTS,
+      sponsors: FALLBACK_SPONSORS,
+      proposals: FALLBACK_PROPOSALS,
+      missions: FALLBACK_MISSIONS,
+      events: FALLBACK_EVENTS,
+      officeTiers: FALLBACK_OFFICE_TIERS,
+      staffCandidates: FALLBACK_STAFF_CANDIDATES
+    };
+
+    if (!this.client) return fallback;
+
+    try {
+      const [
+        venuesRes,
+        eqRes,
+        artistsRes,
+        sponsorsRes,
+        proposalsRes,
+        missionsRes,
+        eventsRes,
+        tiersRes,
+        staffRes
+      ] = await Promise.all([
+        this.client.from('sc_venues').select('*'),
+        this.client.from('sc_equipment').select('*'),
+        this.client.from('sc_artists').select('*'),
+        this.client.from('sc_sponsors').select('*'),
+        this.client.from('sc_proposals').select('*'),
+        this.client.from('sc_missions').select('*'),
+        this.client.from('sc_events').select('*'),
+        this.client.from('sc_office_tiers').select('*'),
+        this.client.from('sc_staff_candidates').select('*')
+      ]);
+
+      return {
+        venues: (venuesRes.data && venuesRes.data.length > 0) ? venuesRes.data : FALLBACK_VENUES,
+        equipment: (eqRes.data && eqRes.data.length > 0) ? eqRes.data : FALLBACK_EQUIPMENT,
+        artists: (artistsRes.data && artistsRes.data.length > 0) ? artistsRes.data : FALLBACK_ARTISTS,
+        sponsors: (sponsorsRes.data && sponsorsRes.data.length > 0) ? sponsorsRes.data : FALLBACK_SPONSORS,
+        proposals: (proposalsRes.data && proposalsRes.data.length > 0) ? proposalsRes.data : FALLBACK_PROPOSALS,
+        missions: (missionsRes.data && missionsRes.data.length > 0) ? missionsRes.data : FALLBACK_MISSIONS,
+        events: (eventsRes.data && eventsRes.data.length > 0) ? eventsRes.data : FALLBACK_EVENTS,
+        officeTiers: (tiersRes.data && tiersRes.data.length > 0) ? tiersRes.data : FALLBACK_OFFICE_TIERS,
+        staffCandidates: (staffRes.data && staffRes.data.length > 0) ? staffRes.data : FALLBACK_STAFF_CANDIDATES
+      };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  async getAgencyBySlug(agencySlug) {
+    const cleanSlug = this._normalizeSlug(agencySlug);
+    const localMap = this._readLocalAgencies();
+
+    if (this.client) {
+      try {
+        const { data, error } = await this.client
+          .from('sc_agencies')
+          .select('*')
+          .eq('agency_slug', cleanSlug)
+          .maybeSingle();
+
+        if (!error && data) {
+          localMap[cleanSlug] = data;
+          this._writeLocalAgencies(localMap);
+          return data;
+        }
+      } catch (_) {}
+    }
+
+    return localMap[cleanSlug] || null;
+  }
+
+  async createAgency(agencyName, founderName) {
+    const baseSlug = this._normalizeSlug(agencyName);
+    const uidCode = String(Math.floor(100000 + Math.random() * 900000));
+    const agencySlug = baseSlug + '-' + uidCode.slice(-3);
+
+    const record = {
+      agency_slug: agencySlug,
+      agency_name: String(agencyName || 'Agensi EO').trim(),
+      founder_name: String(founderName || 'Founder').trim(),
+      uid_code: uidCode,
+      portal_domain: baseSlug + '.minduniverse.id',
+      cash: 25000000,
+      total_net_worth: 25000000,
+      reputation: 1.0,
+      in_game_day: 1,
+      day_progress: 0,
+      office_tier: 1,
+      office_theme: 'modern_dark',
+      furniture_layout: [],
+      bank_loan_balance: 0,
+      consecutive_deficits: 0,
+      last_billing_day: 0,
+      saved_game_state: null,
+      updated_at: new Date().toISOString()
+    };
+
+    const localMap = this._readLocalAgencies();
+    localMap[agencySlug] = record;
+    this._writeLocalAgencies(localMap);
+
+    if (this.client) {
+      try {
+        const { data, error } = await this.client
+          .from('sc_agencies')
+          .insert([record])
+          .select()
+          .maybeSingle();
+
+        if (!error && data) {
+          localMap[agencySlug] = data;
+          this._writeLocalAgencies(localMap);
+          return data;
+        }
+      } catch (_) {}
+    }
+
+    return record;
+  }
+
+  async saveAgencyState(agencySlug, patch = {}) {
+    const cleanSlug = this._normalizeSlug(agencySlug);
+    const localMap = this._readLocalAgencies();
+    const existing = localMap[cleanSlug] || { agency_slug: cleanSlug };
+
+    const merged = Object.assign({}, existing, patch, {
+      updated_at: new Date().toISOString()
+    });
+
+    localMap[cleanSlug] = merged;
+    this._writeLocalAgencies(localMap);
+
+    if (this.client) {
+      try {
+        await this.client
+          .from('sc_agencies')
+          .update(merged)
+          .eq('agency_slug', cleanSlug);
+      } catch (_) {}
+    }
+
+    return merged;
+  }
+
+  async getAgencyStaff(agencySlug) {
+    const cleanSlug = this._normalizeSlug(agencySlug);
+    const localMap = this._readLocalAgencies();
+    const localStaff = (localMap[cleanSlug] && Array.isArray(localMap[cleanSlug].hired_staff_cache))
+      ? localMap[cleanSlug].hired_staff_cache
+      : [];
+
+    if (!this.client) return localStaff;
+
+    try {
+      const { data, error } = await this.client
+        .from('sc_agency_staff')
+        .select('*')
+        .eq('agency_slug', cleanSlug);
+
+      if (!error && Array.isArray(data)) {
+        return data.map((row) => ({
+          candidateId: row.candidate_id,
+          name: row.name,
+          roleTitle: row.role_title,
+          roleCode: row.role_code,
+          skillLevel: row.skill_level,
+          monthlySalary: row.monthly_salary,
+          hiredDay: row.hired_day
+        }));
+      }
+    } catch (_) {}
+
+    return localStaff;
+  }
+
+  async hireAgencyStaff(agencySlug, candidate, hiredDay = 1) {
+    const cleanSlug = this._normalizeSlug(agencySlug);
+    const localMap = this._readLocalAgencies();
+    const agencyRec = localMap[cleanSlug] || { agency_slug: cleanSlug };
+    const list = Array.isArray(agencyRec.hired_staff_cache) ? agencyRec.hired_staff_cache : [];
+
+    const entry = {
+      candidateId: candidate.id,
+      name: candidate.name,
+      roleTitle: candidate.role_title,
+      roleCode: candidate.role_code,
+      skillLevel: Number(candidate.skill_level) || 1,
+      monthlySalary: Number(candidate.monthly_salary) || 0,
+      hiredDay
+    };
+
+    const nextList = list.filter((x) => x.candidateId !== candidate.id).concat([entry]);
+    agencyRec.hired_staff_cache = nextList;
+    localMap[cleanSlug] = agencyRec;
+    this._writeLocalAgencies(localMap);
+
+    if (this.client) {
+      try {
+        await this.client.from('sc_agency_staff').upsert([{
+          agency_slug: cleanSlug,
+          candidate_id: candidate.id,
+          name: candidate.name,
+          role_title: candidate.role_title,
+          role_code: candidate.role_code,
+          skill_level: Number(candidate.skill_level) || 1,
+          monthly_salary: Number(candidate.monthly_salary) || 0,
+          hired_day: hiredDay
+        }]);
+      } catch (_) {}
+    }
+  }
+
+  async dismissAgencyStaff(agencySlug, candidateId) {
+    const cleanSlug = this._normalizeSlug(agencySlug);
+    const localMap = this._readLocalAgencies();
+    const agencyRec = localMap[cleanSlug] || { agency_slug: cleanSlug };
+    const list = Array.isArray(agencyRec.hired_staff_cache) ? agencyRec.hired_staff_cache : [];
+    agencyRec.hired_staff_cache = list.filter((x) => x.candidateId !== candidateId);
+    localMap[cleanSlug] = agencyRec;
+    this._writeLocalAgencies(localMap);
+
+    if (this.client) {
+      try {
+        await this.client
+          .from('sc_agency_staff')
+          .delete()
+          .eq('agency_slug', cleanSlug)
+          .eq('candidate_id', candidateId);
+      } catch (_) {}
+    }
+  }
+
+  async createTopupOrder(agencySlug, packageName, amountIdr, rewardCash) {
+    const orderId = 'QRIS-SC-' + Date.now().toString(36).toUpperCase();
+    const order = {
+      order_id: orderId,
+      agency_slug: this._normalizeSlug(agencySlug),
+      package_name: packageName,
+      amount_idr: amountIdr,
+      reward_cash: rewardCash,
+      status: 'PENDING',
+      created_at: new Date().toISOString()
+    };
+
+    if (this.client) {
+      try {
+        await this.client.from('sc_topup_orders').insert([order]);
+      } catch (_) {}
+    }
+
+    return order;
+  }
+
+  async confirmTopupOrder(orderId) {
+    if (this.client && orderId) {
+      try {
+        await this.client
+          .from('sc_topup_orders')
+          .update({ status: 'PAID', paid_at: new Date().toISOString() })
+          .eq('order_id', orderId);
+      } catch (_) {}
+    }
+    return true;
+  }
+
+  async getLeaderboard() {
+    const localMap = this._readLocalAgencies();
+    const localRows = Object.values(localMap);
+
+    if (this.client) {
+      try {
+        const { data, error } = await this.client
+          .from('sc_agencies')
+          .select('agency_name, uid_code, reputation, cash, total_net_worth')
+          .order('reputation', { ascending: false })
+          .order('cash', { ascending: false })
+          .limit(15);
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return data;
+        }
+      } catch (_) {}
+    }
+
+    return localRows
+      .sort((a, b) => (Number(b.reputation) || 1) - (Number(a.reputation) || 1) || (Number(b.cash) || 0) - (Number(a.cash) || 0))
+      .slice(0, 15);
+  }
+}

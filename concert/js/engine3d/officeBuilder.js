@@ -1,5 +1,5 @@
 // concert/js/engine3d/officeBuilder.js
-import * as THREE from 'https://esm.sh/three@0.160.0';
+import * as THREE from 'three';
 import { STUDIO_THEMES } from '../managementEngine.js';
 
 export function buildPromoterOffice(officeTier = 1, officeTheme = 'modern_dark', furnitureLayout = [], hiredStaff = []) {

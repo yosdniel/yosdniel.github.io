@@ -5,6 +5,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
+import { animateHuman } from './humanoid.js?v=31';
+import { buildOffice } from './officeScene.js?v=31';
 
 export function SceneManager(containerId) {
   this.container = document.getElementById(containerId);
@@ -89,8 +93,12 @@ export function SceneManager(containerId) {
     this.composer.setPixelRatio(this.pixelRatio);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // kekuatan, radius, ambang
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.4, 0.9));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.38, 0.35, 1.25));
     this.composer.addPass(new OutputPass());
+    const vignette = new ShaderPass(VignetteShader);
+    vignette.uniforms.offset.value = 0.95;
+    vignette.uniforms.darkness.value = 1.15;
+    this.composer.addPass(vignette);
     this.composer.setSize(w, h);
   }
 
@@ -130,101 +138,25 @@ SceneManager.prototype.refreshShadows = function () {
 };
 
 SceneManager.prototype._clearOfficeGroup = function () {
-  if (!this.officeGroup) return;
-  while (this.officeGroup.children.length > 0) {
-    const child = this.officeGroup.children[0];
-    this.officeGroup.remove(child);
-  }
+  this._officeStaff = [];
+  if (this.officeGroup) this.officeGroup.clear();
+  (this._officeOwned || []).forEach((x) => x.dispose());
+  this._officeOwned = [];
 };
 
 // Membangun tampilan kantor 3D di dalam officeGroup
 SceneManager.prototype.loadOfficeScene = function (officeTier = 1, officeTheme = 'modern_dark', furnitureLayout = [], hiredStaff = []) {
   this._clearOfficeGroup();
-
-  const tier = Math.max(1, Number(officeTier) || 1);
-  const w = 14 + tier * 3.5;
-  const d = 12 + tier * 3;
-  const wallH = 4.2 + tier * 0.4;
-
-  const themePalettes = {
-    modern_dark: { floor: 0x1e293b, wall: 0x0f172a, accent: 0x38bdf8 },
-    warm_wood:   { floor: 0x3b281d, wall: 0x261912, accent: 0xf59e0b },
-    cyber_neon:  { floor: 0x131126, wall: 0x090814, accent: 0xa855f7 }
-  };
-  const pal = themePalettes[officeTheme] || themePalettes.modern_dark;
-
-  const floorMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, 0.3, d),
-    new THREE.MeshStandardMaterial({ color: pal.floor, roughness: 0.75, metalness: 0.15 })
-  );
-  floorMesh.position.set(0, -0.15, 0);
-  floorMesh.receiveShadow = true;
-  floorMesh.userData.layer = 'office';
-  this.officeGroup.add(floorMesh);
-
-  const backWall = new THREE.Mesh(
-    new THREE.BoxGeometry(w, wallH, 0.35),
-    new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.8, metalness: 0.1 })
-  );
-  backWall.position.set(0, wallH / 2, -d / 2);
-  backWall.receiveShadow = true;
-  backWall.userData.layer = 'office';
-  this.officeGroup.add(backWall);
-
-  const sideMat = new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.8, metalness: 0.1 });
-  [-w / 2, w / 2].forEach((sx) => {
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.35, wallH, d), sideMat);
-    sideWall.position.set(sx, wallH / 2, 0);
-    sideWall.receiveShadow = true;
-    sideWall.userData.layer = 'office';
-    this.officeGroup.add(sideWall);
+  const office = buildOffice(this.officeGroup, {
+    tier: Math.max(1, Number(officeTier) || 1), theme: officeTheme, furniture: furnitureLayout, staff: hiredStaff
   });
-
-  // Meja utama & aksen kantor
-  const desk = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 0.8, 1.4),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.3 })
-  );
-  desk.position.set(0, 0.4, -d * 0.22);
-  desk.castShadow = true;
-  desk.receiveShadow = true;
-  desk.userData.layer = 'office';
-  this.officeGroup.add(desk);
-
-  const accentBar = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 0.08, 0.1),
-    new THREE.MeshStandardMaterial({ color: pal.accent, emissive: pal.accent, emissiveIntensity: 1.4 })
-  );
-  accentBar.position.set(0, 0.82, -d * 0.22 + 0.68);
-  accentBar.userData.layer = 'office';
-  this.officeGroup.add(accentBar);
-
-  // Furnitur & kru kantor
-  (furnitureLayout || []).forEach((item, idx) => {
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.9, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
-    );
-    box.position.set(-w * 0.32 + (idx % 4) * 1.8, 0.45, -d * 0.1 + Math.floor(idx / 4) * 1.8);
-    box.castShadow = true;
-    box.userData.layer = 'office';
-    this.officeGroup.add(box);
-  });
-
-  (hiredStaff || []).forEach((st, idx) => {
-    const staffMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.25, 1.45, 10),
-      new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.65 })
-    );
-    staffMesh.position.set(w * 0.25 - (idx % 3) * 1.4, 0.725, d * 0.15);
-    staffMesh.castShadow = true;
-    staffMesh.userData.layer = 'office';
-    this.officeGroup.add(staffMesh);
-  });
-
+  this._officeSize = office.size;
+  this._officeStaff = office.people;
+  this._officeOwned = office.owned;
   this.officeGroup.traverse((child) => {
     child.userData.layer = 'office';
   });
+  this.refreshShadows();
 };
 
 // Memastikan seluruh objek ber-layer 'venue' berada di dalam venueGroup
@@ -256,6 +188,7 @@ SceneManager.prototype.syncVenueChildren = function () {
 SceneManager.prototype.applyLayerVisibility = function (mode) {
   const target = mode === 'VENUE' ? 'VENUE' : 'OFFICE';
   this.viewMode = target;
+  this._applyAtmosphere(target);
   if (this.venueGroup) {
     this.venueGroup.visible = target === 'VENUE';
   }
@@ -263,6 +196,26 @@ SceneManager.prototype.applyLayerVisibility = function (mode) {
     this.officeGroup.visible = target === 'OFFICE';
   }
   this.refreshShadows();
+};
+
+// Kantor memakai latar, kabut, dan batas kamera sendiri; milik venue disimpan
+SceneManager.prototype._applyAtmosphere = function (mode) {
+  const office = mode === 'OFFICE';
+  if (office === Boolean(this._inOffice)) return;
+  this._inOffice = office;
+  if (office) {
+    this._venueLook = { bg: this.scene.background.clone(), fog: this.scene.fog.color.clone(), density: this.scene.fog.density };
+    this.scene.background.setHex(0x0d111c);
+    this.scene.fog.color.setHex(0x0d111c);
+    this.scene.fog.density = 0.004;
+    this.controls.maxDistance = 60;
+    this.controls.enablePan = false;
+  } else if (this._venueLook) {
+    this.scene.background.copy(this._venueLook.bg);
+    this.scene.fog.color.copy(this._venueLook.fog);
+    this.scene.fog.density = this._venueLook.density;
+  }
+  this.setCameraPreset('overview');
 };
 
 SceneManager.prototype.setViewMode = function (mode, officeOpts) {
@@ -277,7 +230,6 @@ SceneManager.prototype.setViewMode = function (mode, officeOpts) {
     );
   }
   this.applyLayerVisibility(target);
-  this.setCameraPreset('overview');
 };
 
 SceneManager.prototype.updateTimeOfDayLighting = function (phase) {
@@ -297,6 +249,13 @@ SceneManager.prototype.updateTimeOfDayLighting = function (phase) {
 
 // Panggil setelah buildArena agar kamera menyesuaikan ukuran venue
 SceneManager.prototype.fitToVenue = function (bounds) {
+  // Venue baru saja dibangun, jadi latar dan kabutnya sudah milik venue
+  this._inOffice = false;
+  // Kamera pemain dipertahankan bila venue yang sama hanya dibangun ulang
+  const size = [bounds.arenaW, bounds.arenaD].join('x');
+  const same = this.viewMode === 'VENUE' && this._venueSize === size;
+  this._venueSize = size;
+  this.viewMode = 'VENUE';
   this.bounds = bounds;
   const room = bounds.room;
   this.controls.maxDistance = room
@@ -305,10 +264,17 @@ SceneManager.prototype.fitToVenue = function (bounds) {
   this.controls.enablePan = !room;
   this.camera.far = 1500;
   this.camera.updateProjectionMatrix();
-  this.setCameraPreset('overview');
+  if (!same) this.setCameraPreset('overview');
 };
 
 SceneManager.prototype.setCameraPreset = function (preset) {
+  if (this.viewMode === 'OFFICE') {
+    const o = this._officeSize || { w: 21, d: 18 };
+    const narrow = Math.max(1, 1.25 / this.camera.aspect); // layar tegak: kamera mundur
+    this._camTargetPos = new THREE.Vector3(0, o.w * 0.46 * narrow, o.d * 1.08 * narrow);
+    this._ctrlTargetPos = new THREE.Vector3(0, 0.9, -o.d * 0.1);
+    return;
+  }
   const b = this.bounds || { arenaW: 24, arenaD: 30, stageZ: -8.4, stageD: 8, stageY: 1.55, stageW: 16 };
   const front = b.stageZ + b.stageD / 2;
   const look = [0, b.stageY + 1.5, b.stageZ];
@@ -324,7 +290,7 @@ SceneManager.prototype.setCameraPreset = function (preset) {
 
 // Menahan kamera tetap di dalam ruangan pada venue indoor
 SceneManager.prototype._keepInside = function (v) {
-  const room = this.bounds && this.bounds.room;
+  const room = this.viewMode !== 'OFFICE' && this.bounds && this.bounds.room;
   if (!room) return v;
   const pad = 1;
   v.x = THREE.MathUtils.clamp(v.x, -room.halfW + pad, room.halfW - pad);
@@ -350,11 +316,14 @@ SceneManager.prototype._animate = function () {
   }
 
   this.controls.update();
-  if (this.bounds && this.bounds.room) {
+  if (this.viewMode !== 'OFFICE' && this.bounds && this.bounds.room) {
     this._keepInside(this.camera.position);
     this.camera.lookAt(this.controls.target);
   }
   for (const update of this.updatables) update(elapsed, dt);
+  if (this.officeGroup.visible && this._officeStaff) {
+    for (const p of this._officeStaff) animateHuman(p.human, p.action, elapsed, 0);
+  }
 
   // Bayangan diperbarui berkala agar karakter yang bergerak atau baru dimuat ikut
   this._shadowTimer += dt;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Tekstur dibuat lewat canvas: tanpa file unduhan dan hemat memori
 function canvasTexture(size, draw) {
@@ -135,6 +136,7 @@ VenueBuilder.prototype._initPyroSystem = function () {
 };
 
 VenueBuilder.prototype.triggerPyro = function () {
+  if (this._noPyro) return;
   this.pyroLife = 1.6;
   const pos = this.pyroParticles.geometry.attributes.position.array;
   const vel = this._pyroVelocities;
@@ -152,6 +154,14 @@ VenueBuilder.prototype._clearArena = function () {
   this.spotlights = [];
   this.lightBeams = [];
   this._screenTex = null;
+  this._lasers = this._confetti = this._twinkle = null;
+  this._noPyro = false;
+  this.pyroLife = 0;
+  if (this.pyroParticles) {
+    const p = this.pyroParticles.geometry.attributes.position;
+    for (let i = 1; i < p.array.length; i += 3) p.array[i] = -50;
+    p.needsUpdate = true;
+  }
   this.rootGroup.traverse((o) => {
     if (o.isInstancedMesh) o.dispose();
   });
@@ -243,15 +253,24 @@ VenueBuilder.prototype.buildArena = function (opts) {
   const box = this._sharedGeo.box;
   const own = (x) => { this._disposables.push(x); return x; };
 
+  // Stadion dan outdoor memakai pemandangan; indoor menjadi ruang tertutup
+  const indoor = type === 'indoor' && !style.extras.includes('bowl');
   const env = SCENERY[venue.id] || {
     top: 0x08102e, horizon: 0x52467a, ground: 0x242a30, clouds: 0.5, mountains: 1,
     city: type === 'outdoor' ? 60 : 150, trees: 150
   };
+  const haze = indoor ? style.sky : env.horizon;
+  if (this.scene.background && this.scene.background.isColor) this.scene.background.setHex(haze);
   if (this.scene.fog) {
-    this.scene.fog.color.setHex(env.horizon);
-    this.scene.fog.density = 0.0022;
+    this.scene.fog.color.setHex(haze);
+    this.scene.fog.density = indoor ? 0.006 : 0.0022;
   }
   M.floorAsphalt.color.setHex(style.floor);
+
+  // Venue kafe memakai panggung kecil, tanpa rig konser
+  if (venue.id === 'v_loteng_senja') {
+    return this._buildCafe({ style, env, arenaW, arenaD, accent, own });
+  }
 
   // Lantai dan panggung
   this._floorTex.repeat.set(arenaW / 6, arenaD / 6);
@@ -317,9 +336,17 @@ VenueBuilder.prototype.buildArena = function (opts) {
   }
 
   const clear = Math.max(arenaW, arenaD) * (style.extras.includes('bowl') ? 1.15 : 0.8) + 22;
-  this._buildScenery(env, clear, own);
+  if (!indoor) this._buildScenery(env, clear, own);
 
-  this._decorate(style, { arenaW, arenaD, stageW, stageH, stageZ, screenH, rigH, frontZ, screen, led, own });
+  // Ukuran ruang indoor, dipakai juga untuk membatasi kamera
+  const sideDepth = style.stands ? style.stands * 1.1 + 0.6 : 0.3;
+  const backDepth = indoor && style.stands ? sideDepth : 0.3;
+  const wallH = Math.max(14, rigH + 3, arenaD * 0.2, (style.stands || 0) * 0.9 + 6);
+  const room = indoor ? { halfW: arenaW / 2 + sideDepth, minZ: -arenaD / 2, maxZ: arenaD / 2 + backDepth, height: wallH } : null;
+
+  this._buildAtmosphere({ arenaW, arenaD, stageW, stageH, stageZ, rigH, frontZ, room, style, accent, own });
+
+  this._decorate(style, { arenaW, arenaD, stageW, stageH, stageZ, screenH, rigH, frontZ, screen, led, own, room });
 
   // Lampu sorot
   const beamMat = own(new THREE.MeshBasicMaterial({
@@ -350,38 +377,158 @@ VenueBuilder.prototype.buildArena = function (opts) {
 
   const glow = new THREE.PointLight(accent, 40 + lightingTier * 10, 36, 1.6);
   glow.position.set(0, rigH - 0.8, stageZ);
-  this.rootGroup.add(glow, new THREE.HemisphereLight(env.horizon, env.ground, env.day ? 1.8 : 0.8));
+  this.rootGroup.add(glow, new THREE.HemisphereLight(indoor ? 0xaab4d4 : env.horizon, indoor ? 0x2a2020 : env.ground, indoor ? 1 : env.day ? 1.8 : 0.9));
   this.spotlights.push(glow);
   this._glowBase = glow.intensity;
 
   this._pyroOrigin = { y: stageH, z: frontZ - 0.3, width: stageW };
 
-  return { arenaW, arenaD, stageY: stageH, stageZ, stageW, stageD };
+  return { arenaW, arenaD, stageY: stageH, stageZ, stageW, stageD, room };
+};
+
+VenueBuilder.prototype._buildCafe = function ({ style, env, arenaW, arenaD, accent, own }) {
+  const stageW = 6;
+  const stageD = 3.4;
+  const stageH = 0.35;
+  const stageZ = -arenaD * 0.28;
+  const frontZ = stageZ + stageD / 2;
+  const backZ = stageZ - stageD / 2;
+  const M = this._sharedMat;
+  const box = this._sharedGeo.box;
+  const mat = (color, extra) => own(new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra }));
+  const wood = mat(0x9b6a43, { map: this._deckTex });
+  const darkWood = mat(0x4a2f20, { map: this._deckTex });
+  const warm = mat(0xffd9a0, { emissive: 0xffb056, emissiveIntensity: 2 });
+
+  this._noPyro = true;
+  this._floorTex.repeat.set(arenaW / 5, arenaD / 5);
+  this._box(M.floorAsphalt, [arenaW, 0.4, arenaD], [0, -0.2, 0]).castShadow = false;
+
+  // Panggung kayu kecil, karpet, dan dinding belakang
+  this._box(wood, [stageW, stageH, stageD], [0, stageH / 2, stageZ]);
+  this._box(mat(0x7f2a2a), [stageW * 0.7, 0.03, stageD * 0.65], [0, stageH + 0.015, stageZ + 0.2]);
+  this._box(darkWood, [stageW + 0.4, 3.2, 0.2], [0, 1.6, backZ - 0.15]);
+  this._instances(box, wood, Array.from({ length: 12 }, (_, i) => (
+    { p: [(i / 11 - 0.5) * stageW, 1.6, backZ - 0.02], s: [0.16, 3.2, 0.06] })));
+
+  // Papan neon
+  const neon = mat(accent.getHex(), { emissive: accent, emissiveIntensity: 2.4 });
+  const ring = new THREE.Mesh(own(new THREE.TorusGeometry(0.55, 0.04, 8, 40)), neon);
+  ring.position.set(0, 2.35, backZ + 0.08);
+  this.rootGroup.add(ring);
+  this._box(neon, [1.7, 0.07, 0.05], [0, 1.55, backZ + 0.08]);
+
+  // Dua speaker kecil, dua stand mikrofon, dan ampli
+  for (const k of [-1, 1]) {
+    this._box(M.barrier, [0.06, 1.2, 0.06], [k * 2.7, stageH + 0.6, frontZ - 0.4]);
+    this._box(M.speakerBox, [0.45, 0.7, 0.4], [k * 2.7, stageH + 1.5, frontZ - 0.4]);
+    this._box(M.barrier, [0.03, 1.4, 0.03], [k * 0.9, stageH + 0.7, frontZ - 0.55]);
+    this._box(M.speakerBox, [0.09, 0.09, 0.2], [k * 0.9, stageH + 1.43, frontZ - 0.55]);
+  }
+  this._box(M.speakerBox, [0.9, 0.65, 0.45], [-1.9, stageH + 0.33, backZ + 0.5]);
+
+  // Meja bundar dan kursi di sisi kiri-kanan
+  const tops = [];
+  const legs = [];
+  const seats = [];
+  const candles = [];
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const x = k * (arenaW / 2 - 2);
+      const z = -arenaD * 0.18 + i * arenaD * 0.17;
+      tops.push({ p: [x, 0.76, z], s: [0.6, 0.07, 0.6] });
+      legs.push({ p: [x, 0.38, z], s: [0.07, 0.76, 0.07] });
+      candles.push({ p: [x, 0.88, z], s: [0.06, 0.16, 0.06] });
+      for (const side of [-1, 1]) {
+        seats.push({ p: [x, 0.45, z + side * 0.95], s: [0.45, 0.08, 0.45] });
+        seats.push({ p: [x, 0.8, z + side * 1.16], s: [0.45, 0.65, 0.06] });
+        legs.push({ p: [x, 0.22, z + side * 0.95], s: [0.08, 0.44, 0.08] });
+      }
+    }
+  }
+  const round = own(new THREE.CylinderGeometry(1, 1, 1, 18));
+  this._instances(round, wood, tops);
+  this._instances(box, darkWood, seats);
+  this._instances(box, M.speakerBox, legs);
+  this._instances(box, warm, candles);
+
+  // Tanaman pot di samping panggung
+  const plants = [-1, 1].flatMap((k) => [[k * 3.8, stageZ], [k * 4.4, frontZ + 0.6]]);
+  this._instances(round, mat(0xa3573a), plants.map(([x, z]) => ({ p: [x, 0.3, z], s: [0.32, 0.6, 0.32] })));
+  this._instances(own(new THREE.IcosahedronGeometry(1, 1)), mat(0x3f7d45, { flatShading: true }),
+    plants.map(([x, z]) => ({ p: [x, 1.05, z], s: [0.5, 0.65, 0.5] })));
+
+  const clear = Math.max(arenaW, arenaD) * 0.8 + 14;
+  this._buildScenery(env, clear, own);
+  this._decorate(style, { arenaW, arenaD, stageW, stageH, stageZ, screenH: 3, rigH: 4, frontZ, own, room: null });
+
+  // Cahaya hangat
+  const key = own(new THREE.SpotLight(0xffe2bd, 70, 30, 0.7, 0.7, 1.5));
+  key.position.set(0, 6, frontZ + 4);
+  key.target.position.set(0, 1, stageZ);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.bias = -0.0005;
+  const glow = new THREE.PointLight(0xffb56b, 18, 18, 1.6);
+  glow.position.set(0, 3.4, stageZ + 0.5);
+  this.rootGroup.add(key, key.target, glow, new THREE.HemisphereLight(env.horizon, env.ground, 1));
+  this.spotlights.push(glow);
+  this._glowBase = glow.intensity;
+
+  return { arenaW, arenaD, stageY: stageH, stageZ, stageW, stageD, room: null };
 };
 
 VenueBuilder.prototype._decorate = function (style, c) {
-  const { arenaW: W, arenaD: D, stageW, stageH, stageZ, screenH, rigH, frontZ, screen, led, own } = c;
+  const { arenaW: W, arenaD: D, stageW, stageH, stageZ, screenH, rigH, frontZ, screen, led, own, room } = c;
   const has = (name) => style.extras.includes(name);
   const box = this._sharedGeo.box;
   const mat = (color, extra) => own(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra }));
   const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
-  const wallH = Math.max(rigH + 2, D * 0.2);
+  const wallH = room ? room.height : rigH + 2;
 
-  // Dinding satu sisi: tetap tembus pandang saat kamera berada di luar
-  if (style.wall !== undefined) {
-    const wallMat = mat(style.wall, { map: this._deckTex });
-    const edge = style.stands ? style.stands * 1.1 + 0.6 : 0.3;
-    const wall = (w, x, z, ry) => {
-      const m = new THREE.Mesh(own(new THREE.PlaneGeometry(w, wallH)), wallMat);
-      m.position.set(x, wallH / 2, z);
-      m.rotation.y = ry;
-      m.receiveShadow = true;
+  // Dinding, panel, lampu dinding, dan plafon
+  if (room) {
+    const wallMat = mat(style.wall ?? 0x1c2333, { map: this._deckTex });
+    const length = room.maxZ - room.minZ;
+    const midZ = (room.maxZ + room.minZ) / 2;
+    const plane = (w, h, material, pos, rx, ry) => {
+      const m = new THREE.Mesh(own(new THREE.PlaneGeometry(w, h)), material);
+      m.position.set(...pos);
+      m.rotation.set(rx, ry, 0);
       this.rootGroup.add(m);
     };
-    wall(W + edge * 2, 0, -D / 2, 0);
-    wall(W + edge * 2, 0, D / 2, Math.PI);
-    wall(D, -W / 2 - edge, 0, Math.PI / 2);
-    wall(D, W / 2 + edge, 0, -Math.PI / 2);
+    plane(room.halfW * 2, wallH, wallMat, [0, wallH / 2, room.minZ], 0, 0);
+    plane(room.halfW * 2, wallH, wallMat, [0, wallH / 2, room.maxZ], 0, Math.PI);
+    plane(length, wallH, wallMat, [-room.halfW, wallH / 2, midZ], 0, Math.PI / 2);
+    plane(length, wallH, wallMat, [room.halfW, wallH / 2, midZ], 0, -Math.PI / 2);
+    plane(room.halfW * 2, length, mat(0x0b0d14), [0, wallH, midZ], Math.PI / 2, 0);
+
+    const panels = [];
+    const strips = [];
+    for (let z = room.minZ + 2; z < room.maxZ - 1; z += 4) {
+      for (const k of [-1, 1]) {
+        panels.push({ p: [k * (room.halfW - 0.15), wallH / 2, z], s: [0.25, wallH, 0.7] });
+        strips.push({ p: [k * (room.halfW - 0.3), wallH * 0.72, z], s: [0.08, wallH * 0.35, 0.16] });
+      }
+    }
+    for (let x = -room.halfW + 2; x < room.halfW - 1; x += 4) {
+      panels.push({ p: [x, wallH / 2, room.maxZ - 0.15], s: [0.7, wallH, 0.25] });
+      strips.push({ p: [x, wallH * 0.72, room.maxZ - 0.3], s: [0.16, wallH * 0.35, 0.08] });
+    }
+    this._instances(box, mat(0x151923), panels);
+    this._instances(box, led, strips);
+
+    const downlights = [];
+    for (let x = -room.halfW + 3; x < room.halfW - 2; x += 5) {
+      for (let z = room.minZ + 3; z < room.maxZ - 2; z += 5) downlights.push({ p: [x, wallH - 0.08, z], s: [0.45, 0.1, 0.45] });
+    }
+    this._instances(box, mat(0xfff2d8, { emissive: 0xffe2ad, emissiveIntensity: 1.6 }), downlights);
+
+    // Tribun belakang
+    if (style.stands) {
+      this._instances(box, this._sharedMat.stand, Array.from({ length: style.stands }, (_, r) => (
+        { p: [0, (r + 1) * 0.45, D / 2 + 0.6 + r * 1.1], s: [W, (r + 1) * 0.9, 1.1] })));
+    }
   }
 
   if (has('roof')) {
@@ -663,8 +810,156 @@ VenueBuilder.prototype.loadLandmark = function (id) {
   }, undefined, () => console.warn('Belum ada model untuk', id));
 };
 
+// Penonton tribun, cahaya ponsel, laser, dan confetti
+VenueBuilder.prototype._buildAtmosphere = function (c) {
+  const { arenaW: W, arenaD: D, stageW, stageH, stageZ, rigH, frontZ, room, style, accent, own } = c;
+  const bowl = style.extras.includes('bowl');
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const spots = [];
+
+  if (style.stands && bowl) {
+    for (let r = 0; r < style.stands; r++) {
+      const rx = W * 0.72 + r * 1.4;
+      const rz = D * 0.72 + r * 1.4;
+      const n = Math.floor(Math.PI * (rx + rz) / 0.85);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        if (Math.sin(a) > -0.78) spots.push([rx * Math.cos(a), r + 1, rz * Math.sin(a)]);
+      }
+    }
+  } else if (style.stands) {
+    for (let r = 0; r < style.stands; r++) {
+      const y = (r + 1) * 0.9;
+      for (let z = stageZ; z < D / 2; z += 0.8) {
+        for (const k of [-1, 1]) spots.push([k * (W / 2 + 0.6 + r * 1.1), y, z]);
+      }
+      if (room) for (let x = -W / 2 + 0.5; x < W / 2; x += 0.8) spots.push([x, y, D / 2 + 0.6 + r * 1.1]);
+    }
+  }
+
+  const time = (this._time = this._time || { value: 0 });
+  this._cheer = this._cheer || { value: 0.03 };
+
+  if (spots.length) {
+    // Batasi jumlah agar tetap ringan, dipilih secara acak merata
+    const limit = window.matchMedia('(pointer: coarse)').matches ? 2500 : 7000;
+    for (let i = spots.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [spots[i], spots[j]] = [spots[j], spots[i]];
+    }
+    spots.length = Math.min(spots.length, limit);
+
+    const torso = new THREE.CylinderGeometry(0.17, 0.23, 0.65, 6);
+    torso.translate(0, 0.33, 0);
+    const head = new THREE.IcosahedronGeometry(0.15, 0);
+    head.translate(0, 0.82, 0);
+    const parts = [torso.toNonIndexed(), head.index ? head.toNonIndexed() : head.clone()];
+    const person = own(mergeGeometries(parts));
+    [torso, head, ...parts].forEach((g) => g.dispose());
+
+    // Animasi sorak dihitung di GPU, tanpa beban CPU
+    const crowdMat = own(new THREE.MeshStandardMaterial({ roughness: 0.8 }));
+    crowdMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = time;
+      shader.uniforms.uCheer = this._cheer;
+      shader.vertexShader = 'uniform float uTime;\nuniform float uCheer;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed.y += abs(sin(uTime * 5.0 + instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3)) * uCheer;'
+      );
+    };
+
+    const mesh = this._instances(person, crowdMat, spots.map((p) => {
+      const k = rand(0.85, 1.1);
+      return { p, s: [k, k, k], r: [0, rand(-3, 3), 0] };
+    }));
+    mesh.frustumCulled = false;
+    const color = new THREE.Color();
+    const palette = [0xe5e7eb, 0x1f2937, 0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a, 0xdb2777, 0xd9a47e];
+    spots.forEach((_, i) => mesh.setColorAt(i, color.setHex(palette[Math.floor(Math.random() * palette.length)])));
+  }
+
+  // Cahaya ponsel dan lightstick di tribun serta area penonton
+  const lights = spots.filter((_, i) => i % 6 === 0).map(([x, y, z]) => [x, y + 1.15, z]);
+  for (let i = 0; i < 220; i++) lights.push([rand(-W * 0.38, W * 0.38), rand(1.7, 2.3), rand(frontZ + 2.5, D * 0.45)]);
+  this._twinkle = [0, 1, 2].map((group) => {
+    const pts = lights.filter((_, i) => i % 3 === group);
+    const geo = own(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+    const m = own(new THREE.PointsMaterial({
+      color: [0xffffff, accent.getHex(), 0xff6ad5][group], size: 0.22,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    this.rootGroup.add(new THREE.Points(geo, m));
+    return m;
+  });
+
+  // Laser (menyala saat konser)
+  this._lasers = new THREE.Group();
+  const laserGeo = own(new THREE.CylinderGeometry(0.025, 0.025, 1, 4, 1, true));
+  laserGeo.translate(0, 0.5, 0);
+  const laserMats = [accent.getHex(), 0xff3df0].map((color) => own(new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+  for (let i = 0; i < 12; i++) {
+    const beam = new THREE.Mesh(laserGeo, laserMats[i % 2]);
+    beam.scale.y = room ? Math.min(24, D * 0.55) : D * 0.8;
+    beam.position.set((i / 11 - 0.5) * stageW * 0.9, stageH + 0.2, stageZ - 1);
+    beam.userData = { phase: i * 0.7, spread: (i / 11 - 0.5) * 1.4 };
+    this._lasers.add(beam);
+  }
+  this._lasers.visible = false;
+  this.rootGroup.add(this._lasers);
+
+  // Confetti
+  const count = 600;
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const tone = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    pos.set([rand(-W / 2, W / 2), rand(0, rigH), rand(stageZ, D * 0.4)], i * 3);
+    tone.setHSL(Math.random(), 0.9, 0.6).toArray(col, i * 3);
+  }
+  const geo = own(new THREE.BufferGeometry());
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  this._confetti = new THREE.Points(geo, own(new THREE.PointsMaterial({ size: 0.18, vertexColors: true })));
+  this._confetti.userData.top = rigH;
+  this._confetti.frustumCulled = false;
+  this._confetti.visible = false;
+  this.rootGroup.add(this._confetti);
+};
+
+VenueBuilder.prototype._updateAtmosphere = function (elapsed, dt) {
+  const live = this.isLiveMode;
+  if (this._time) this._time.value = elapsed;
+  if (this._cheer) this._cheer.value = live ? 0.32 : 0.03;
+  if (this._twinkle) this._twinkle.forEach((m, i) => { m.opacity = 0.55 + 0.45 * Math.sin(elapsed * (live ? 6 : 1.5) + i * 2.1); });
+
+  if (this._lasers) {
+    this._lasers.visible = live;
+    for (const b of this._lasers.children) {
+      b.rotation.set(0.9 + Math.sin(elapsed * 1.3 + b.userData.phase) * 0.55, 0, b.userData.spread * Math.cos(elapsed * 0.9));
+    }
+  }
+
+  const confetti = this._confetti;
+  if (confetti) {
+    confetti.visible = live;
+    if (live) {
+      const p = confetti.geometry.attributes.position.array;
+      for (let i = 0; i < p.length; i += 3) {
+        p[i] += Math.sin(elapsed * 2 + i) * dt * 0.5;
+        p[i + 1] -= dt * (1 + (i % 5) * 0.25);
+        if (p[i + 1] < 0) p[i + 1] = confetti.userData.top;
+      }
+      confetti.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+};
+
 VenueBuilder.prototype.update = function (elapsed, dt = 0.016) {
   const speed = this.isLiveMode ? 2.4 : 0.7;
+  this._updateAtmosphere(elapsed, dt);
 
   for (const { mesh, phase } of this.lightBeams) {
     mesh.rotation.z = Math.sin(elapsed * speed + phase) * 0.35;
@@ -672,7 +967,7 @@ VenueBuilder.prototype.update = function (elapsed, dt = 0.016) {
   }
 
   if (this.spotlights.length) {
-    this.spotlights[0].intensity = this._glowBase * (this.isLiveMode ? 1 + Math.sin(elapsed * 9) * 0.3 : 1);
+    this.spotlights[0].intensity = this._glowBase * (this.isLiveMode && !this._noPyro ? 1 + Math.sin(elapsed * 9) * 0.3 : 1);
   }
 
   if (this._screenTex) this._screenTex.offset.x = (elapsed * (this.isLiveMode ? 0.18 : 0.03)) % 1;

@@ -1,9 +1,9 @@
 import { SupabaseService } from './supabaseService.js?v=25';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
-import { SceneManager } from './engine3d/sceneManager.js?v=22';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=22';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v=22';
-import { ProductionBuilder } from './engine3d/productionBuilder.js?v=22';
+import { SceneManager } from './engine3d/sceneManager.js?v=31';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=31';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=31';
+import { ProductionBuilder } from './engine3d/productionBuilder.js?v=31';
 
 function StageCraftApp() {
   this.db = null;
@@ -101,6 +101,13 @@ StageCraftApp.prototype.formatIDR = function (amount) {
   return sign + 'Rp ' + Math.abs(Math.round(num)).toLocaleString('id-ID');
 };
 
+// Teks dari pemain tidak boleh ditafsirkan sebagai HTML
+function escapeHTML(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
 StageCraftApp.prototype.showToast = function (message, type) {
   type = type || 'info';
   var container = document.getElementById('toast-container');
@@ -116,7 +123,7 @@ StageCraftApp.prototype.showToast = function (message, type) {
 
   var el = document.createElement('div');
   el.className = 'pointer-events-auto flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl border shadow-xl text-xs font-medium transition-all duration-300 ' + style.border;
-  el.innerHTML = '<i data-lucide="' + style.icon + '" class="w-4 h-4 shrink-0 mt-0.5"></i><div class="flex-1 leading-relaxed">' + message + '</div>';
+  el.innerHTML = '<i data-lucide="' + style.icon + '" class="w-4 h-4 shrink-0 mt-0.5"></i><div class="flex-1 leading-relaxed">' + escapeHTML(message) + '</div>';
   container.appendChild(el);
   this._refreshIcons();
 
@@ -372,7 +379,9 @@ StageCraftApp.prototype.rebuildVenueSceneOnly = function () {
     stageEqId: c.stageEqId,
     soundEqId: c.soundEqId,
     lightEqId: c.lightEqId,
-    fxEqId: c.fxEqId
+    fxEqId: c.fxEqId,
+    venue: venue,
+    lineup: lineup
   });
 
   this.charBuilder.spawnCrowd(bounds, c.ticketsSold, venue.capacity, lineup);
@@ -1027,7 +1036,7 @@ StageCraftApp.prototype.loadLeaderboardAsync = async function () {
     var self = this;
     box.innerHTML = rows.map(function (r, idx) {
       return '<div class="flex justify-between items-center py-1.5 border-b border-slate-800/80 last:border-0">' +
-        '<div><span class="font-bold text-amber-300">#' + (idx + 1) + '</span> <strong class="text-white">' + r.agency_name + '</strong> <span class="text-[10px] text-slate-400">(' + r.uid_code + ')</span></div>' +
+        '<div><span class="font-bold text-amber-300">#' + (idx + 1) + '</span> <strong class="text-white">' + escapeHTML(r.agency_name) + '</strong> <span class="text-[10px] text-slate-400">(' + escapeHTML(r.uid_code) + ')</span></div>' +
         '<div class="text-right"><span class="text-amber-300 font-bold">★ ' + Number(r.reputation).toFixed(2) + '</span> • <span class="text-emerald-400">' + self.formatIDR(r.cash) + '</span></div>' +
         '</div>';
     }).join('');
@@ -1463,6 +1472,12 @@ StageCraftApp.prototype.startLiveConcert = function () {
     return;
   }
 
+  if (this.isLive) {
+    this.showToast('Konser sedang berlangsung.', 'warning');
+    return;
+  }
+  this.isLive = true;
+
   this.switchViewMode('VENUE', false);
 
   var modal = document.getElementById('live-concert-modal');
@@ -1545,6 +1560,7 @@ StageCraftApp.prototype.startLiveConcert = function () {
 
 StageCraftApp.prototype.finishLiveConcert = function (finalEuphoria) {
   var self = this;
+  this.isLive = false;
   this.venueBuilder.isLiveMode = false;
   this.production.isLiveMode = false;
   this.charBuilder.isLiveMode = false;

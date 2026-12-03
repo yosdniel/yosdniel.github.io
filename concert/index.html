@@ -282,7 +282,26 @@
   </div>
 
   <script type="module">
-    import { stageCraftApp } from '/concert/js/main.js?v=16';
+    try {
+      const res = await fetch('/api/concert-config', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.supabaseUrl || !data.supabaseAnonKey) {
+        throw new Error(data.error || 'Respons /api/concert-config tidak lengkap.');
+      }
+      window.STAGECRAFT_CONFIG = Object.assign(
+        {},
+        window.STAGECRAFT_CONFIG || {},
+        data,
+        {
+          SUPABASE_URL: data.supabaseUrl,
+          SUPABASE_ANON_KEY: data.supabaseAnonKey
+        }
+      );
+    } catch (cfgErr) {
+      console.error('[StageCraft3D] Config error:', cfgErr);
+    }
+
+    const { stageCraftApp } = await import('/concert/js/main.js?v=16');
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons();
     }

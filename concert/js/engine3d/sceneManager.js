@@ -1,372 +1,424 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildPromoterOffice, animateOfficeStaff } from './officeBuilder.js?v=3';
 
-export function SceneManager(containerId) {
-  this.container = document.getElementById(containerId);
-  this.updatables = [];
-  this.clock = new THREE.Clock();
-  this.isPaused = false;
+const TIME_PHASE_PALETTES = {
+  PAGI: {
+    sky: 0x1e293b,
+    fog: 0x1e293b,
+    ambientColor: 0xcbd5e1,
+    ambientIntensity: 0.95,
+    dirColor: 0xfff7ed,
+    dirIntensity: 1.35,
+    dirPos: [28, 36, 22]
+  },
+  SIANG: {
+    sky: 0x0f172a,
+    fog: 0x0f172a,
+    ambientColor: 0xe2e8f0,
+    ambientIntensity: 1.05,
+    dirColor: 0xffffff,
+    dirIntensity: 1.5,
+    dirPos: [16, 44, 18]
+  },
+  SORE: {
+    sky: 0x27192f,
+    fog: 0x27192f,
+    ambientColor: 0xfdba74,
+    ambientIntensity: 0.85,
+    dirColor: 0xfb923c,
+    dirIntensity: 1.4,
+    dirPos: [-32, 22, 20]
+  },
+  MALAM: {
+    sky: 0x090d16,
+    fog: 0x090d16,
+    ambientColor: 0x64748b,
+    ambientIntensity: 0.72,
+    dirColor: 0x93c5fd,
+    dirIntensity: 0.95,
+    dirPos: [-18, 28, -24]
+  }
+};
 
-  this.currentViewMode = 'OFFICE';
-  this.officeGroup = null;
-  this.venueGroup = new THREE.Group();
-  this.venueGroup.name = 'VenueWorldRoot';
-  this.venueGroup.visible = false;
-  this.currentTimePhase = 'PAGI';
-  this._savedVenueBounds = null;
+export class SceneManager {
+  constructor(containerId) {
+    this.container = typeof containerId === 'string'
+      ? document.getElementById(containerId)
+      : containerId;
 
-  this.isLowEnd = window.matchMedia('(pointer: coarse)').matches;
-  const { w, h } = this._size();
+    if (!this.container) {
+      throw new Error('Container canvas 3D tidak ditemukan: ' + containerId);
+    }
 
-  this.scene = new THREE.Scene();
-  this.scene.background = new THREE.Color(0x1e293b);
-  this.scene.fog = new THREE.FogExp2(0x1e293b, 0.006);
-  this.scene.add(this.venueGroup);
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0b101b);
+    this.scene.fog = new THREE.FogExp2(0x0b101b, 0.012);
 
-  this.camera = new THREE.PerspectiveCamera(48, w / h, 0.25, 1500);
-  this.camera.position.set(2.4, 2.35, 2.5);
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
-  this.renderer = new THREE.WebGLRenderer({
-    antialias: this.isLowEnd,
-    powerPreference: 'high-performance',
-    stencil: false
-  });
-  this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.isLowEnd ? 1.25 : 1.5);
-  this.renderer.setPixelRatio(this.pixelRatio);
-  this.renderer.setSize(w, h);
-  this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  this.renderer.toneMappingExposure = 1.05;
-  this.renderer.shadowMap.enabled = true;
-  this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  this.renderer.shadowMap.autoUpdate = false;
-  this.renderer.shadowMap.needsUpdate = true;
-  this._shadowTimer = 0;
+    this.camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 350);
+    this.camera.position.set(0, 5.2, 11.5);
 
-  if (this.container) {
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
-  } else {
-    document.body.appendChild(this.renderer.domElement);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.06;
+    this.controls.target.set(0, 1.5, 0);
+    this.controls.maxDistance = 95;
+    this.controls.minDistance = 2.0;
+    this.controls.maxPolarAngle = Math.PI * 0.49;
+
+    // Grup terpisah agar mode KANTOR dan VENUE tidak pernah saling bertumpuk
+    this.officeGroup = new THREE.Group();
+    this.officeGroup.name = 'StageCraftOfficeGroup';
+    this.officeGroup.userData.layer = 'office';
+    this.scene.add(this.officeGroup);
+
+    this.venueGroup = new THREE.Group();
+    this.venueGroup.name = 'StageCraftVenueGroup';
+    this.venueGroup.userData.layer = 'venue';
+    this.scene.add(this.venueGroup);
+
+    this.viewMode = 'OFFICE';
+    this.activePreset = 'overview';
+    this.currentTimePhase = 'PAGI';
+    this.updatables = [];
+    this.clock = new THREE.Clock();
+    this.venueBounds = { width: 40, depth: 36, stageZ: -10 };
+    this.officeBounds = { minX: -8.5, maxX: 8.5, minZ: -7.5, maxZ: 7.5, maxY: 5.5 };
+
+    this._setupLights();
+    this._bindEvents();
+    this.applyLayerVisibility('OFFICE');
+    this._animate();
   }
 
-  const pmrem = new THREE.PMREMGenerator(this.renderer);
-  const room = new RoomEnvironment();
-  this.scene.environment = pmrem.fromScene(room, 0.04).texture;
-  this.scene.environmentIntensity = 0.28;
-  room.dispose();
-  pmrem.dispose();
+  _setupLights() {
+    this.ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.95);
+    this.scene.add(this.ambientLight);
 
-  this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-  this.controls.enableDamping = true;
-  this.controls.dampingFactor = 0.07;
-  this.controls.maxPolarAngle = Math.PI * 0.49;
-  this.controls.minDistance = 1.2;
-  this.controls.maxDistance = 6.5;
-  this.controls.target.set(0, 1.35, 0);
-  this.controls.addEventListener('start', () => {
-    this._camTargetPos = null;
-    this._ctrlTargetPos = null;
-  });
+    this.dirLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+    this.dirLight.position.set(14, 22, 16);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.width = 2048;
+    this.dirLight.shadow.mapSize.height = 2048;
+    this.dirLight.shadow.camera.near = 1;
+    this.dirLight.shadow.camera.far = 110;
+    const d = 28;
+    this.dirLight.shadow.camera.left = -d;
+    this.dirLight.shadow.camera.right = d;
+    this.dirLight.shadow.camera.top = d;
+    this.dirLight.shadow.camera.bottom = -d;
+    this.scene.add(this.dirLight);
 
-  this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
-  this.scene.add(this.hemiLight);
-
-  this.sunLight = new THREE.DirectionalLight(0xffe4b5, 1.35);
-  this.sunLight.position.set(-14, 16, 10);
-  this.sunLight.castShadow = true;
-  this.sunLight.shadow.mapSize.set(this.isLowEnd ? 1024 : 2048, this.isLowEnd ? 1024 : 2048);
-  this.sunLight.shadow.camera.near = 1;
-  this.sunLight.shadow.camera.far = 60;
-  this.sunLight.shadow.camera.left = -16;
-  this.sunLight.shadow.camera.right = 16;
-  this.sunLight.shadow.camera.top = 16;
-  this.sunLight.shadow.camera.bottom = -16;
-  this.sunLight.shadow.bias = -0.0005;
-  this.scene.add(this.sunLight);
-
-  this.composer = null;
-  if (!this.isLowEnd) {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(this.renderer, target);
-    this.composer.setPixelRatio(this.pixelRatio);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.4, 0.92));
-    this.composer.addPass(new OutputPass());
-    this.composer.setSize(w, h);
+    this.officeFillLight = new THREE.PointLight(0xe2e8f0, 1.1, 24);
+    this.officeFillLight.position.set(0, 4.2, 0);
+    this.officeGroup.add(this.officeFillLight);
   }
 
-  this._camTargetPos = null;
-  this._ctrlTargetPos = null;
+  _tagObjectLayer(obj, layerName) {
+    if (!obj) return;
+    obj.userData.layer = layerName;
+    obj.traverse((child) => {
+      child.userData.layer = layerName;
+    });
+  }
 
-  window.addEventListener('resize', () => this._onResize());
-  document.addEventListener('visibilitychange', () => {
-    this.isPaused = document.hidden;
-    if (!this.isPaused) this.clock.getDelta();
-  });
+  syncVenueChildren() {
+    const venueKeywords = ['venue', 'stage', 'production', 'crowd', 'truss', 'speaker', 'pyro', 'laser', 'screen'];
+    const toMove = [];
 
-  this._animate = this._animate.bind(this);
-  this._animate();
-}
+    this.scene.children.forEach((child) => {
+      if (child === this.officeGroup || child === this.venueGroup || child.isLight) return;
+      if (child.userData && child.userData.layer === 'venue') {
+        toMove.push(child);
+        return;
+      }
+      const lowerName = String(child.name || '').toLowerCase();
+      if (venueKeywords.some((kw) => lowerName.includes(kw))) {
+        this._tagObjectLayer(child, 'venue');
+        toMove.push(child);
+      }
+    });
 
-SceneManager.prototype._size = function () {
-  const w = (this.container && this.container.clientWidth) || window.innerWidth;
-  const h = (this.container && this.container.clientHeight) || window.innerHeight;
-  return { w, h: Math.max(1, h) };
-};
+    toMove.forEach((obj) => {
+      this.venueGroup.add(obj);
+    });
+  }
 
-SceneManager.prototype._onResize = function () {
-  const { w, h } = this._size();
-  this.camera.aspect = w / h;
-  this.camera.updateProjectionMatrix();
-  this.renderer.setSize(w, h);
-  if (this.composer) this.composer.setSize(w, h);
-};
+  applyLayerVisibility(mode) {
+    const isOffice = mode !== 'VENUE';
+    this.viewMode = isOffice ? 'OFFICE' : 'VENUE';
 
-SceneManager.prototype.registerUpdatable = function (fn) {
-  if (typeof fn === 'function') this.updatables.push(fn);
-};
+    this.officeGroup.visible = isOffice;
+    this.venueGroup.visible = !isOffice;
 
-SceneManager.prototype.refreshShadows = function () {
-  this.renderer.shadowMap.needsUpdate = true;
-};
+    this.scene.children.forEach((child) => {
+      if (child === this.officeGroup || child === this.venueGroup || child.isLight) return;
+      if (child.userData && child.userData.layer === 'office') {
+        child.visible = isOffice;
+      } else if (child.userData && child.userData.layer === 'venue') {
+        child.visible = !isOffice;
+      }
+    });
 
-SceneManager.prototype.syncVenueChildren = function () {
-  const protectedNames = new Set(['PromoterOfficeRoot', 'VenueWorldRoot']);
-  const toMove = [];
-  this.scene.children.forEach((obj) => {
-    if (!obj.isLight && !protectedNames.has(obj.name)) {
-      toMove.push(obj);
+    if (isOffice) {
+      this.scene.background = new THREE.Color(0x0b101b);
+      if (this.scene.fog) {
+        this.scene.fog.color.setHex(0x0b101b);
+        this.scene.fog.density = 0.015;
+      }
+      this.controls.maxDistance = 14;
+      this.controls.minDistance = 2.2;
+      this._applyOfficeCameraBounds();
+    } else {
+      this.updateTimeOfDayLighting(this.currentTimePhase);
+      if (this.scene.fog) {
+        this.scene.fog.density = 0.008;
+      }
+      this.controls.maxDistance = 95;
+      this.controls.minDistance = 3.0;
     }
-  });
-  toMove.forEach((obj) => {
-    this.venueGroup.add(obj);
-  });
-  this.venueGroup.visible = this.currentViewMode === 'VENUE';
-};
-
-SceneManager.prototype.loadOfficeScene = function (officeTier = 1, officeTheme = 'modern_dark', furnitureLayout = [], hiredStaff = []) {
-  if (this.officeGroup) {
-    this.scene.remove(this.officeGroup);
   }
 
-  this.officeGroup = buildPromoterOffice(officeTier, officeTheme, furnitureLayout, hiredStaff);
-  this.officeGroup.visible = this.currentViewMode === 'OFFICE';
-  this.scene.add(this.officeGroup);
+  _buildIndoorOfficeRoom(tier = 1, themeKey = 'modern_dark') {
+    while (this.officeGroup.children.length > 0) {
+      const child = this.officeGroup.children[0];
+      this.officeGroup.remove(child);
+    }
 
-  if (this.currentViewMode === 'OFFICE') {
-    this._applyOfficeCameraBounds();
-  }
+    const paletteMap = {
+      modern_dark: { floor: 0x1e293b, wall: 0x0f172a, trim: 0x38bdf8, desk: 0x334155 },
+      executive_warm: { floor: 0x292524, wall: 0x1c1917, trim: 0xf59e0b, desk: 0x44403c },
+      cyber_studio: { floor: 0x17192b, wall: 0x0d0f1e, trim: 0x818cf8, desk: 0x1e223d }
+    };
+    const pal = paletteMap[themeKey] || paletteMap.modern_dark;
+    const scaleFactor = 1 + Math.max(0, Number(tier) - 1) * 0.14;
+    const roomW = 14 * scaleFactor;
+    const roomD = 12 * scaleFactor;
+    const wallH = 4.6;
 
-  this.updateTimeOfDayLighting(this.currentTimePhase);
-  this.refreshShadows();
-};
+    this.officeBounds = {
+      minX: -roomW * 0.44,
+      maxX: roomW * 0.44,
+      minZ: -roomD * 0.44,
+      maxZ: roomD * 0.44,
+      maxY: wallH - 0.5
+    };
 
-SceneManager.prototype._applyOfficeCameraBounds = function () {
-  if (!this.officeGroup || !this.officeGroup.userData.roomBounds) return;
-  const rb = this.officeGroup.userData.roomBounds;
-  this.bounds = rb;
-  this.controls.enablePan = false;
-  this.controls.minDistance = 1.2;
-  this.controls.maxDistance = Math.min(rb.room.halfW * 1.45, rb.room.maxZ * 1.45);
-  this.controls.target.set(...rb.center);
-  this.camera.position.copy(this._keepInside(new THREE.Vector3(...rb.defaultCam)));
-  this.controls.update();
-};
+    const floorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(roomW, 0.25, roomD),
+      new THREE.MeshStandardMaterial({ color: pal.floor, roughness: 0.65, metalness: 0.15 })
+    );
+    floorMesh.position.set(0, -0.125, 0);
+    floorMesh.receiveShadow = true;
+    floorMesh.name = 'OfficeIndoorFloor';
+    this.officeGroup.add(floorMesh);
 
-SceneManager.prototype.setViewMode = function (mode = 'OFFICE', officeData = null) {
-  this.currentViewMode = mode;
-  this.syncVenueChildren();
+    const wallMat = new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.8, metalness: 0.1 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: pal.trim, roughness: 0.35, metalness: 0.5 });
 
-  if (mode === 'OFFICE') {
-    this.venueGroup.visible = false;
-    if (officeData) {
-      this.loadOfficeScene(
-        officeData.officeTier || 1,
-        officeData.officeTheme || 'modern_dark',
-        officeData.furnitureLayout || [],
-        officeData.hiredStaff || []
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(roomW, wallH, 0.25), wallMat);
+    backWall.position.set(0, wallH / 2, -roomD / 2);
+    backWall.receiveShadow = true;
+    this.officeGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, wallH, roomD), wallMat);
+    leftWall.position.set(-roomW / 2, wallH / 2, 0);
+    leftWall.receiveShadow = true;
+    this.officeGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, wallH, roomD), wallMat);
+    rightWall.position.set(roomW / 2, wallH / 2, 0);
+    rightWall.receiveShadow = true;
+    this.officeGroup.add(rightWall);
+
+    const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.8, 0.08, 0.06), trimMat);
+    accentStrip.position.set(0, 3.3, -roomD / 2 + 0.14);
+    this.officeGroup.add(accentStrip);
+
+    // Meja kerja utama promotor
+    const deskGroup = new THREE.Group();
+    const deskTop = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.12, 1.3),
+      new THREE.MeshStandardMaterial({ color: pal.desk, roughness: 0.45, metalness: 0.3 })
+    );
+    deskTop.position.set(0, 0.85, -roomD * 0.22);
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+
+    [
+      [-1.4, 0.42, -0.52],
+      [1.4, 0.42, -0.52],
+      [-1.4, 0.42, 0.52],
+      [1.4, 0.42, 0.52]
+    ].forEach(([lx, ly, lz]) => {
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.84, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
       );
-    } else if (this.officeGroup) {
-      this.officeGroup.visible = true;
+      leg.position.set(lx, ly, -roomD * 0.22 + lz);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    });
+
+    const monitor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.62, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x020617, emissive: pal.trim, emissiveIntensity: 0.25 })
+    );
+    monitor.position.set(0, 1.25, -roomD * 0.22 - 0.25);
+    deskGroup.add(monitor);
+
+    this.officeGroup.add(deskGroup);
+
+    const interiorLight = new THREE.PointLight(0xf8fafc, 1.15, 22);
+    interiorLight.position.set(0, wallH - 0.6, 0);
+    this.officeGroup.add(interiorLight);
+
+    this._tagObjectLayer(this.officeGroup, 'office');
+  }
+
+  loadOfficeScene(officeTier = 1, officeTheme = 'modern_dark') {
+    this._buildIndoorOfficeRoom(officeTier, officeTheme);
+    this.applyLayerVisibility(this.viewMode);
+  }
+
+  setViewMode(mode, opts = {}) {
+    const nextMode = mode === 'VENUE' ? 'VENUE' : 'OFFICE';
+    if (opts.officeTier || opts.officeTheme) {
+      this._buildIndoorOfficeRoom(opts.officeTier || 1, opts.officeTheme || 'modern_dark');
+    }
+    this.applyLayerVisibility(nextMode);
+    this.setCameraPreset(this.activePreset || 'overview');
+  }
+
+  _applyOfficeCameraBounds() {
+    const b = this.officeBounds;
+    this.camera.position.x = Math.max(b.minX + 0.8, Math.min(b.maxX - 0.8, this.camera.position.x));
+    this.camera.position.z = Math.max(b.minZ + 1.2, Math.min(b.maxZ - 0.6, this.camera.position.z));
+    this.camera.position.y = Math.max(1.4, Math.min(b.maxY, this.camera.position.y));
+    this.controls.target.x = Math.max(b.minX + 1.0, Math.min(b.maxX - 1.0, this.controls.target.x));
+    this.controls.target.z = Math.max(b.minZ + 1.0, Math.min(b.maxZ - 1.0, this.controls.target.z));
+    this.controls.target.y = Math.max(0.8, Math.min(2.6, this.controls.target.y));
+  }
+
+  fitToVenue(bounds) {
+    if (bounds && typeof bounds === 'object') {
+      this.venueBounds = {
+        width: Number(bounds.width) || 40,
+        depth: Number(bounds.depth) || 36,
+        stageZ: Number(bounds.stageZ) || -10
+      };
+    }
+    if (this.viewMode === 'VENUE') {
+      this.setCameraPreset(this.activePreset || 'overview');
+    }
+  }
+
+  setCameraPreset(preset = 'overview') {
+    this.activePreset = preset;
+    if (this.viewMode === 'OFFICE') {
+      if (preset === 'stage') {
+        this.camera.position.set(0, 2.3, 1.8);
+        this.controls.target.set(0, 1.1, -2.5);
+      } else if (preset === 'crowd') {
+        this.camera.position.set(3.4, 2.2, 3.6);
+        this.controls.target.set(-1.0, 1.0, -1.5);
+      } else {
+        this.camera.position.set(0, 4.4, 7.8);
+        this.controls.target.set(0, 1.2, -1.2);
+      }
+      this._applyOfficeCameraBounds();
+      this.controls.update();
+      return;
+    }
+
+    const w = this.venueBounds.width;
+    const d = this.venueBounds.depth;
+    const sz = this.venueBounds.stageZ;
+
+    if (preset === 'stage') {
+      this.camera.position.set(0, 7.5, sz + 14);
+      this.controls.target.set(0, 3.5, sz);
+    } else if (preset === 'crowd') {
+      this.camera.position.set(w * 0.32, 9.5, d * 0.36);
+      this.controls.target.set(0, 2.0, sz * 0.35);
+    } else {
+      this.camera.position.set(0, Math.max(14, d * 0.55), Math.max(20, d * 0.72));
+      this.controls.target.set(0, 2.5, sz * 0.25);
+    }
+    this.controls.update();
+  }
+
+  updateTimeOfDayLighting(phase = 'PAGI') {
+    const key = TIME_PHASE_PALETTES[phase] ? phase : 'PAGI';
+    this.currentTimePhase = key;
+    const pal = TIME_PHASE_PALETTES[key];
+
+    if (this.viewMode === 'VENUE') {
+      this.scene.background = new THREE.Color(pal.sky);
+      if (this.scene.fog) {
+        this.scene.fog.color.setHex(pal.fog);
+      }
+    }
+
+    if (this.ambientLight) {
+      this.ambientLight.color.setHex(pal.ambientColor);
+      this.ambientLight.intensity = pal.ambientIntensity;
+    }
+    if (this.dirLight) {
+      this.dirLight.color.setHex(pal.dirColor);
+      this.dirLight.intensity = pal.dirIntensity;
+      this.dirLight.position.set(pal.dirPos[0], pal.dirPos[1], pal.dirPos[2]);
+    }
+  }
+
+  registerUpdatable(fn) {
+    if (typeof fn === 'function') {
+      this.updatables.push(fn);
+    }
+  }
+
+  _bindEvents() {
+    window.addEventListener('resize', () => {
+      if (!this.container) return;
+      const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+      const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+    });
+  }
+
+  _animate() {
+    requestAnimationFrame(() => this._animate());
+    const dt = Math.min(0.1, this.clock.getDelta());
+    const elapsed = this.clock.getElapsedTime();
+
+    for (let i = 0; i < this.updatables.length; i++) {
+      this.updatables[i](elapsed, dt);
+    }
+
+    if (this.viewMode === 'OFFICE') {
       this._applyOfficeCameraBounds();
     }
-  } else if (mode === 'VENUE') {
-    if (this.officeGroup) this.officeGroup.visible = false;
-    this.venueGroup.visible = true;
-    if (this._savedVenueBounds) {
-      this.fitToVenue(this._savedVenueBounds);
-    }
+
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
   }
-
-  this.updateTimeOfDayLighting(this.currentTimePhase);
-  this.refreshShadows();
-};
-
-SceneManager.prototype.setOfficeCameraPreset = function (preset = 'overview') {
-  if (!this.officeGroup || !this.officeGroup.userData.roomBounds) return;
-  const rb = this.officeGroup.userData.roomBounds;
-  const w = rb.room.halfW;
-  const d = rb.room.maxZ;
-  const presets = {
-    overview: [[w * 0.65, 2.35, d * 0.72], [0, 1.35, 0]],
-    stage: [[-w * 0.15, 1.75, -d * 0.1], [-w * 0.45, 1.15, -d * 0.55]],
-    crowd: [[w * 0.65, 1.9, d * 0.55], [w * 0.25, 1.15, 0]]
-  };
-  const [pos, target] = presets[preset] || presets.overview;
-  this._camTargetPos = this._keepInside(new THREE.Vector3(...pos));
-  this._ctrlTargetPos = new THREE.Vector3(...target);
-};
-
-SceneManager.prototype.updateTimeOfDayLighting = function (phase = 'PAGI') {
-  this.currentTimePhase = phase;
-  const isOffice = this.currentViewMode === 'OFFICE';
-
-  const configs = {
-    PAGI: {
-      bg: isOffice ? 0x1e293b : 0x0f172a,
-      windowSky: 0xbae6fd,
-      sunColor: 0xffe4b5,
-      sunIntensity: isOffice ? 1.25 : 1.15,
-      sunPos: [-16, 12, 10],
-      hemiIntensity: 0.85,
-      interiorIntensity: 0.75
-    },
-    SIANG: {
-      bg: isOffice ? 0x334155 : 0x1e293b,
-      windowSky: 0x38bdf8,
-      sunColor: 0xffffff,
-      sunIntensity: isOffice ? 1.65 : 1.45,
-      sunPos: [-10, 22, 8],
-      hemiIntensity: 1.0,
-      interiorIntensity: 0.45
-    },
-    SORE: {
-      bg: isOffice ? 0x2a1829 : 0x1c1224,
-      windowSky: 0xfb923c,
-      sunColor: 0xf97316,
-      sunIntensity: isOffice ? 1.35 : 1.05,
-      sunPos: [-18, 6, 12],
-      hemiIntensity: 0.65,
-      interiorIntensity: 1.35
-    },
-    MALAM: {
-      bg: 0x03050c,
-      windowSky: 0x090d16,
-      sunColor: 0x60a5fa,
-      sunIntensity: isOffice ? 0.2 : 0.45,
-      sunPos: [-12, 15, -10],
-      hemiIntensity: 0.3,
-      interiorIntensity: 2.1
-    }
-  };
-
-  const cfg = configs[phase] || configs.PAGI;
-  this.scene.background.setHex(cfg.bg);
-  if (this.scene.fog) this.scene.fog.color.setHex(cfg.bg);
-
-  this.sunLight.color.setHex(cfg.sunColor);
-  this.sunLight.intensity = cfg.sunIntensity;
-  this.sunLight.position.set(...cfg.sunPos);
-  this.hemiLight.intensity = cfg.hemiIntensity;
-
-  if (this.officeGroup) {
-    const interiorLight = this.officeGroup.getObjectByName('OfficeInteriorLight');
-    if (interiorLight) interiorLight.intensity = cfg.interiorIntensity;
-
-    const windowSky = this.officeGroup.getObjectByName('OfficeWindowSky');
-    if (windowSky && windowSky.material) windowSky.material.color.setHex(cfg.windowSky);
-  }
-
-  this.refreshShadows();
-};
-
-SceneManager.prototype.fitToVenue = function (bounds) {
-  this._savedVenueBounds = bounds;
-  if (this.currentViewMode !== 'VENUE') return;
-
-  this.bounds = bounds;
-  const room = bounds.room;
-  this.controls.minDistance = 6;
-  this.controls.maxDistance = room
-    ? Math.max(room.halfW * 2, room.maxZ - room.minZ) * 0.85
-    : Math.min(220, Math.max(bounds.arenaW, bounds.arenaD) * 1.8);
-  this.controls.enablePan = !room;
-  this.camera.far = 1500;
-  this.camera.updateProjectionMatrix();
-  this.setCameraPreset('overview');
-};
-
-SceneManager.prototype.setCameraPreset = function (preset) {
-  if (this.currentViewMode === 'OFFICE') {
-    this.setOfficeCameraPreset(preset);
-    return;
-  }
-
-  const b = this.bounds || { arenaW: 24, arenaD: 30, stageZ: -8.4, stageD: 8, stageY: 1.55, stageW: 16 };
-  const front = b.stageZ + b.stageD / 2;
-  const look = [0, b.stageY + 1.5, b.stageZ];
-  const presets = {
-    stage: [[0, b.stageY + 3, front + b.stageW * 0.55], look],
-    crowd: [[b.arenaW * 0.35, 7, b.arenaD * 0.38], look],
-    overview: [[0, b.arenaD * 0.42, b.arenaD * 0.75], [0, 2.5, b.stageZ * 0.5]]
-  };
-  const [pos, target] = presets[preset] || presets.overview;
-  this._camTargetPos = this._keepInside(new THREE.Vector3(...pos));
-  this._ctrlTargetPos = new THREE.Vector3(...target);
-};
-
-SceneManager.prototype._keepInside = function (v) {
-  const room = this.bounds && this.bounds.room;
-  if (!room) return v;
-  const pad = this.currentViewMode === 'OFFICE' ? 0.35 : 1.0;
-  v.x = THREE.MathUtils.clamp(v.x, -room.halfW + pad, room.halfW - pad);
-  v.y = THREE.MathUtils.clamp(v.y, 0.75, room.height - pad);
-  v.z = THREE.MathUtils.clamp(v.z, room.minZ + pad, room.maxZ - pad);
-  return v;
-};
-
-SceneManager.prototype._animate = function () {
-  requestAnimationFrame(this._animate);
-  if (this.isPaused) return;
-
-  const dt = Math.min(this.clock.getDelta(), 0.05);
-  const elapsed = this.clock.elapsedTime;
-
-  if (this._camTargetPos) {
-    const k = 1 - Math.exp(-5 * dt);
-    this.camera.position.lerp(this._camTargetPos, k);
-    this.controls.target.lerp(this._ctrlTargetPos, k);
-    if (this.camera.position.distanceTo(this._camTargetPos) < 0.08) {
-      this._camTargetPos = null;
-      this._ctrlTargetPos = null;
-    }
-  }
-
-  this.controls.update();
-  if (this.bounds && this.bounds.room) {
-    this._keepInside(this.camera.position);
-    this._keepInside(this.controls.target);
-    this.camera.lookAt(this.controls.target);
-  }
-
-  if (this.currentViewMode === 'OFFICE' && this.officeGroup) {
-    animateOfficeStaff(this.officeGroup, elapsed);
-  }
-
-  for (const update of this.updatables) update(elapsed, dt);
-
-  this._shadowTimer += dt;
-  if (this._shadowTimer >= (this.isLowEnd ? 0.2 : 0.066)) {
-    this._shadowTimer = 0;
-    this.renderer.shadowMap.needsUpdate = true;
-  }
-
-  if (this.composer) this.composer.render();
-  else this.renderer.render(this.scene, this.camera);
-};
+}

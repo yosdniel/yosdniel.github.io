@@ -17,6 +17,13 @@ export class CharacterBuilder {
     this.agents = [];
   }
 
+  _ensureAttachedToVenueGroup() {
+    const venueGroup = this.sceneManager && this.sceneManager.venueGroup;
+    if (venueGroup && this.group.parent !== venueGroup) {
+      venueGroup.add(this.group);
+    }
+  }
+
   _tagVenueLayer(obj) {
     if (!obj) return;
     obj.userData.layer = 'venue';
@@ -67,6 +74,7 @@ export class CharacterBuilder {
   }
 
   spawnCrowd(bounds = {}, ticketsSold = 0, capacity = 350, lineup = []) {
+    this._ensureAttachedToVenueGroup();
     this._clearGroup();
 
     const width = Number(bounds.width) || 38;

@@ -158,6 +158,8 @@ export class SceneManager {
     toMove.forEach((obj) => {
       this.venueGroup.add(obj);
     });
+
+    this._tagObjectLayer(this.venueGroup, 'venue');
   }
 
   applyLayerVisibility(mode) {
@@ -251,7 +253,6 @@ export class SceneManager {
     accentStrip.position.set(0, 3.3, -roomD / 2 + 0.14);
     this.officeGroup.add(accentStrip);
 
-    // Meja kerja utama promotor
     const deskGroup = new THREE.Group();
     const deskTop = new THREE.Mesh(
       new THREE.BoxGeometry(3.2, 0.12, 1.3),

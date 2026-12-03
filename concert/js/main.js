@@ -1,6 +1,6 @@
-import { SceneManager } from './engine3d/sceneManager.js?v=10';
-import { VenueBuilder } from './engine3d/venueBuilder.js?v=10';
-import { CharacterBuilder } from './engine3d/characterBuilder.js?v=10';
+import { SceneManager } from './engine3d/sceneManager.js?v=11';
+import { VenueBuilder } from './engine3d/venueBuilder.js?v=11';
+import { CharacterBuilder } from './engine3d/characterBuilder.js?v=11';
 import { SupabaseService } from './supabaseService.js?v=10';
 
 function StageCraftApp() {
@@ -388,8 +388,15 @@ StageCraftApp.prototype.rebuild3DScene = function () {
     lightColorHex: lgt ? lgt.light_color_hex : '#38bdf8'
   });
 
+  // Kamera hanya diatur ulang saat venue berganti
+  if (this._shownVenueId !== venue.id) {
+    this._shownVenueId = venue.id;
+    this.sceneManager.fitToVenue(bounds);
+  }
+
   this.charBuilder.spawnLineup(lineup, bounds);
   this.charBuilder.spawnCrowd(Math.max(40, this.state.concert.ticketsSold), bounds);
+  this.sceneManager.refreshShadows();
 };
 
 StageCraftApp.prototype.updateHUD = function () {

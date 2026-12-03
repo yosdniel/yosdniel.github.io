@@ -1,5 +1,5 @@
 import { installConcertShow } from './systems/concertShow.js?v=32';
-import { SupabaseService } from './supabaseService.js?v=25';
+import { SupabaseService } from './supabaseService.js?v=33';
 import { ManagementEngine, STUDIO_THEMES, FURNITURE_CATALOG } from './managementEngine.js?v=3';
 import { SceneManager } from './engine3d/sceneManager.js?v=31';
 import { VenueBuilder } from './engine3d/venueBuilder.js?v=31';

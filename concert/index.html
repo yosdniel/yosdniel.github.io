@@ -247,7 +247,7 @@
 
     let stageCraftApp;
     try {
-      ({ stageCraftApp } = await import('/concert/js/main.js?v=32'));
+      ({ stageCraftApp } = await import('/concert/js/main.js?v=33'));
     } catch (loadErr) {
       console.error('[StageCraft3D] Gagal memuat modul:', loadErr);
       document.getElementById('loader-text').textContent = 'Gagal memuat game: ' + loadErr.message + ' — muat ulang halaman.';

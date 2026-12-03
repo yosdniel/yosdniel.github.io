@@ -40,6 +40,41 @@ const FALLBACK_EQUIPMENT = [
   { id: 'eq_fx_pyro', name: 'Pyro & Cryo Laser FX', category: 'FX', tier_label: 'ULTRA', cost: 25000000, hype_bonus: 0.12, min_reputation: 2.0 }
 ];
 
+// Kategori di database bisa ditulis beragam ("Audio", "Lampu", "Stage", dst.), samakan ke 4 kategori game
+const EQUIPMENT_PATTERNS = [
+  ['FX', /fx|effect|efek|pyro|laser|cryo|confetti|kembang api/],
+  ['LIGHTING', /light|lamp|cahaya/],
+  ['SOUND', /sound|audio|suara|speaker|line.?array/],
+  ['STAGE', /stage|panggung|rigging|truss/]
+];
+
+function matchCategory(...values) {
+  for (const value of values) {
+    const text = String(value || '').toLowerCase();
+    const found = EQUIPMENT_PATTERNS.find(([, pattern]) => pattern.test(text));
+    if (found) return found[0];
+  }
+  return null;
+}
+
+export function normalizeEquipment(rows) {
+  const list = (rows || []).filter((row) => row.is_active !== false).map((row) => ({
+    ...row,
+    name: row.name ?? row.equipment_name ?? 'Peralatan',
+    category: matchCategory(row.category ?? row.equipment_type ?? row.type, row.id, row.name ?? row.equipment_name),
+    tier_label: row.tier_label ?? (row.tier != null ? `TIER ${row.tier}` : 'PRO'),
+    cost: Number(row.cost ?? row.price ?? row.rental_cost) || 0,
+    // Terima 0.08 maupun 8 sebagai bonus 8%
+    hype_bonus: Number(row.hype_bonus) > 1 ? Number(row.hype_bonus) / 100 : Number(row.hype_bonus) || 0,
+    min_reputation: Number(row.min_reputation) || 1
+  })).filter((row) => row.category && row.cost > 0);
+  // Kategori yang kosong diisi data bawaan agar selalu bisa dipilih
+  FALLBACK_EQUIPMENT.forEach((item) => {
+    if (!list.some((row) => row.category === item.category)) list.push(item);
+  });
+  return list.sort((a, b) => a.cost - b.cost);
+}
+
 const FALLBACK_ARTISTS = [
   {
     id: 'art_senja_akustik',
@@ -337,7 +372,7 @@ export class SupabaseService {
 
       return {
         venues: (venuesRes.data && venuesRes.data.length > 0) ? venuesRes.data : FALLBACK_VENUES,
-        equipment: (eqRes.data && eqRes.data.length > 0) ? eqRes.data : FALLBACK_EQUIPMENT,
+        equipment: normalizeEquipment(eqRes.data),
         artists: (artistsRes.data && artistsRes.data.length > 0) ? artistsRes.data : FALLBACK_ARTISTS,
         sponsors: (sponsorsRes.data && sponsorsRes.data.length > 0) ? sponsorsRes.data : FALLBACK_SPONSORS,
         proposals: (proposalsRes.data && proposalsRes.data.length > 0) ? proposalsRes.data : FALLBACK_PROPOSALS,

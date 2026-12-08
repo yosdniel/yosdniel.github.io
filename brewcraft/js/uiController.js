@@ -1,12 +1,12 @@
 // Antarmuka: HUD, panel manajemen, mode dekorasi, mini-game barista, modal, dan grafik
 import {
   GAME, PHASES, DIFFICULTY, SCENARIOS, ITEMS, SUPPLIERS, BEANS, ROASTS, MILKS, SWEETS, TOPPINGS, BASES, WEATHER, EQUIPMENT, ROLES, SHIFTS, THEMES, SKINS, FURNITURE, TIERS, PROMOS, PERSONAS
-} from './gameData.js?v=1';
-import { analyzeRecipe, idr, esc, clamp, beanFresh } from './economyState.js?v=1';
-import { stagesFor, STAGE_LABEL } from './baristaEngine.js?v=1';
-import { canPlace, footprint, dims } from './cafeLayout.js?v=1';
+} from './gameData.js?v=2';
+import { analyzeRecipe, idr, esc, clamp, beanFresh } from './economyState.js?v=2';
+import { stagesFor, STAGE_LABEL } from './baristaEngine.js?v=2';
+import { canPlace, footprint, dims } from './cafeLayout.js?v=2';
 
-const TABS = [['menu', '☕', 'Menu'], ['stock', '📦', 'Stok'], ['staff', '👥', 'Staf'], ['equip', '🛠️', 'Alat'], ['decor', '🛋️', 'Dekor'], ['biz', '📈', 'Bisnis'], ['stats', '📊', 'Analitik']];
+const TABS = [['home', '🏠', 'Ringkasan'], ['menu', '☕', 'Menu'], ['stock', '📦', 'Stok'], ['staff', '👥', 'Staf'], ['equip', '🛠️', 'Alat'], ['decor', '🛋️', 'Dekor'], ['biz', '📈', 'Bisnis'], ['stats', '📊', 'Analitik']];
 const opts = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v.name || v.label)}</option>`).join('');
 const bar = (v, cls = '') => `<div class="bc-bar ${cls}"><i style="width:${clamp(v, 0, 100)}%"></i></div>`;
 const stars = (r) => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
@@ -15,7 +15,9 @@ export class UI {
   constructor(app) {
     this.app = app;
     this.game = app.game;
-    this.tab = 'menu';
+    this.tab = 'home';
+    this.cashShown = 0;
+    this.feedN = 0;
     this.speed = 1;
     this.modalOpen = false;
     this.draft = null;
@@ -54,7 +56,85 @@ export class UI {
       if (e.key === ' ' && this.mini) { e.preventDefault(); this.miniTap(); }
     });
     this.game.on((t, d) => { if (t === 'toast') this.toast(d.msg, d.kind); });
-    this.setTab('menu');
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    this.game.on((t, d) => this.onGameEvent(t, d));
+    this.setTab('home');
+  }
+
+  onKey(e) {
+    const tg = e.target && e.target.tagName;
+    if (this.modalOpen || /INPUT|SELECT|TEXTAREA/.test(tg || '') || e.ctrlKey || e.metaKey) return;
+    if (e.key === '1' || e.key === '2' || e.key === '3') this.setSpeed(Number(e.key));
+    else if (e.key === ' ') { e.preventDefault(); this.setSpeed(this.speed ? 0 : 1); }
+    else if (e.key === 'Tab') { e.preventDefault(); this.$('dock').classList.toggle('collapsed'); }
+    else if (e.key === 'c' || e.key === 'C') { const o = ['overview', 'bar', 'dining', 'roastery', 'street']; const i = o.indexOf(this.app.sm.currentPreset); this.app.sm.goTo(o[(i + 1) % o.length]); this.app.sm.setTour(false); this.syncTour(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const ids = TABS.map((t) => t[0]); const i = ids.indexOf(this.tab); this.setTab(ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length]); }
+  }
+
+  // ---------- Feed aktivitas, popup uang, pencapaian ----------
+  feed(icon, html, cls = '') {
+    const box = this.$('feed');
+    if (!box) return;
+    const el = document.createElement('div');
+    el.className = 'bc-feed-item ' + cls;
+    el.innerHTML = `<span>${icon}</span><span>${html}</span>`;
+    box.appendChild(el);
+    while (box.children.length > 9) box.firstChild.remove();
+    this.feedN++;
+    const n = this.$('feed-n');
+    if (n) n.textContent = this.feedN + ' event';
+  }
+
+  floatText(text, cls = '') {
+    const el = document.createElement('div');
+    el.className = 'bc-float ' + cls;
+    el.textContent = text;
+    const hud = this.$('hud-cash').getBoundingClientRect();
+    el.style.left = hud.left + Math.random() * 40 + 'px';
+    el.style.top = hud.bottom + 6 + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+  }
+
+  onGameEvent(t, d) {
+    if (t === 'sale' && d) {
+      const who = d.c && d.c.P ? `${d.c.P.icon} ${esc(d.c.P.name)}` : 'Pelanggan';
+      this.feed('💰', `${who} membayar <b>${idr(d.bill)}</b>`, 'pos');
+      this.floatText('+' + idr(d.bill), 'money');
+    } else if (t === 'orderReady' && d && d.recipe) this.feed('🥤', `<b>${esc(d.recipe.name)}</b> siap diambil`, d.vip ? 'vip' : '');
+    else if (t === 'breakdown') this.feed('⚠️', `<b>${esc(EQUIPMENT[d] ? EQUIPMENT[d].name : 'Alat')}</b> rusak!`, 'neg');
+    else if (t === 'open') { this.$('feed').innerHTML = ''; this.feed('🔔', '<b>Kedai dibuka.</b> Selamat berjualan!'); }
+    else if (t === 'settled') this.feed('📒', 'Settlement selesai');
+    else if (t === 'toast' && d && d.kind === 'warning') this.feed('📢', esc(d.msg), 'neg');
+  }
+
+  achievements() {
+    const g = this.game;
+    const s = g.state;
+    const logs = s.logs || [];
+    const best = Math.max(0, ...logs.map((l) => l.net));
+    return [
+      ['first', '🎉', 'Hari Pertama', 'Selesaikan hari pertama', () => logs.length >= 1],
+      ['week', '📅', 'Seminggu Buka', 'Bertahan 7 hari', () => logs.length >= 7],
+      ['profit', '💵', 'Untung Besar', 'Laba bersih ≥ Rp 3 juta dalam sehari', () => best >= 3000000],
+      ['rep3', '⭐', 'Bintang Tiga', 'Reputasi ★3', () => s.rep >= 3],
+      ['rep45', '🌟', 'Favorit Kota', 'Reputasi ★4,5', () => s.rep >= 4.5],
+      ['crowd', '👥', 'Ramai Banget', 'Layani 150 pelanggan sehari', () => logs.some((l) => l.served >= 150)],
+      ['tier2', '🏢', 'Naik Kelas', 'Ekspansi kedai', () => s.tier >= 2],
+      ['roast', '🔥', 'Roaster Sejati', 'Buka roastery', () => s.roastery.owned],
+      ['qris', '📱', 'Digital', 'Aktifkan QRIS', () => s.channels.qris],
+      ['branch', '🏬', 'Jaringan', 'Buka cabang pertama', () => s.branches >= 1],
+      ['zero', '♻️', 'Zero Waste', 'Hari tanpa limbah', () => logs.some((l) => l.waste === 0 && l.served > 20)],
+      ['rich', '🏦', 'Sultan Kopi', 'Net worth Rp 500 juta', () => g.netWorth() >= 500000000]
+    ];
+  }
+
+  checkAchievements() {
+    const s = this.game.state;
+    s.ach = s.ach || [];
+    for (const [id, ic, name, , fn] of this.achievements()) {
+      if (!s.ach.includes(id) && fn()) { s.ach.push(id); this.toast(`${ic} Pencapaian: ${name}`, 'award'); this.feed('🏆', `<b>${esc(name)}</b> terbuka`, 'vip'); this.app.audio.play('ding'); }
+    }
   }
 
   // ---------- Umum ----------
@@ -106,7 +186,6 @@ export class UI {
     const w = WEATHER[s.phase === 'PREP' ? s.forecast : s.weather];
     set('hud-weather', `${w.icon} ${w.label}${s.phase === 'PREP' ? ' (prakiraan)' : ''}`);
     set('hud-tod', s.phase === 'OPEN' ? ph.tod : s.phase === 'PREP' ? 'PAGI' : 'MALAM');
-    set('hud-cash', idr(s.cash));
     set('hud-rep', stars(s.rep) + ' ' + s.rep.toFixed(1));
     set('hud-served', `${s.today.served} dilayani • ${s.today.bounced} pergi`);
     const btn = this.$('btn-day');
@@ -118,10 +197,30 @@ export class UI {
     const sc = SCENARIOS[s.scenario.id];
     set('hud-scenario', sc.days && !s.scenario.done ? `🎯 ${sc.label}: hari ${Math.min(sc.days, s.day - s.scenario.startDay + 1)}/${sc.days}` : sc.days ? (s.scenario.win ? '🏆 Skenario selesai' : '❌ Skenario gagal') : '');
     this.renderTickets();
-    if (now - this.lastRender > 2200 && ['staff', 'equip', 'stock'].includes(this.tab) && !this.modalOpen && !this.place && !(document.activeElement && this.$('dock').contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName))) {
+    const frac = s.phase === 'OPEN' ? clamp(s.minute / GAME.dayMinutes, 0, 1) : s.phase === 'SETTLE' ? 1 : 0;
+    this.$('hud-bar').style.width = frac * 100 + '%';
+    set('hud-today', idr(s.today.revenue + s.today.tips));
+    this.cashShown += (s.cash - this.cashShown) * 0.25;
+    if (Math.abs(s.cash - this.cashShown) < 1) this.cashShown = s.cash;
+    set('hud-cash', idr(Math.round(this.cashShown)));
+    document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === this.app.sm.currentPreset));
+    if (now - (this._ach || 0) > 2500) { this._ach = now; this.checkAchievements(); this.badges(); }
+    if (now - this.lastRender > 2200 && ['staff', 'equip', 'stock', 'home'].includes(this.tab) && !this.modalOpen && !this.place && !(document.activeElement && this.$('dock').contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName))) {
       this.lastRender = now;
       this.renderTab();
     }
+  }
+
+  badges() {
+    const g = this.game;
+    const s = g.state;
+    const n = { stock: g.lowStock().length, equip: Object.values(s.equipment).filter((e) => e.broken).length, staff: s.phase !== 'OPEN' && s.staff.some((m) => m.energy < 30) ? 1 : 0 };
+    document.querySelectorAll('.bc-tab').forEach((b) => {
+      const v = n[b.dataset.tab] || 0;
+      let em = b.querySelector('em');
+      if (v && !em) { em = document.createElement('em'); b.appendChild(em); }
+      if (em) { if (v) em.textContent = v; else em.remove(); }
+    });
   }
 
   renderTickets() {
@@ -294,6 +393,8 @@ export class UI {
 
   // ---------- Dock: aksi ----------
   onDockClick(e) {
+    const go = e.target.closest('[data-tabgo]');
+    if (go) { this.setTab(go.dataset.tabgo); return; }
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const g = this.game;
@@ -351,6 +452,41 @@ export class UI {
   }
 
   // ---------- Dock: tab ----------
+  tab_home() {
+    const g = this.game;
+    const s = g.state;
+    const last = s.logs[s.logs.length - 1];
+    const w = WEATHER[s.forecast];
+    const issues = [];
+    g.lowStock().slice(0, 3).forEach((x) => issues.push(['📦', `${esc(x.recipe)} kekurangan ${esc(x.miss.join(', '))}`, 'stock']));
+    Object.entries(s.equipment).forEach(([k, e]) => { if (e.broken) issues.push(['🛠️', `${EQUIPMENT[k].name} rusak`, 'equip']); else if (e.tier && e.clean < 35) issues.push(['🧽', `${EQUIPMENT[k].name} perlu dibersihkan`, 'equip']); });
+    if (!s.staff.some((m) => m.role === 'barista')) issues.push(['👥', 'Belum ada barista, rekrut dulu', 'staff']);
+    const goals = [
+      ['Menu aktif minimal 4', g.activeMenu().length >= 4],
+      ['Stok cukup untuk semua menu', !g.lowStock().length],
+      ['Punya barista dan kasir', s.staff.some((m) => m.role === 'barista') && s.staff.some((m) => m.role === 'cashier')],
+      ['Ambience dekor ≥ 50', g.decorScore() >= 50],
+      ['Kas di atas Rp 10 juta', s.cash >= 10000000]
+    ];
+    const done = goals.filter((x) => x[1]).length;
+    const ach = this.achievements();
+    const unlocked = (s.ach || []).length;
+    const tip = s.forecast === 'HUJAN' ? 'Hujan diprediksi: pengantaran online ramai, dine-in sepi. Siapkan stok pastry dan kopi dingin sedikit.' : s.forecast === 'CERAH' ? 'Cerah: teras dan WFC ramai. Pastikan kursi dan colokan cukup.' : 'Mendung: permintaan kopi panas naik. Cek stok susu.';
+    return `<div class="bc-hero"><small>${esc(g.tierInfo.name)} • Hari ${s.day}</small><h2>${esc(s.shop)}</h2><p>Net worth ${idr(g.netWorth())} • Kas ${idr(s.cash)}</p></div>
+      <div class="bc-info">${w.icon} <b>Prakiraan ${w.label}.</b> ${tip}</div>
+      <div class="bc-cards">
+        <div class="bc-card-s"><small>Hari ini</small><b>${idr(s.today.revenue + s.today.tips)}</b><em>${s.today.served} dilayani</em></div>
+        <div class="bc-card-s"><small>Kemarin</small><b>${last ? idr(last.net) : '-'}</b><em>${last ? 'laba bersih • ★' + last.rating.toFixed(1) : 'belum ada data'}</em></div>
+        <div class="bc-card-s"><small>Ambience</small><b>${g.decorScore()}/100</b><em>${s.layout.length} furnitur</em></div>
+        <div class="bc-card-s"><small>Staf & Gaji</small><b>${s.staff.length} orang</b><em>${idr(g.payroll())}/hari</em></div>
+      </div>
+      <h4>Perlu Perhatian</h4>${issues.length ? issues.map(([i, t, tab]) => `<div class="bc-warn"><button class="bc-link" data-tabgo="${tab}">${i} ${t} →</button></div>`).join('') : '<div class="bc-sub">✅ Semua aman. Kedai siap dibuka.</div>'}
+      <h4>Checklist Persiapan</h4><div class="bc-row" style="align-items:center"><div class="bc-ring" style="--p:${done / goals.length * 100}" data-t="${done}/${goals.length}"></div><div class="bc-sub" style="flex:3">Selesaikan checklist agar hari pertama berjalan mulus.</div></div>
+      ${goals.map(([t, ok]) => `<div class="bc-goal ${ok ? 'ok' : ''}"><i>${ok ? '✓' : ''}</i><span>${t}</span></div>`).join('')}
+      <h4>Pencapaian ${unlocked}/${ach.length}</h4><div class="bc-ach">${ach.map(([id, ic, n, d]) => `<div class="bc-badge-a ${(s.ach || []).includes(id) ? 'on' : ''}" title="${n}: ${d}">${ic}</div>`).join('')}</div>
+      <h4>Pintasan</h4><div class="bc-sub"><kbd>Spasi</kbd> jeda • <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> kecepatan • <kbd>C</kbd> kamera • <kbd>Tab</kbd> panel • <kbd>←</kbd><kbd>→</kbd> tab • <kbd>R</kbd> putar furnitur</div>`;
+  }
+
   tab_menu() {
     const g = this.game;
     if (this.draft) return this.builderHTML();

@@ -1,5 +1,5 @@
 // Penyimpanan: localStorage (slot) dengan sinkronisasi opsional ke Supabase. Kunci dibaca dari konfigurasi runtime
-import { GAME } from './gameData.js?v=1';
+import { GAME } from './gameData.js?v=2';
 
 const SCHEMA = 'brewcraft_3d';
 

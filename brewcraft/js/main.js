@@ -1,16 +1,16 @@
 // Titik masuk BrewCraft 3D: merangkai simulasi, tampilan 3D, UI, audio, dan penyimpanan
 import * as THREE from 'three';
-import { GAME, WEATHER } from './gameData.js?v=1';
-import { Game } from './economyState.js?v=1';
-import { BaristaEngine } from './baristaEngine.js?v=1';
-import { CustomerSystem } from './customerSystem.js?v=1';
-import { SceneManager } from './sceneManager.js?v=1';
-import { CafeBuilder } from './cafeBuilder.js?v=1';
-import { PeopleView } from './peopleView.js?v=1';
-import { AudioEngine } from './audioEngine.js?v=1';
-import { SupabaseService } from './supabaseService.js?v=1';
-import { UI } from './uiController.js?v=1';
-import { dims } from './cafeLayout.js?v=1';
+import { GAME, WEATHER } from './gameData.js?v=2';
+import { Game } from './economyState.js?v=2';
+import { BaristaEngine } from './baristaEngine.js?v=2';
+import { CustomerSystem } from './customerSystem.js?v=2';
+import { SceneManager } from './sceneManager.js?v=2';
+import { CafeBuilder } from './cafeBuilder.js?v=2';
+import { PeopleView } from './peopleView.js?v=2';
+import { AudioEngine } from './audioEngine.js?v=2';
+import { SupabaseService } from './supabaseService.js?v=2';
+import { UI } from './uiController.js?v=2';
+import { dims } from './cafeLayout.js?v=2';
 
 class App {
   constructor() {
@@ -42,6 +42,8 @@ class App {
     this.sm.start();
     window.addEventListener('beforeunload', () => this.autosave());
     this.ui.showStart();
+    const sp = document.getElementById('splash');
+    if (sp) { setTimeout(() => sp.classList.add('gone'), 450); setTimeout(() => sp.remove(), 1300); }
   }
 
   // Konfigurasi Supabase hanya dibaca saat runtime dari endpoint server, tidak ada kunci di kode klien
@@ -104,7 +106,7 @@ class App {
     this.sm.goTo('overview', true);
     this.sm.snap();
     this.ui.setSpeed(0);
-    this.ui.setTab('menu');
+    this.ui.setTab('home');
     this.ui.renderTab();
   }
 
@@ -193,4 +195,4 @@ class App {
 
 const app = new App();
 window.__brewcraft = app;
-app.init().catch((e) => { console.error(e); const el = document.getElementById('boot-error'); if (el) { el.textContent = 'Gagal memuat BrewCraft 3D: ' + e.message; el.classList.remove('hidden'); } });
+app.init().catch((e) => { console.error(e); const el = document.getElementById('boot-error'); if (el) { el.textContent = 'Gagal memuat BrewCraft 3D: ' + e.message; el.classList.remove('hidden'); } const sp = document.getElementById('splash'); if (sp) sp.remove(); });

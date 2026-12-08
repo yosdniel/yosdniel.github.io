@@ -1,5 +1,5 @@
 // Logika tata letak murni (tanpa THREE): grid 1 m, tabrakan, posisi kursi, dan pencarian jalur
-import { FURNITURE, TIERS } from './gameData.js?v=1';
+import { FURNITURE, TIERS } from './gameData.js?v=2';
 
 export const PATIO_ROWS = 3;
 export const STREET_ROWS = 7;

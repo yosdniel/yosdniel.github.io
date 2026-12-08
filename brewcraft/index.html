@@ -6,7 +6,9 @@
 <title>BrewCraft 3D — Coffeeshop Management Simulator</title>
 <meta name="description" content="BrewCraft 3D: simulasi manajemen kedai kopi 3D dengan interior, barista, dan ekonomi.">
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="/brewcraft/css/brewcraft.css?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/brewcraft/css/brewcraft.css?v=3">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
@@ -15,41 +17,54 @@
 </script>
 </head>
 <body>
+<div id="splash" class="bc-splash"><div class="bc-cup"><i></i><i></i><i></i></div><h1>BrewCraft 3D</h1><p>COFFEESHOP MANAGEMENT SIMULATOR</p><div class="bc-loadbar"><i></i></div></div>
 <div id="stage"></div>
 <div id="boot-error" class="bc-boot hidden"></div>
 
 <header id="hud" class="bc-hud">
-  <div class="bc-brand">☕ <b>BrewCraft 3D</b><small id="hud-shop"></small></div>
-  <div class="bc-stat"><small id="hud-day">Hari 1</small><b id="hud-clock">--:--</b><small id="hud-phase"></small></div>
-  <div class="bc-stat"><small id="hud-tod"></small><b id="hud-weather"></b></div>
-  <div class="bc-stat"><small>Kas</small><b id="hud-cash">Rp 0</b></div>
-  <div class="bc-stat"><small>Reputasi</small><b id="hud-rep"></b></div>
-  <div class="bc-stat wide"><small id="hud-served"></small><small id="hud-live"></small></div>
-  <div class="bc-ctl">
-    <button data-speed="0" title="Jeda">⏸</button><button data-speed="1" class="on">1x</button><button data-speed="2">2x</button><button data-speed="3">3x</button>
-    <button id="btn-settings" title="Pengaturan">⚙️</button>
+  <div class="bc-glass bc-brand"><div class="bc-logo">☕</div><div><b>BrewCraft 3D</b><small id="hud-shop"></small></div></div>
+  <div class="bc-glass bc-center">
+    <div class="bc-kpis">
+      <div class="bc-kpi"><small id="hud-day">Hari 1</small><b id="hud-phase">Prep</b></div>
+      <div class="bc-kpi clock"><small id="hud-tod"></small><b id="hud-clock">--:--</b></div>
+      <div class="bc-kpi"><small>Cuaca</small><b id="hud-weather"></b></div>
+      <span class="bc-sep"></span>
+      <div class="bc-kpi money"><small>Kas</small><b id="hud-cash">Rp 0</b></div>
+      <div class="bc-kpi"><small>Reputasi</small><b id="hud-rep"></b></div>
+      <div class="bc-kpi"><small>Hari ini</small><b id="hud-today">Rp 0</b></div>
+    </div>
+    <div class="bc-timeline" title="Progres hari: Morning • Lunch • Golden Hour • Late Night"><span></span><span></span><span></span><span></span><i id="hud-bar"></i></div>
+    <div class="bc-live"><span id="hud-served"></span><span id="hud-live"></span></div>
+  </div>
+  <div class="bc-glass bc-ctl">
+    <div class="bc-seg"><button data-speed="0" title="Jeda (Spasi)">⏸</button><button data-speed="1" class="on" title="1x (1)">1x</button><button data-speed="2" title="2x (2)">2x</button><button data-speed="3" title="3x (3)">3x</button></div>
+    <button id="btn-settings" class="bc-icon" title="Pengaturan">⚙️</button>
   </div>
 </header>
 <div id="hud-scenario" class="bc-scenario"></div>
 
-<nav class="bc-cams" aria-label="Kamera">
-  <button data-cam="overview">Overview</button><button data-cam="bar">Espresso Bar</button><button data-cam="dining">Dining & WFC</button><button data-cam="roastery">Roastery</button><button data-cam="street">Street Window</button><button id="btn-tour">Auto-Tour</button>
+<div class="bc-left">
+  <div id="tickets" class="bc-tickets"></div>
+  <div class="bc-glass bc-feed"><h5><span>Aktivitas Kedai</span><span id="feed-n"></span></h5><div id="feed" class="bc-feed-list"></div></div>
+</div>
+
+<nav class="bc-glass bc-cams" aria-label="Kamera">
+  <button data-cam="overview">🏠 Overview</button><button data-cam="bar">☕ Espresso Bar</button><button data-cam="dining">🪑 Dining & WFC</button><button data-cam="roastery">🔥 Roastery</button><button data-cam="street">🌆 Street Window</button><button id="btn-tour">🎬 Auto-Tour</button>
 </nav>
 
-<div id="tickets" class="bc-tickets"></div>
 <div id="toasts" class="bc-toasts"></div>
 
 <div id="place-bar" class="bc-placebar hidden">
   <b id="place-title"></b>
-  <button data-p="rotate">⟳ Putar</button><button data-p="move">Pindah</button><button data-p="sell">Jual</button><button data-p="ok" class="bc-primary">Pasang</button><button data-p="cancel">Batal</button>
+  <button data-p="rotate">⟳ Putar <kbd>R</kbd></button><button data-p="move">Pindah</button><button data-p="sell">Jual</button><button data-p="ok" class="bc-primary">Pasang</button><button data-p="cancel">Batal <kbd>Esc</kbd></button>
 </div>
 
-<aside id="dock" class="bc-dock">
-  <button id="dock-toggle" class="bc-dock-toggle" aria-label="Buka/tutup panel">☰</button>
+<aside id="dock" class="bc-glass bc-dock">
   <div id="tabs" class="bc-tabs"></div>
   <div id="panel" class="bc-panel"></div>
   <button id="btn-day" class="bc-primary bc-daybtn">☕ Buka Kedai</button>
 </aside>
-<script type="module" src="/brewcraft/js/main.js?v=1"></script>
+<button id="dock-toggle" class="bc-glass bc-dock-toggle" aria-label="Buka/tutup panel">☰ Panel <kbd>Tab</kbd></button>
+<script type="module" src="/brewcraft/js/main.js?v=2"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // AI pelanggan: kedatangan, antrean, pesanan, tunggu, duduk, kepuasan, tip, dan ulasan
-import { PERSONAS, WEATHER, PROMOS, SCENARIOS, GAME } from './gameData.js?v=1';
-import { analyzeRecipe, clamp, rand, randInt, pickOne } from './economyState.js?v=1';
-import { Nav, anchors, seatUnits } from './cafeLayout.js?v=1';
+import { PERSONAS, WEATHER, PROMOS, SCENARIOS, GAME } from './gameData.js?v=2';
+import { analyzeRecipe, clamp, rand, randInt, pickOne } from './economyState.js?v=2';
+import { Nav, anchors, seatUnits } from './cafeLayout.js?v=2';
 
 const BASE_RATE = [8, 13, 19]; // pelanggan per jam pada kondisi normal
 const HOUR_CURVE = { 7: 1.4, 8: 1.9, 9: 1.5, 10: 1.0, 11: 1.2, 12: 2.0, 13: 1.8, 14: 1.0, 15: 1.1, 16: 1.5, 17: 1.6, 18: 1.3, 19: 1.2, 20: 1.5, 21: 1.0 };

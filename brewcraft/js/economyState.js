@@ -2,8 +2,8 @@
 import {
   GAME, PHASES, DIFFICULTY, SCENARIOS, ITEMS, SUPPLIERS, BEANS, ROASTS, MILKS, SWEETS, TOPPINGS, BASES, DEFAULT_MENU,
   WEATHER, EQUIPMENT, ROLES, SHIFTS, FIRST_NAMES, THEMES, FURNITURE, TIERS, PROMOS
-} from './gameData.js?v=1';
-import { canPlace, dims } from './cafeLayout.js?v=1';
+} from './gameData.js?v=2';
+import { canPlace, dims } from './cafeLayout.js?v=2';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const rand = (a, b) => a + Math.random() * (b - a);

@@ -1,6 +1,6 @@
 // Produksi minuman di bar: antrean pesanan, kecepatan barista, kualitas, keausan alat, dan mini-game barista
-import { BASES, BEANS, EQUIPMENT } from './gameData.js?v=1';
-import { analyzeRecipe, beanFresh, clamp } from './economyState.js?v=1';
+import { BASES, BEANS, EQUIPMENT } from './gameData.js?v=2';
+import { analyzeRecipe, beanFresh, clamp } from './economyState.js?v=2';
 
 export function stagesFor(recipe) {
   if (recipe.base === 'espresso') return recipe.milk !== 'none' && !recipe.iced ? ['extract', 'steam'] : ['extract'];

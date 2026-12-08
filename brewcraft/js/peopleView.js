@@ -1,7 +1,7 @@
 // Tampilan 3D pelanggan, rider, dan staf: menyelaraskan Walker simulasi dengan model humanoid
 import * as THREE from 'three';
-import { createHuman, animateHuman, pick, SHIRT_TONES } from './humanoid.js?v=1';
-import { THEMES } from './gameData.js?v=1';
+import { createHuman, animateHuman, pick, SHIRT_TONES } from './humanoid.js?v=2';
+import { THEMES } from './gameData.js?v=2';
 
 const PERSONA_SHIRT = { commuter: [0x1f2937, 0x1e3a8a, 0x111111], wfc: [0x5b6770, 0x0f766e, 0xe7e5e4], hopper: [0xe879a0, 0xf59e0b, 0x8b5cf6], connoisseur: [0x3b2a1e, 0x14532d, 0x111111], group: SHIRT_TONES };
 

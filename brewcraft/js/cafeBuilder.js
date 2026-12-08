@@ -1,7 +1,7 @@
 // Dunia 3D kedai: ruang makan, bar espresso, roastery, jalan, dan furnitur yang bisa ditata
 import * as THREE from 'three';
-import { THEMES, SKINS, FURNITURE, EQUIPMENT } from './gameData.js?v=1';
-import { anchors, centerOf, footprint, PATIO_ROWS } from './cafeLayout.js?v=1';
+import { THEMES, SKINS, FURNITURE, EQUIPMENT } from './gameData.js?v=2';
+import { anchors, centerOf, footprint, PATIO_ROWS } from './cafeLayout.js?v=2';
 
 export class CafeBuilder {
   constructor(sm) {

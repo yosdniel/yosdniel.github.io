@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 
+const API_REV = '2026-12-08-v2';
+
 // In-Memory Fallback Release Data
 let globalReleaseCache = {
   version: '2.0.2',
@@ -8,7 +10,7 @@ let globalReleaseCache = {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_BACKUP_BYTES = 1_000_000; // batas ukuran backup cloud (~1 MB)
+const MAX_BACKUP_BYTES = 1_000_000;
 
 /* ============================================================================
 - HELPER UMUM & NORMALISASI DEVICE ID
@@ -136,7 +138,7 @@ function requireAdmin(req, res, actionName) {
 }
 
 /* ============================================================================
-- DEVICE / AKUN (Schema-Safe)
+- DEVICE / AKUN
 - ============================================================================ */
 function normalizeDeviceArray(raw) {
   let list = [];
@@ -193,43 +195,16 @@ async function findLicenseByDevice(supabaseUrl, supabaseKey, rawDeviceId) {
   return null;
 }
 
-async function patchLicenseSafe(supabaseUrl, supabaseKey, deviceIdValue, patchData, preferReturn = 'minimal') {
-  const headers = {
-    apikey: supabaseKey,
-    Authorization: `Bearer ${supabaseKey}`,
-    'Content-Type': 'application/json',
-    Prefer: `return=${preferReturn}`
-  };
-
-  let res = await fetch(
-    `${supabaseUrl}/rest/v1/licenses?device_id=eq.${encodeURIComponent(deviceIdValue)}`,
-    { method: 'PATCH', headers, body: JSON.stringify(patchData), cache: 'no-store' }
-  );
-
-  // Fallback apabila kolom opsional (updated_at / sppg_name / user_id) belum ada di tabel licenses
-  if (!res.ok) {
-    const fallbackPatch = { ...patchData };
-    delete fallbackPatch.updated_at;
-    res = await fetch(
-      `${supabaseUrl}/rest/v1/licenses?device_id=eq.${encodeURIComponent(deviceIdValue)}`,
-      { method: 'PATCH', headers, body: JSON.stringify(fallbackPatch), cache: 'no-store' }
-    );
-  }
-
-  return res;
-}
-
 async function resolveOwnerAccountByDevice(supabaseUrl, supabaseKey, rawDeviceId, candidateUserId = null) {
   const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` };
   const normDev = normalizeDeviceId(rawDeviceId);
   const stripDev = stripDeviceId(rawDeviceId);
 
-  // 1. Jika ada kandidat user_id (UUID atau numeric ID/UID), cek baris akunnya langsung
-  if (candidateUserId) {
+  // 1. Jika ada kandidat user_id (UUID id atau uid), cek baris akunnya langsung
+  if (candidateUserId && UUID_RE.test(String(candidateUserId))) {
     try {
-      const filterCol = UUID_RE.test(String(candidateUserId)) ? 'id' : 'uid';
       const uRes = await fetch(
-        `${supabaseUrl}/rest/v1/user_accounts?${filterCol}=eq.${encodeURIComponent(candidateUserId)}&select=*&limit=1`,
+        `${supabaseUrl}/rest/v1/user_accounts?or=(id.eq.${encodeURIComponent(candidateUserId)},uid.eq.${encodeURIComponent(candidateUserId)})&select=*&limit=1`,
         { headers, cache: 'no-store' }
       );
       if (uRes.ok) {
@@ -245,7 +220,7 @@ async function resolveOwnerAccountByDevice(supabaseUrl, supabaseKey, rawDeviceId
     } catch {}
   }
 
-  // 2. Cari akun yang memiliki normDev atau stripDev pada array JSONB device_ids
+  // 2. Cari akun berdasarkan JSONB device_ids
   for (const candidate of [...new Set([normDev, stripDev].filter(Boolean))]) {
     try {
       const jsonFilter = encodeURIComponent(JSON.stringify([candidate]));
@@ -289,7 +264,7 @@ async function userOwnsDevice(supabaseUrl, supabaseKey, rawDeviceId, uid) {
 }
 
 /* ============================================================================
-- TRANSAKSI + LISENSI (Idempotent jika reffId diberikan)
+- TRANSAKSI + LISENSI
 - ============================================================================ */
 async function catatTransaksiDanLisensi(
   supabaseUrl,
@@ -321,33 +296,34 @@ async function catatTransaksiDanLisensi(
       }
     }
 
-    // 1. Catat Transaksi (409 = reff_id sudah pernah diproses -> jangan tambah masa aktif lagi)
+    // 1. Catat Transaksi (cek duplikat reff_id lebih dulu agar idempotent)
+    if (reffId) {
+      const dupCheck = await fetch(
+        `${supabaseUrl}/rest/v1/transactions?reff_id=eq.${encodeURIComponent(reffId)}&select=id&limit=1`,
+        { headers: H(), cache: 'no-store' }
+      );
+      if (dupCheck.ok) {
+        const dupRows = await dupCheck.json();
+        if (Array.isArray(dupRows) && dupRows.length > 0) {
+          const dupLic = await findLicenseByDevice(supabaseUrl, supabaseKey, cleanDevId);
+          return dupLic ? { ...dupLic, duplicate: true } : { duplicate: true };
+        }
+      }
+    }
+
     const trxBody = {
       device_id: cleanDevId,
       amount: finalNominal,
       paket_hari: Number(paketHari),
-      status: 'success'
+      status: 'success',
+      ...(reffId ? { reff_id: reffId } : {})
     };
 
-    let trxRes = await fetch(`${supabaseUrl}/rest/v1/transactions`, {
+    await fetch(`${supabaseUrl}/rest/v1/transactions`, {
       method: 'POST',
       headers: H({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(reffId ? { ...trxBody, reff_id: reffId } : trxBody)
+      body: JSON.stringify(trxBody)
     });
-
-    if (reffId && trxRes.status === 409) {
-      const dupLic = await findLicenseByDevice(supabaseUrl, supabaseKey, cleanDevId);
-      return dupLic ? { ...dupLic, duplicate: true } : { duplicate: true };
-    }
-
-    // Fallback bila kolom reff_id belum ada di tabel transactions
-    if (reffId && !trxRes.ok) {
-      await fetch(`${supabaseUrl}/rest/v1/transactions`, {
-        method: 'POST',
-        headers: H({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(trxBody)
-      });
-    }
 
     // 2. Cek Lisensi Eksisting & Pemilik Akun (user_accounts)
     const activeLicense = await findLicenseByDevice(supabaseUrl, supabaseKey, cleanDevId);
@@ -371,12 +347,14 @@ async function catatTransaksiDanLisensi(
     if (sppgName) bodyPayload.sppg_name = sppgName;
 
     if (activeLicense) {
-      const updateRes = await patchLicenseSafe(
-        supabaseUrl,
-        supabaseKey,
-        targetDeviceRecordId,
-        bodyPayload,
-        'representation'
+      const updateRes = await fetch(
+        `${supabaseUrl}/rest/v1/licenses?device_id=eq.${encodeURIComponent(targetDeviceRecordId)}`,
+        {
+          method: 'PATCH',
+          headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+          body: JSON.stringify(bodyPayload),
+          cache: 'no-store'
+        }
       );
       if (!updateRes.ok) {
         console.error('[Update License Error]:', await updateRes.text());
@@ -390,30 +368,12 @@ async function catatTransaksiDanLisensi(
       bodyPayload.device_id = cleanDevId;
       bodyPayload.client_name = ownerAccount?.username || clientName;
 
-      let insertRes = await fetch(`${supabaseUrl}/rest/v1/licenses`, {
+      const insertRes = await fetch(`${supabaseUrl}/rest/v1/licenses`, {
         method: 'POST',
         headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
         body: JSON.stringify(bodyPayload),
         cache: 'no-store'
       });
-
-      if (!insertRes.ok) {
-        const fallbackInsert = {
-          device_id: cleanDevId,
-          client_name: ownerAccount?.username || clientName,
-          exp_date: expDateNew,
-          license_key: licenseKeyNew,
-          status: 'active'
-        };
-        if (resolvedUserId) fallbackInsert.user_id = resolvedUserId;
-        insertRes = await fetch(`${supabaseUrl}/rest/v1/licenses`, {
-          method: 'POST',
-          headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-          body: JSON.stringify(fallbackInsert),
-          cache: 'no-store'
-        });
-      }
-
       if (!insertRes.ok) {
         console.error('[Insert License Error]:', await insertRes.text());
         return null;
@@ -480,7 +440,7 @@ export default async function handler(req, res) {
   const SUPABASE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
 
   if (!SUPABASE_URL || !SUPABASE_KEY) {
-    return res.status(500).json({ error: 'Konfigurasi Supabase URL atau Service Key belum diatur di server Vercel.' });
+    return res.status(500).json({ api_rev: API_REV, error: 'Konfigurasi Supabase URL atau Service Key belum diatur di server Vercel.' });
   }
 
   const H = (extra = {}) => ({ apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, ...extra });
@@ -492,7 +452,6 @@ export default async function handler(req, res) {
   const sppg_name = body?.sppg_name || query?.sppg_name;
   let paket_hari = query.paket_hari || body?.paket_hari;
 
-  // User ID: prioritas dari JWT (terverifikasi bila JWT_SECRET diset), baru fallback body/query
   const { payload: jwtPayload } = parseJwt(req, body, query);
   const jwtUid = jwtUserId(jwtPayload);
   const candidateUserId = jwtUid || String(body?.user_id || query?.user_id || '').trim() || null;
@@ -522,6 +481,7 @@ export default async function handler(req, res) {
     } catch {}
 
     return res.status(200).json({
+      api_rev: API_REV,
       success: true,
       version: releaseData.version,
       download_url: releaseData.download_url,
@@ -541,9 +501,9 @@ export default async function handler(req, res) {
         cache: 'no-store'
       });
       const licenses = licRes.ok ? await licRes.json() : [];
-      return res.status(200).json({ licenses: Array.isArray(licenses) ? licenses : [] });
+      return res.status(200).json({ api_rev: API_REV, licenses: Array.isArray(licenses) ? licenses : [] });
     } catch {
-      return res.status(200).json({ licenses: [] });
+      return res.status(200).json({ api_rev: API_REV, licenses: [] });
     }
   }
 
@@ -572,12 +532,12 @@ export default async function handler(req, res) {
             nama: p.nama || p.name,
             final_price: hitungHargaFinalPaket(p)
           }));
-          return res.status(200).json({ packages: formattedPkgs });
+          return res.status(200).json({ api_rev: API_REV, packages: formattedPkgs });
         }
       }
     } catch {}
 
-    return res.status(200).json({ packages: defaultPackages });
+    return res.status(200).json({ api_rev: API_REV, packages: defaultPackages });
   }
 
   // ==========================================
@@ -620,9 +580,9 @@ export default async function handler(req, res) {
         }
       });
 
-      return res.status(200).json({ harian, mingguan, bulanan, chart_harian: chartHarian });
+      return res.status(200).json({ api_rev: API_REV, harian, mingguan, bulanan, chart_harian: chartHarian });
     } catch {
-      return res.status(200).json({ harian: 0, mingguan: 0, bulanan: 0, chart_harian: [0, 0, 0, 0, 0, 0, 0] });
+      return res.status(200).json({ api_rev: API_REV, harian: 0, mingguan: 0, bulanan: 0, chart_harian: [0, 0, 0, 0, 0, 0, 0] });
     }
   }
 
@@ -631,7 +591,7 @@ export default async function handler(req, res) {
   // ==========================================
   if (action === 'check_license' || action === 'check_status') {
     if (!device_id) {
-      return res.status(200).json({ valid: false, msg: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
+      return res.status(200).json({ api_rev: API_REV, valid: false, msg: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
     }
     const cleanDevId = normalizeDeviceId(device_id);
 
@@ -643,13 +603,11 @@ export default async function handler(req, res) {
       // Auto-heal: isi user_id di licenses jika sudah ditautkan di user_accounts
       if (lic && !lic.user_id && ownerAccount?.id) {
         try {
-          await patchLicenseSafe(
-            SUPABASE_URL,
-            SUPABASE_KEY,
-            lic.device_id,
-            { user_id: ownerAccount.id, updated_at: nowWIBTimestamp() },
-            'minimal'
-          );
+          await fetch(`${SUPABASE_URL}/rest/v1/licenses?device_id=eq.${encodeURIComponent(lic.device_id)}`, {
+            method: 'PATCH',
+            headers: H({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+            body: JSON.stringify({ user_id: ownerAccount.id, updated_at: nowWIBTimestamp() })
+          });
           resolvedUserId = ownerAccount.id;
         } catch {}
       }
@@ -668,6 +626,7 @@ export default async function handler(req, res) {
       );
 
       const linkPayload = {
+        api_rev: API_REV,
         registered: Boolean(lic),
         user_id: resolvedUserId,
         is_linked: candidateUserId ? isLinkedToCurrentUser : isLinked,
@@ -703,6 +662,7 @@ export default async function handler(req, res) {
     } catch (e) {
       console.error('[check_license Error]:', e);
       return res.status(200).json({
+        api_rev: API_REV,
         valid: false,
         status: 'error',
         msg: 'Gagal verifikasi lisensi.',
@@ -713,7 +673,7 @@ export default async function handler(req, res) {
   }
 
   // ==========================================
-  // GET BACKUP (CLOUD)
+  // GET BACKUP (CLOUD — sesuai kolom: device_id, backup_data, updated_at)
   // ==========================================
   if (action === 'get_backup') {
     if (!device_id) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
@@ -727,7 +687,7 @@ export default async function handler(req, res) {
 
     try {
       const bRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/backups?device_id=eq.${encodeURIComponent(cleanDevId)}&select=backup_data,expires_at,updated_at&limit=1`,
+        `${SUPABASE_URL}/rest/v1/backups?device_id=eq.${encodeURIComponent(cleanDevId)}&select=backup_data,updated_at&limit=1`,
         { headers: H(), cache: 'no-store' }
       );
       if (!bRes.ok) {
@@ -736,21 +696,12 @@ export default async function handler(req, res) {
       const rows = await bRes.json();
       const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
 
-      if (!row) return res.status(404).json({ success: false, error: 'Backup cloud kosong atau sudah kadaluarsa.' });
-
-      if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
-        fetch(`${SUPABASE_URL}/rest/v1/backups?device_id=eq.${encodeURIComponent(cleanDevId)}`, {
-          method: 'DELETE',
-          headers: H({ Prefer: 'return=minimal' })
-        }).catch(() => {});
-        return res.status(404).json({ success: false, error: 'Backup cloud kosong atau sudah kadaluarsa.' });
-      }
+      if (!row) return res.status(404).json({ success: false, error: 'Backup cloud kosong.' });
 
       return res.status(200).json({
         success: true,
         backup_data: row.backup_data,
-        updated_at: row.updated_at,
-        expires_at: row.expires_at
+        updated_at: row.updated_at
       });
     } catch {
       return res.status(500).json({ success: false, error: 'Gagal membaca backup dari database.' });
@@ -768,9 +719,8 @@ export default async function handler(req, res) {
       if (!jwtUid) return res.status(401).json({ success: false, error: 'Sesi login tidak valid. Silakan login ulang.' });
 
       try {
-        const filterCol = UUID_RE.test(String(jwtUid)) ? 'id' : 'uid';
         const accRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/user_accounts?${filterCol}=eq.${encodeURIComponent(jwtUid)}&select=*&limit=1`,
+          `${SUPABASE_URL}/rest/v1/user_accounts?or=(id.eq.${encodeURIComponent(jwtUid)},uid.eq.${encodeURIComponent(jwtUid)})&select=*&limit=1`,
           { headers: H(), cache: 'no-store' }
         );
         if (!accRes.ok) {
@@ -780,7 +730,6 @@ export default async function handler(req, res) {
         const acc = Array.isArray(accData) && accData.length > 0 ? accData[0] : null;
         if (!acc) return res.status(404).json({ success: false, error: 'Akun MindHUB tidak ditemukan.' });
 
-        // Tolak jika perangkat sudah tertaut ke akun LAIN
         const currentOwner = await resolveOwnerAccountByDevice(SUPABASE_URL, SUPABASE_KEY, devId, null);
         if (currentOwner && String(currentOwner.id) !== String(acc.id)) {
           return res.status(409).json({ success: false, error: 'Device ID ini sudah tertaut ke akun lain.' });
@@ -789,30 +738,26 @@ export default async function handler(req, res) {
         const devList = normalizeDeviceArray(acc.device_ids ?? acc.device_id);
         if (!deviceMatchesList(devList, devId)) devList.push(devId);
 
-        let patchRes = await fetch(`${SUPABASE_URL}/rest/v1/user_accounts?id=eq.${encodeURIComponent(acc.id)}`, {
+        const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/user_accounts?id=eq.${encodeURIComponent(acc.id)}`, {
           method: 'PATCH',
           headers: H({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-          body: JSON.stringify({ device_ids: devList })
+          body: JSON.stringify({ device_ids: devList, device_id: devId })
         });
-        if (!patchRes.ok) {
-          patchRes = await fetch(`${SUPABASE_URL}/rest/v1/user_accounts?id=eq.${encodeURIComponent(acc.id)}`, {
-            method: 'PATCH',
-            headers: H({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-            body: JSON.stringify({ device_id: devId })
-          });
-        }
         if (!patchRes.ok) {
           return res.status(500).json({ success: false, error: 'Gagal menyimpan tautan perangkat ke akun.' });
         }
 
-        // Sinkronkan ke baris lisensi bila sudah ada
         const licPatch = { user_id: acc.id, updated_at: nowWIBTimestamp() };
         const sppg = String(body.sppg_name || '').trim().slice(0, 120);
         if (sppg) licPatch.sppg_name = sppg;
 
         const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, devId);
         if (existingLic) {
-          await patchLicenseSafe(SUPABASE_URL, SUPABASE_KEY, existingLic.device_id, licPatch, 'minimal');
+          await fetch(`${SUPABASE_URL}/rest/v1/licenses?device_id=eq.${encodeURIComponent(existingLic.device_id)}`, {
+            method: 'PATCH',
+            headers: H({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+            body: JSON.stringify(licPatch)
+          });
         }
 
         return res.status(200).json({
@@ -841,13 +786,11 @@ export default async function handler(req, res) {
       try {
         const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, devId);
         const targetDev = existingLic?.device_id || devId;
-        const upd = await patchLicenseSafe(
-          SUPABASE_URL,
-          SUPABASE_KEY,
-          targetDev,
-          { sppg_name: nama, updated_at: nowWIBTimestamp() },
-          'representation'
-        );
+        const upd = await fetch(`${SUPABASE_URL}/rest/v1/licenses?device_id=eq.${encodeURIComponent(targetDev)}`, {
+          method: 'PATCH',
+          headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+          body: JSON.stringify({ sppg_name: nama, updated_at: nowWIBTimestamp() })
+        });
         if (!upd.ok) {
           return res.status(500).json({ success: false, error: 'Gagal memperbarui nama SPPG di database.' });
         }
@@ -858,7 +801,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // 0c. SAVE BACKUP (CLOUD)
+    // 0c. SAVE BACKUP (CLOUD — sesuai kolom: device_id, backup_data, updated_at)
     if (body.action === 'save_backup') {
       const devId = normalizeDeviceId(body.device_id);
       if (!devId) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
@@ -876,25 +819,20 @@ export default async function handler(req, res) {
         return res.status(403).json({ success: false, error: 'Perangkat ini tidak tertaut ke akun Anda.' });
       }
 
-      const days = Math.min(30, Math.max(1, Number(body.auto_delete_days) || 3));
-      const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
-
       try {
         const up = await fetch(`${SUPABASE_URL}/rest/v1/backups?on_conflict=device_id`, {
           method: 'POST',
           headers: H({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
           body: JSON.stringify({
             device_id: devId,
-            user_id: jwtUid,
             backup_data: body.backup_data,
-            expires_at: expiresAt,
             updated_at: new Date().toISOString()
           })
         });
         if (!up.ok) {
-          return res.status(500).json({ success: false, error: 'Gagal menyimpan backup. Pastikan tabel "backups" sudah dibuat.' });
+          return res.status(500).json({ success: false, error: 'Gagal menyimpan backup ke database.' });
         }
-        return res.status(200).json({ success: true, expires_at: expiresAt, message: `Backup tersimpan selama ${days} hari.` });
+        return res.status(200).json({ success: true, message: 'Backup berhasil disimpan ke cloud.' });
       } catch {
         return res.status(500).json({ success: false, error: 'Gagal menyimpan backup ke database.' });
       }
@@ -922,7 +860,8 @@ export default async function handler(req, res) {
             version: globalReleaseCache.version,
             download_url: globalReleaseCache.download_url,
             changelog: globalReleaseCache.changelog,
-            created_at: nowWIBTimestamp()
+            created_at: nowWIBTimestamp(),
+            updated_at: nowWIBTimestamp()
           })
         });
         if (!relRes.ok) {
@@ -938,7 +877,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. GENERATE VOUCHER (ADMIN)
+    // 2. GENERATE VOUCHER (ADMIN) — sesuai kolom vouchers (tanpa created_at)
     if (body.action === 'generate_voucher') {
       if (!requireAdmin(req, res, 'generate_voucher')) return;
       const targetDevId = normalizeDeviceId(body.device_id);
@@ -959,8 +898,7 @@ export default async function handler(req, res) {
             max_uses: 1,
             used_count: 0,
             used_devices: [],
-            device_id: targetDevId,
-            created_at: nowWIBTimestamp()
+            device_id: targetDevId
           })
         });
         if (!vIns.ok) {
@@ -1063,12 +1001,13 @@ export default async function handler(req, res) {
 
       let saveRes;
       if (existingLic) {
-        saveRes = await patchLicenseSafe(
-          SUPABASE_URL,
-          SUPABASE_KEY,
-          existingLic.device_id,
-          patchPayload,
-          'representation'
+        saveRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/licenses?device_id=eq.${encodeURIComponent(existingLic.device_id)}`,
+          {
+            method: 'PATCH',
+            headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+            body: JSON.stringify(patchPayload)
+          }
         );
       } else {
         saveRes = await fetch(`${SUPABASE_URL}/rest/v1/licenses`, {
@@ -1108,7 +1047,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, message: 'Lisensi dihapus.' });
     }
 
-    // 5. SAVE PACKAGES (ADMIN)
+    // 5. SAVE PACKAGES (ADMIN — sesuai kolom: nama, hari, harga, discount_type, discount_value, discount_until, final_price)
     if (body.action === 'save_packages') {
       if (!requireAdmin(req, res, 'save_packages')) return;
       const pkgs = body.packages;
@@ -1125,14 +1064,18 @@ export default async function handler(req, res) {
           return res.status(500).json({ error: 'Gagal membersihkan daftar paket lama.' });
         }
 
-        const rowsToInsert = pkgs.map(p => ({
-          name: p.name,
-          hari: Number(p.days),
-          harga: Number(p.price),
-          discount_type: p.discount_type || 'none',
-          discount_value: Number(p.discount_value || 0),
-          discount_until: p.discount_until || null
-        }));
+        const rowsToInsert = pkgs.map(p => {
+          const item = {
+            nama: p.nama || p.name,
+            hari: Number(p.hari || p.days),
+            harga: Number(p.harga || p.price),
+            discount_type: p.discount_type || 'none',
+            discount_value: Number(p.discount_value || 0),
+            discount_until: p.discount_until || null
+          };
+          item.final_price = hitungHargaFinalPaket(item);
+          return item;
+        });
 
         const insRes = await fetch(`${SUPABASE_URL}/rest/v1/packages`, {
           method: 'POST',
@@ -1268,6 +1211,7 @@ export default async function handler(req, res) {
         );
 
         return res.status(200).json({
+          api_rev: API_REV,
           is_paid: true,
           status: 'Success',
           exp_date: savedInfo?.exp_date || null,
@@ -1275,11 +1219,11 @@ export default async function handler(req, res) {
         });
       }
 
-      return res.status(200).json({ is_paid: false, raw_status: st.inner?.status || 'Unpaid' });
+      return res.status(200).json({ api_rev: API_REV, is_paid: false, raw_status: st.inner?.status || 'Unpaid' });
     } catch {
-      return res.status(200).json({ is_paid: false, error: 'Gagal mengecek status Tokopay.' });
+      return res.status(200).json({ api_rev: API_REV, is_paid: false, error: 'Gagal mengecek status Tokopay.' });
     }
   }
 
-  return res.status(400).json({ error: 'Permintaan tidak valid.' });
+  return res.status(400).json({ api_rev: API_REV, error: 'Permintaan tidak valid.' });
 }

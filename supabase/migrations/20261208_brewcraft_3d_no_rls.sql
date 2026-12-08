@@ -185,8 +185,7 @@ BEGIN
     EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON brewcraft_3d.%I (user_id)', t||'_user_idx', t);
   END LOOP;
 END $$;
-CREATE OR REPLACE VIEW brewcraft_3d.v_global_leaderboard AS
-  SELECT shop_name, net_worth, reputation, game_day, scenario FROM brewcraft_3d.brewcraft_leaderboard ORDER BY net_worth DESC LIMIT 100;
+-- View lama v_global_leaderboard (jika ada) dibiarkan; game memakai tabel brewcraft_leaderboard langsung.
 
 -- 6) FK opsional ke user_accounts (NOT VALID agar data lama tidak gagal)
 DO $$

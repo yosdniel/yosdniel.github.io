@@ -1,4 +1,4 @@
-// Karakter manusia prosedural: proporsi anatomis, bersendi, dan bisa dianimasikan
+// Karakter manusia prosedural untuk pelanggan dan staf kedai: bersendi dan hemat memori
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -215,16 +215,14 @@ function set(j, x = 0, y = 0, z = 0) {
   j.rotation.set(x, y, z);
 }
 
-// Pose + gerakan. energy 0 = santai, 1 = konser live
+// Pose + gerakan untuk aktivitas di kedai. energy 0 = santai, 1 = sibuk
 export function animateHuman(human, action, time, energy = 0) {
   const J = human.joints;
   const t = time + human.phase;
   const breathe = Math.sin(t * 1.7);
   const slow = Math.sin(t * 0.8);
-  const beat = Math.sin(time * (3 + energy * 4) + human.phase);
-  const pulse = Math.abs(beat);
+  const bob = Math.sin(time * (4 + energy * 3) + human.phase);
 
-  // Dasar: berdiri alami dengan perpindahan berat badan
   J.hips.position.set(slow * 0.018, 0.93, 0);
   set(J.hips, 0, 0, slow * 0.025);
   set(J.spine, 0.015 + breathe * 0.012, slow * 0.05, -slow * 0.035);
@@ -241,13 +239,6 @@ export function animateHuman(human, action, time, energy = 0) {
   set(J.kneeL, 0.03);
   set(J.kneeR, 0.03);
 
-  const groove = (amount) => {
-    const dip = pulse * amount;
-    J.hips.position.y = 0.93 - dip * 0.07;
-    J.legL.rotation.x = J.legR.rotation.x = -dip * 0.22;
-    J.kneeL.rotation.x = J.kneeR.rotation.x = 0.03 + dip * 0.44;
-    J.head.rotation.x += beat * 0.13 * amount;
-  };
   const sit = () => {
     J.hips.position.set(0, 0.6, 0);
     set(J.hips);
@@ -258,67 +249,40 @@ export function animateHuman(human, action, time, energy = 0) {
   };
 
   switch (action) {
-    case 'sing':
-      groove(energy * 0.8 + 0.1);
-      set(J.shoulderR, -0.62, 0, 0.12);
-      set(J.elbowR, -1.95, 0, -0.35);
-      set(J.shoulderL, -0.25 - energy * (1.2 + Math.sin(t * 1.9) * 0.8), 0, -0.35 - energy * 0.3);
-      set(J.elbowL, -0.55 - Math.sin(t * 2.3) * 0.3);
-      J.spine.rotation.y = Math.sin(t * 1.1) * (0.08 + energy * 0.22);
-      J.head.rotation.x = -0.06 - energy * pulse * 0.1;
-      break;
-    case 'guitar':
-      groove(energy);
-      set(J.shoulderL, -0.42, 0, -0.42);
-      set(J.elbowL, -1.15, 0.4, 0.15);
-      set(J.shoulderR, -0.12, 0, 0.3);
-      set(J.elbowR, -1.3 + Math.sin(time * 14) * (0.05 + energy * 0.2), -0.5, -0.35);
-      J.spine.rotation.x += 0.06 + energy * beat * 0.08;
-      J.legL.rotation.z -= 0.08;
-      J.legR.rotation.z += 0.08;
-      break;
-    case 'drum': {
-      sit();
-      const a = Math.sin(time * (5 + energy * 7) + human.phase);
-      set(J.shoulderL, -0.55 + a * 0.18, 0, -0.28);
-      set(J.shoulderR, -0.55 - a * 0.18, 0, 0.28);
-      set(J.elbowL, -1.05 - a * 0.42);
-      set(J.elbowR, -1.05 + a * 0.42);
-      J.spine.rotation.x = 0.12 + pulse * 0.05;
-      J.head.rotation.x = beat * (0.05 + energy * 0.16);
+    case 'walk': {
+      const w = Math.sin(time * 7.5 + human.phase);
+      J.hips.position.y = 0.93 - Math.abs(w) * 0.03;
+      set(J.legL, w * 0.55, 0, 0);
+      set(J.legR, -w * 0.55, 0, 0);
+      set(J.kneeL, Math.max(0, -w) * 0.8);
+      set(J.kneeR, Math.max(0, w) * 0.8);
+      set(J.shoulderL, -w * 0.5, 0, -0.08);
+      set(J.shoulderR, w * 0.5, 0, 0.08);
+      J.spine.rotation.y = w * 0.1;
       break;
     }
-    case 'keys':
-    case 'dj': {
-      groove(action === 'dj' ? energy : energy * 0.5);
-      const a = Math.sin(time * 9 + human.phase);
-      set(J.shoulderL, -0.42, 0, -0.14);
-      set(J.shoulderR, -0.42, 0, 0.14);
-      set(J.elbowL, -1.12 + a * 0.08);
-      set(J.elbowR, -1.12 - a * 0.08);
-      J.spine.rotation.x = 0.16;
-      if (action === 'dj' && energy > 0.5 && Math.sin(time * 0.9 + human.phase) > 0) {
-        set(J.shoulderR, -2.7 + beat * 0.25, 0, 0.25);
-        set(J.elbowR, -0.4);
+    case 'sit':
+    case 'chat':
+      sit();
+      set(J.shoulderL, -0.45, 0, -0.1);
+      set(J.shoulderR, -0.45, 0, 0.1);
+      set(J.elbowL, -0.85);
+      set(J.elbowR, -0.85);
+      if (action === 'chat') {
+        J.head.rotation.y = Math.sin(t * 0.9) * 0.35;
+        set(J.elbowR, -1.1 - Math.max(0, Math.sin(t * 2.2)) * 0.5);
       }
       break;
-    }
-    case 'sax':
-      groove(energy * 0.6);
-      set(J.shoulderL, -0.38, 0, -0.14);
-      set(J.shoulderR, -0.22, 0, 0.14);
-      set(J.elbowL, -1.5, 0, 0.45);
-      set(J.elbowR, -1.2, 0, -0.45);
-      J.spine.rotation.x = -0.03 + Math.sin(t * 1.4) * (0.05 + energy * 0.12);
-      break;
-    case 'violin':
+    case 'sip': {
       sit();
-      set(J.shoulderL, -1.05, 0, -0.45);
-      set(J.elbowL, -1.45, 0, 0.35);
-      set(J.shoulderR, -0.72, 0, 0.22);
-      set(J.elbowR, -1.25 + Math.sin(time * 4 + human.phase) * 0.4, 0, -0.4);
-      set(J.head, 0.12, -0.35, -0.22);
+      const cup = Math.max(0, Math.sin(t * 0.5));
+      set(J.shoulderL, -0.45, 0, -0.1);
+      set(J.elbowL, -0.85);
+      set(J.shoulderR, -0.5 - cup * 0.9, 0, 0.1);
+      set(J.elbowR, -0.9 - cup * 0.8);
+      J.head.rotation.x = -cup * 0.15;
       break;
+    }
     case 'type': {
       sit();
       const tap = Math.sin(time * 11 + human.phase) * 0.05;
@@ -327,74 +291,51 @@ export function animateHuman(human, action, time, energy = 0) {
       set(J.elbowL, -1.05 + tap);
       set(J.elbowR, -1.05 - tap);
       J.spine.rotation.x = 0.08;
+      J.head.rotation.x = 0.12;
       break;
     }
-    case 'sit':
-      sit();
-      set(J.shoulderL, -0.45, 0, -0.1);
-      set(J.shoulderR, -0.45, 0, 0.1);
-      set(J.elbowL, -0.85);
-      set(J.elbowR, -0.85);
-      break;
-    case 'conduct':
-      set(J.shoulderL, -1.05 + Math.sin(time * 3) * 0.35, 0, -0.45);
-      set(J.shoulderR, -1.15 - Math.sin(time * 3) * 0.45, 0, 0.35 + Math.cos(time * 1.5) * 0.25);
-      set(J.elbowL, -0.75);
-      set(J.elbowR, -0.65);
-      break;
-    case 'dance': {
-      const k = 0.35 + energy * 0.65;
-      groove(k);
-      J.hips.position.x = Math.sin(time * 3.2 + human.phase) * 0.11 * k;
-      J.hips.rotation.y = Math.sin(time * 1.6 + human.phase) * 0.4 * k;
-      J.spine.rotation.z = Math.sin(time * 3.2 + human.phase) * -0.16 * k;
-      set(J.shoulderL, -0.5 - (1 + beat) * 0.85 * k, 0, -0.55);
-      set(J.shoulderR, -0.5 - (1 - beat) * 0.85 * k, 0, 0.55);
-      set(J.elbowL, -1 + beat * 0.5);
-      set(J.elbowR, -1 - beat * 0.5);
-      break;
-    }
-    case 'cheer':
-      groove(energy);
-      set(J.shoulderL, -2.75 + beat * 0.22, 0, -0.32);
-      set(J.shoulderR, -2.75 - beat * 0.22, 0, 0.32);
-      set(J.elbowL, -0.35);
-      set(J.elbowR, -0.35);
-      J.head.rotation.x = -0.15;
-      break;
     case 'phone':
       set(J.shoulderR, -1.95, 0, 0.08);
       set(J.elbowR, -0.85, 0, -0.15);
-      J.head.rotation.set(-0.08, 0, 0);
+      J.head.rotation.set(0.1, 0, 0);
       break;
-    case 'clap':
-      set(J.shoulderL, -0.95, 0, 0.1);
-      set(J.shoulderR, -0.95, 0, -0.1);
-      set(J.elbowL, -1.2, 0, 0.45 - pulse * 0.3);
-      set(J.elbowR, -1.2, 0, -0.45 + pulse * 0.3);
+    case 'espresso':
+      set(J.shoulderL, -0.65, 0, -0.2);
+      set(J.shoulderR, -0.7, 0, 0.2);
+      set(J.elbowL, -1.0 + bob * 0.12);
+      set(J.elbowR, -1.0 - bob * 0.12);
+      J.spine.rotation.x = 0.1;
+      J.head.rotation.x = 0.1;
+      break;
+    case 'pour':
+      set(J.shoulderR, -0.95, 0, 0.12);
+      set(J.elbowR, -0.9 + Math.sin(time * 1.6 + human.phase) * 0.18, 0, -0.2);
+      set(J.shoulderL, -0.4, 0, -0.15);
+      set(J.elbowL, -0.9);
+      J.spine.rotation.x = 0.16;
+      J.head.rotation.x = 0.25;
+      break;
+    case 'serve': {
+      const reach = Math.max(0, Math.sin(time * 1.3 + human.phase));
+      set(J.shoulderR, -0.5 - reach * 0.7, 0, 0.1);
+      set(J.elbowR, -0.7 - reach * 0.5);
+      set(J.shoulderL, -0.2, 0, -0.12);
+      J.head.rotation.y = Math.sin(t * 0.6) * 0.15;
+      break;
+    }
+    case 'wipe': {
+      const w = Math.sin(time * 5 + human.phase);
+      set(J.shoulderR, -0.85, 0, 0.1);
+      set(J.elbowR, -0.7 + w * 0.2, w * 0.3);
+      J.spine.rotation.x = 0.28;
+      J.head.rotation.x = 0.25;
+      break;
+    }
+    case 'wave':
+      set(J.shoulderR, -2.6 + Math.sin(time * 6) * 0.15, 0, 0.35);
+      set(J.elbowR, -0.4 + Math.sin(time * 6) * 0.35);
       break;
     default:
       break;
   }
-}
-
-// Membekukan satu pose menjadi geometry per bagian warna, untuk ribuan penonton
-export function bakePose(action, options = {}) {
-  const human = createHuman({ detail: 'low', height: 1, ...options });
-  human.phase = options.phase ?? 0.6;
-  animateHuman(human, action, 0.35, 0.4);
-  human.group.updateMatrixWorld(true);
-  const slots = {};
-  human.group.traverse((o) => {
-    if (!o.isMesh) return;
-    const slot = o.userData.slot === 'shoes' ? 'pants' : o.userData.slot;
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    (slots[slot] = slots[slot] || []).push(g);
-  });
-  const out = {};
-  for (const [slot, list] of Object.entries(slots)) {
-    out[slot] = mergeGeometries(list);
-    list.forEach((g) => g.dispose());
-  }
-  return out;
 }

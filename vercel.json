@@ -4,7 +4,7 @@
   "trailingSlash": false,
   "headers": [
     {
-      "source": "/concert/js/(.*)",
+      "source": "/brewcraft/js/(.*)",
       "headers": [
         {
           "key": "Content-Type",
@@ -12,12 +12,12 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=3600"
+          "value": "public, max-age=0, must-revalidate"
         }
       ]
     },
     {
-      "source": "/concert/css/(.*)",
+      "source": "/brewcraft/css/(.*)",
       "headers": [
         {
           "key": "Content-Type",
@@ -25,7 +25,7 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=3600"
+          "value": "public, max-age=0, must-revalidate"
         }
       ]
     },

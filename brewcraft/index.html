@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>BrewCraft 3D — Coffeeshop Management Simulator</title>
+<meta name="description" content="BrewCraft 3D: simulasi manajemen kedai kopi 3D dengan interior, barista, dan ekonomi.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="css/brewcraft.css?v=1">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="boot-error" class="bc-boot hidden"></div>
+
+<header id="hud" class="bc-hud">
+  <div class="bc-brand">☕ <b>BrewCraft 3D</b><small id="hud-shop"></small></div>
+  <div class="bc-stat"><small id="hud-day">Hari 1</small><b id="hud-clock">--:--</b><small id="hud-phase"></small></div>
+  <div class="bc-stat"><small id="hud-tod"></small><b id="hud-weather"></b></div>
+  <div class="bc-stat"><small>Kas</small><b id="hud-cash">Rp 0</b></div>
+  <div class="bc-stat"><small>Reputasi</small><b id="hud-rep"></b></div>
+  <div class="bc-stat wide"><small id="hud-served"></small><small id="hud-live"></small></div>
+  <div class="bc-ctl">
+    <button data-speed="0" title="Jeda">⏸</button><button data-speed="1" class="on">1x</button><button data-speed="2">2x</button><button data-speed="3">3x</button>
+    <button id="btn-settings" title="Pengaturan">⚙️</button>
+  </div>
+</header>
+<div id="hud-scenario" class="bc-scenario"></div>
+
+<nav class="bc-cams" aria-label="Kamera">
+  <button data-cam="overview">Overview</button><button data-cam="bar">Espresso Bar</button><button data-cam="dining">Dining & WFC</button><button data-cam="roastery">Roastery</button><button data-cam="street">Street Window</button><button id="btn-tour">Auto-Tour</button>
+</nav>
+
+<div id="tickets" class="bc-tickets"></div>
+<div id="toasts" class="bc-toasts"></div>
+
+<div id="place-bar" class="bc-placebar hidden">
+  <b id="place-title"></b>
+  <button data-p="rotate">⟳ Putar</button><button data-p="move">Pindah</button><button data-p="sell">Jual</button><button data-p="ok" class="bc-primary">Pasang</button><button data-p="cancel">Batal</button>
+</div>
+
+<aside id="dock" class="bc-dock">
+  <button id="dock-toggle" class="bc-dock-toggle" aria-label="Buka/tutup panel">☰</button>
+  <div id="tabs" class="bc-tabs"></div>
+  <div id="panel" class="bc-panel"></div>
+  <button id="btn-day" class="bc-primary bc-daybtn">☕ Buka Kedai</button>
+</aside>
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>

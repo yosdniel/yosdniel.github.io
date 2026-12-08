@@ -78,7 +78,7 @@ ALTER TABLE brewcraft_3d.brewcraft_saves
   ADD COLUMN IF NOT EXISTS state jsonb NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS user_id bigint,
   ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 -- Backfill slug untuk baris lama
-UPDATE brewcraft_3d.brewcraft_saves SET shop_slug = 'legacy-' || id WHERE shop_slug IS NULL;
+UPDATE brewcraft_3d.brewcraft_saves SET shop_slug = 'legacy-' || id::text WHERE shop_slug IS NULL;
 UPDATE brewcraft_3d.brewcraft_saves SET shop_name = 'Kedai Kopi' WHERE shop_name IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS brewcraft_saves_slug_uq ON brewcraft_3d.brewcraft_saves (shop_slug);
 CREATE INDEX IF NOT EXISTS brewcraft_saves_user_idx ON brewcraft_3d.brewcraft_saves (user_id);
@@ -131,7 +131,7 @@ ALTER TABLE brewcraft_3d.brewcraft_daily_logs
   ADD COLUMN IF NOT EXISTS rating numeric NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS log jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS user_id bigint, ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 UPDATE brewcraft_3d.brewcraft_daily_logs SET shop_slug = 'legacy' WHERE shop_slug IS NULL;
-UPDATE brewcraft_3d.brewcraft_daily_logs SET game_day = id WHERE game_day IS NULL;
+UPDATE brewcraft_3d.brewcraft_daily_logs d SET game_day = r.rn FROM (SELECT ctid AS c, row_number() OVER (ORDER BY created_at, ctid) AS rn FROM brewcraft_3d.brewcraft_daily_logs) r WHERE d.ctid = r.c AND d.game_day IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS brewcraft_daily_logs_uq ON brewcraft_3d.brewcraft_daily_logs (shop_slug, game_day);
 CREATE INDEX IF NOT EXISTS brewcraft_daily_logs_user_idx ON brewcraft_3d.brewcraft_daily_logs (user_id);
 

@@ -160,15 +160,15 @@ ALTER TABLE brewcraft_3d.brewcraft_cash_ledger
   ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
 -- 4) Backfill aman
-UPDATE brewcraft_3d.brewcraft_saves SET shop_slug='legacy-'||id WHERE shop_slug IS NULL;
+UPDATE brewcraft_3d.brewcraft_saves SET shop_slug='legacy-'||id::text WHERE shop_slug IS NULL;
 UPDATE brewcraft_3d.brewcraft_daily_logs SET shop_slug='legacy' WHERE shop_slug IS NULL;
-UPDATE brewcraft_3d.brewcraft_daily_logs SET game_day=id WHERE game_day IS NULL;
-UPDATE brewcraft_3d.brewcraft_leaderboard SET shop_slug='legacy-'||id WHERE shop_slug IS NULL;
+UPDATE brewcraft_3d.brewcraft_daily_logs d SET game_day = r.rn FROM (SELECT ctid AS c, row_number() OVER (ORDER BY created_at, ctid) AS rn FROM brewcraft_3d.brewcraft_daily_logs) r WHERE d.ctid = r.c AND d.game_day IS NULL;
+UPDATE brewcraft_3d.brewcraft_leaderboard SET shop_slug='legacy-'||id::text WHERE shop_slug IS NULL;
 UPDATE brewcraft_3d.brewcraft_leaderboard SET shop_name='Kedai Kopi' WHERE shop_name IS NULL;
-UPDATE brewcraft_3d.brewcraft_layouts SET shop_slug='legacy-'||id WHERE shop_slug IS NULL;
-UPDATE brewcraft_3d.brewcraft_layouts SET preset_name='preset-'||id WHERE preset_name IS NULL;
-UPDATE brewcraft_3d.brewcraft_recipes SET shop_slug='legacy-'||id WHERE shop_slug IS NULL;
-UPDATE brewcraft_3d.brewcraft_recipes SET recipe_key='r-'||id WHERE recipe_key IS NULL;
+UPDATE brewcraft_3d.brewcraft_layouts SET shop_slug='legacy-'||id::text WHERE shop_slug IS NULL;
+UPDATE brewcraft_3d.brewcraft_layouts SET preset_name='preset-'||id::text WHERE preset_name IS NULL;
+UPDATE brewcraft_3d.brewcraft_recipes SET shop_slug='legacy-'||id::text WHERE shop_slug IS NULL;
+UPDATE brewcraft_3d.brewcraft_recipes SET recipe_key='r-'||id::text WHERE recipe_key IS NULL;
 UPDATE brewcraft_3d.brewcraft_recipes SET name='Menu' WHERE name IS NULL;
 -- user_id: isi dari user_accounts hanya jika Anda punya pemetaan yang pasti, contoh:
 --   UPDATE brewcraft_3d.brewcraft_saves s SET user_id=u.id FROM public.user_accounts u

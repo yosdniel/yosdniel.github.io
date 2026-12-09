@@ -1,12 +1,13 @@
 import crypto from 'crypto';
 
-const API_REV = '2026-12-08-v2';
+const API_REV = '2026-12-09-v3';
+const MIN_SCRIPT_VERSION = '2.0.0';
 
 // In-Memory Fallback Release Data
 let globalReleaseCache = {
-  version: '2.0.2',
+  version: '2.1.0',
   download_url: 'https://mindspace-id.vercel.app/sipgn-autofill.user.js',
-  changelog: 'Pembaruan fitur sinkronisasi nama SPPG & penambahan dukungan Maintenance Mode.'
+  changelog: 'Pembaruan sistem keamanan, sinkronisasi nama SPPG & dukungan Force Update.'
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,6 +27,23 @@ function normalizeDeviceId(raw) {
 
 function stripDeviceId(raw) {
   return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function isVersionOutdated(rawVersion, minVersion = MIN_SCRIPT_VERSION) {
+  const clean = String(rawVersion || '').trim().replace(/^v/i, '');
+  if (!clean) return true; // Skrip lama (< 2.0.0) tidak mengirim parameter versi
+
+  const cur = clean.split('.').map(n => parseInt(n, 10) || 0);
+  const min = String(minVersion).split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(cur.length, min.length);
+
+  for (let i = 0; i < len; i++) {
+    const a = cur[i] || 0;
+    const b = min[i] || 0;
+    if (a < b) return true;
+    if (a > b) return false;
+  }
+  return false;
 }
 
 function calculateExpiryDate(currentExpStr, daysToAdd) {
@@ -99,16 +117,14 @@ function parseJwt(req, body = {}, query = {}) {
     }
 
     const secret = process.env.JWT_SECRET || process.env.EMAIL_PASS || process.env.SMTP_PASS || 'MINDSTUDIO2026';
-    {
-      const header = JSON.parse(Buffer.from(h.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
-      if (header.alg !== 'HS256') return { payload: null, verified: false };
-      const expected = crypto.createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url');
-      const a = Buffer.from(expected);
-      const b = Buffer.from(String(s));
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { payload: null, verified: false };
-      return { payload, verified: true };
-    }
+    const header = JSON.parse(Buffer.from(h.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    if (header.alg !== 'HS256') return { payload: null, verified: false };
 
+    const expected = crypto.createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url');
+    const a = Buffer.from(expected);
+    const b = Buffer.from(String(s));
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { payload: null, verified: false };
+    return { payload, verified: true };
   } catch {
     return { payload: null, verified: false };
   }
@@ -357,7 +373,7 @@ async function catatTransaksiDanLisensi(
     const expDateNew = calculateExpiryDate(activeLicense?.exp_date, paketHari);
     const nonce = Math.floor(Math.random() * 16777215).toString(16).toUpperCase();
     const payload = `${expDateNew}|${targetDeviceRecordId}|AutoPayment|MINDSTUDIO2026|${nonce}`;
-    const licenseKeyNew = `MIND-${btoa(payload).split('').reverse().join('')}`;
+    const licenseKeyNew = `MIND-${Buffer.from(payload).toString('base64').split('').reverse().join('')}`;
 
     const bodyPayload = {
       exp_date: expDateNew,
@@ -454,7 +470,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Admin-Key, X-MS-Integrity'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Admin-Key, X-MS-Integrity, X-Script-Version'
   );
 
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -503,13 +519,22 @@ export default async function handler(req, res) {
       }
     } catch {}
 
+    const clientVersion = query.v || body?.v || req.headers?.['x-script-version'] || '';
+    const forceUpdate = isVersionOutdated(clientVersion, MIN_SCRIPT_VERSION);
+
     return res.status(200).json({
       api_rev: API_REV,
       success: true,
       version: releaseData.version,
       download_url: releaseData.download_url,
       changelog: releaseData.changelog,
-      release: releaseData
+      force_update: forceUpdate,
+      min_version: MIN_SCRIPT_VERSION,
+      release: {
+        ...releaseData,
+        force_update: forceUpdate,
+        min_version: MIN_SCRIPT_VERSION
+      }
     });
   }
 
@@ -613,6 +638,23 @@ export default async function handler(req, res) {
   // CHECK LICENSE / CHECK STATUS & DEVICE LINK STATUS
   // ==========================================
   if (action === 'check_license' || action === 'check_status') {
+    const clientVersion = query.v || body?.v || req.headers?.['x-script-version'] || '';
+
+    // Blokir userscript lama (< 2.0.0) atau yang tidak mengirimkan parameter versi
+    if (isVersionOutdated(clientVersion, MIN_SCRIPT_VERSION)) {
+      const pesanUpdate = `Versi skrip Anda sudah usang (< ${MIN_SCRIPT_VERSION}) dan tidak lagi didukung. Wajib update ke versi terbaru di ${globalReleaseCache.download_url} lalu muat ulang halaman.`;
+      return res.status(200).json({
+        api_rev: API_REV,
+        valid: false,
+        status: 'hold',
+        force_update: true,
+        min_version: MIN_SCRIPT_VERSION,
+        download_url: globalReleaseCache.download_url,
+        msg: pesanUpdate,
+        message: pesanUpdate
+      });
+    }
+
     if (!device_id) {
       return res.status(200).json({ api_rev: API_REV, valid: false, msg: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
     }

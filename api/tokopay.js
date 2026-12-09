@@ -1,11 +1,12 @@
 import crypto from 'crypto';
 
-const API_REV = '2026-12-09-v3';
-const MIN_SCRIPT_VERSION = '2.0.0';
+const API_REV = '2026-12-09-v4';
+const DEFAULT_MIN_SCRIPT_VERSION = '2.2.0';
 
 // In-Memory Fallback Release Data
 let globalReleaseCache = {
-  version: '2.1.0',
+  version: '2.3.5',
+  min_version: DEFAULT_MIN_SCRIPT_VERSION,
   download_url: 'https://mindspace-id.vercel.app/sipgn-autofill.user.js',
   changelog: 'Pembaruan sistem keamanan, sinkronisasi nama SPPG & dukungan Force Update.'
 };
@@ -29,12 +30,28 @@ function stripDeviceId(raw) {
   return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-function isVersionOutdated(rawVersion, minVersion = MIN_SCRIPT_VERSION) {
+function extractClientVersion(req, body = {}, query = {}) {
+  const raw =
+    query?.current_version ||
+    query?.v ||
+    body?.current_version ||
+    body?.v ||
+    body?.version ||
+    req.headers?.['x-script-version'] ||
+    '';
+  return String(raw).trim().replace(/^v/i, '');
+}
+
+function isVersionOutdated(rawVersion, minVersion = DEFAULT_MIN_SCRIPT_VERSION) {
   const clean = String(rawVersion || '').trim().replace(/^v/i, '');
-  if (!clean) return true; // Skrip lama (< 2.0.0) tidak mengirim parameter versi
+  if (!clean) return true; // Skrip lama tidak mengirim parameter versi
 
   const cur = clean.split('.').map(n => parseInt(n, 10) || 0);
-  const min = String(minVersion).split('.').map(n => parseInt(n, 10) || 0);
+  const min = String(minVersion || DEFAULT_MIN_SCRIPT_VERSION)
+    .trim()
+    .replace(/^v/i, '')
+    .split('.')
+    .map(n => parseInt(n, 10) || 0);
   const len = Math.max(cur.length, min.length);
 
   for (let i = 0; i < len; i++) {
@@ -44,6 +61,39 @@ function isVersionOutdated(rawVersion, minVersion = MIN_SCRIPT_VERSION) {
     if (a > b) return false;
   }
   return false;
+}
+
+async function getLatestReleaseConfig(supabaseUrl, supabaseKey) {
+  let releaseData = { ...globalReleaseCache };
+  try {
+    const relRes = await fetch(`${supabaseUrl}/rest/v1/releases?select=*&order=created_at.desc&limit=1`, {
+      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+      cache: 'no-store'
+    });
+    if (relRes.ok) {
+      const relData = await relRes.json();
+      if (Array.isArray(relData) && relData.length > 0 && relData[0]?.version) {
+        const row = relData[0];
+        const minVerDb = String(
+          row.min_version || row.minimum_version || row.minVersion || DEFAULT_MIN_SCRIPT_VERSION
+        )
+          .trim()
+          .replace(/^v/i, '');
+
+        releaseData = {
+          ...row,
+          version: String(row.version).trim().replace(/^v/i, ''),
+          min_version: minVerDb || DEFAULT_MIN_SCRIPT_VERSION,
+          download_url: String(row.download_url || globalReleaseCache.download_url).trim(),
+          changelog: String(row.changelog || '').trim()
+        };
+        globalReleaseCache = releaseData;
+      }
+    }
+  } catch (e) {
+    console.error('[getLatestReleaseConfig Error]:', e);
+  }
+  return releaseData;
 }
 
 function calculateExpiryDate(currentExpStr, daysToAdd) {
@@ -494,48 +544,68 @@ export default async function handler(req, res) {
   const { payload: jwtPayload } = parseJwt(req, body, query);
   const jwtUid = jwtUserId(jwtPayload);
   const candidateUserId = jwtUid || String(body?.user_id || query?.user_id || '').trim() || null;
+  const clientVersion = extractClientVersion(req, body, query);
 
   // ==========================================
   // GET RELEASE METADATA / CHECK VERSION
   // ==========================================
   if (action === 'get_release' || action === 'check_version') {
-    let releaseData = globalReleaseCache;
-    try {
-      const relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases?select=*&order=created_at.desc&limit=1`, {
-        headers: H(),
-        cache: 'no-store'
-      });
-      if (relRes.ok) {
-        const relData = await relRes.json();
-        if (Array.isArray(relData) && relData.length > 0 && relData[0]?.version) {
-          releaseData = {
-            ...relData[0],
-            version: String(relData[0].version).trim(),
-            download_url: String(relData[0].download_url || globalReleaseCache.download_url).trim(),
-            changelog: String(relData[0].changelog || '').trim()
-          };
-          globalReleaseCache = releaseData;
-        }
-      }
-    } catch {}
-
-    const clientVersion = query.v || body?.v || req.headers?.['x-script-version'] || '';
-    const forceUpdate = isVersionOutdated(clientVersion, MIN_SCRIPT_VERSION);
+    const releaseData = await getLatestReleaseConfig(SUPABASE_URL, SUPABASE_KEY);
+    const minRequired = releaseData.min_version || DEFAULT_MIN_SCRIPT_VERSION;
+    const forceUpdate = isVersionOutdated(clientVersion, minRequired);
 
     return res.status(200).json({
       api_rev: API_REV,
       success: true,
       version: releaseData.version,
+      min_version: minRequired,
       download_url: releaseData.download_url,
       changelog: releaseData.changelog,
       force_update: forceUpdate,
-      min_version: MIN_SCRIPT_VERSION,
       release: {
         ...releaseData,
         force_update: forceUpdate,
-        min_version: MIN_SCRIPT_VERSION
+        min_version: minRequired
       }
     });
+  }
+
+  // ==========================================
+  // GLOBAL DATABASE MINIMUM VERSION GUARD (FORCE UPDATE)
+  // ==========================================
+  const protectedClientActions = [
+    'check_license',
+    'check_status',
+    'link_device',
+    'register_sppg',
+    'save_backup',
+    'get_backup',
+    'delete_backup',
+    'claim_voucher',
+    'redeem_voucher'
+  ];
+
+  if (protectedClientActions.includes(action)) {
+    const releaseData = await getLatestReleaseConfig(SUPABASE_URL, SUPABASE_KEY);
+    const minRequired = releaseData.min_version || DEFAULT_MIN_SCRIPT_VERSION;
+
+    if (isVersionOutdated(clientVersion, minRequired)) {
+      const pesanUpdate = `Versi skrip Anda (${clientVersion ? 'v' + clientVersion : 'versi lama'}) sudah usang. Wajib update minimal ke v${minRequired} (Terbaru: v${releaseData.version}) di ${releaseData.download_url} lalu muat ulang halaman.`;
+      return res.status(200).json({
+        api_rev: API_REV,
+        success: false,
+        valid: false,
+        status: 'blocked',
+        force_update: true,
+        min_version: minRequired,
+        latest_version: releaseData.version,
+        download_url: releaseData.download_url,
+        error: pesanUpdate,
+        reason: pesanUpdate,
+        msg: pesanUpdate,
+        message: pesanUpdate
+      });
+    }
   }
 
   // ==========================================
@@ -638,25 +708,17 @@ export default async function handler(req, res) {
   // CHECK LICENSE / CHECK STATUS & DEVICE LINK STATUS
   // ==========================================
   if (action === 'check_license' || action === 'check_status') {
-    const clientVersion = query.v || body?.v || req.headers?.['x-script-version'] || '';
+    const releaseData = await getLatestReleaseConfig(SUPABASE_URL, SUPABASE_KEY);
+    const minRequired = releaseData.min_version || DEFAULT_MIN_SCRIPT_VERSION;
 
-    // Blokir userscript lama (< 2.0.0) atau yang tidak mengirimkan parameter versi
-    if (isVersionOutdated(clientVersion, MIN_SCRIPT_VERSION)) {
-      const pesanUpdate = `Versi skrip Anda sudah usang (< ${MIN_SCRIPT_VERSION}) dan tidak lagi didukung. Wajib update ke versi terbaru di ${globalReleaseCache.download_url} lalu muat ulang halaman.`;
+    if (!device_id) {
       return res.status(200).json({
         api_rev: API_REV,
         valid: false,
-        status: 'hold',
-        force_update: true,
-        min_version: MIN_SCRIPT_VERSION,
-        download_url: globalReleaseCache.download_url,
-        msg: pesanUpdate,
-        message: pesanUpdate
+        min_version: minRequired,
+        msg: 'Device ID tidak ditemukan.',
+        message: 'Device ID tidak ditemukan.'
       });
-    }
-
-    if (!device_id) {
-      return res.status(200).json({ api_rev: API_REV, valid: false, msg: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
     }
     const cleanDevId = normalizeDeviceId(device_id);
 
@@ -692,6 +754,8 @@ export default async function handler(req, res) {
 
       const linkPayload = {
         api_rev: API_REV,
+        min_version: minRequired,
+        latest_version: releaseData.version,
         registered: Boolean(lic),
         user_id: resolvedUserId,
         is_linked: candidateUserId ? isLinkedToCurrentUser : isLinked,
@@ -954,36 +1018,54 @@ export default async function handler(req, res) {
     // 1. UPDATE RELEASE (ADMIN)
     if (body.action === 'update_release') {
       if (!requireAdmin(req, res, 'update_release')) return;
-      const { version, download_url, changelog } = body;
+      const { version, min_version, download_url, changelog } = body;
       if (!version || !download_url) {
         return res.status(400).json({ error: 'Versi dan URL Download wajib diisi.' });
       }
 
+      const cleanVer = String(version).trim().replace(/^v/i, '');
+      const cleanMinVer = String(min_version || cleanVer).trim().replace(/^v/i, '');
+
       globalReleaseCache = {
-        version: String(version).trim(),
+        version: cleanVer,
+        min_version: cleanMinVer,
         download_url: String(download_url).trim(),
         changelog: String(changelog || '').trim()
       };
 
       try {
-        const relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases`, {
+        const insertPayload = {
+          version: globalReleaseCache.version,
+          min_version: globalReleaseCache.min_version,
+          download_url: globalReleaseCache.download_url,
+          changelog: globalReleaseCache.changelog,
+          created_at: nowWIBTimestamp(),
+          updated_at: nowWIBTimestamp()
+        };
+
+        let relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases`, {
           method: 'POST',
           headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-          body: JSON.stringify({
-            version: globalReleaseCache.version,
-            download_url: globalReleaseCache.download_url,
-            changelog: globalReleaseCache.changelog,
-            created_at: nowWIBTimestamp(),
-            updated_at: nowWIBTimestamp()
-          })
+          body: JSON.stringify(insertPayload)
         });
+
+        // Fallback otomatis jika kolom min_version belum ditambahkan di tabel releases Supabase
+        if (!relRes.ok) {
+          delete insertPayload.min_version;
+          relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases`, {
+            method: 'POST',
+            headers: H({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+            body: JSON.stringify(insertPayload)
+          });
+        }
+
         if (!relRes.ok) {
           return res.status(500).json({ error: 'Gagal menyimpan rilis ke database.' });
         }
 
         return res.status(200).json({
           success: true,
-          message: `Release versi ${globalReleaseCache.version} berhasil diterbitkan!`
+          message: `Release v${globalReleaseCache.version} (Min: v${globalReleaseCache.min_version}) berhasil diterbitkan!`
         });
       } catch {
         return res.status(500).json({ error: 'Gagal menyimpan rilis ke database.' });

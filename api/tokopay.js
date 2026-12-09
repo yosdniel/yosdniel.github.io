@@ -5,7 +5,7 @@ const DEFAULT_MIN_SCRIPT_VERSION = '2.2.0';
 
 // In-Memory Fallback Release Data
 let globalReleaseCache = {
-  version: '2.3.5',
+  version: '2.2.0',
   min_version: DEFAULT_MIN_SCRIPT_VERSION,
   download_url: 'https://mindspace-id.vercel.app/sipgn-autofill.user.js',
   changelog: 'Pembaruan sistem keamanan, sinkronisasi nama SPPG & dukungan Force Update.'

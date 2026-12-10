@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      2.0.2
-// @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K & Auto-Sequence)
+// @version      3.0.0
+// @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
 // @run-at       document-start
@@ -147,7 +147,7 @@
    * ============================================================================ */
   const CURRENT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script)
     ? GM_info.script.version
-    : '2.0.2';
+    : '3.0.0';
 
   const LICENSE_STORAGE_KEY = 'sipgn_license_key';
   const DEVICE_STORAGE_KEY = 'sipgn_device_id';
@@ -169,6 +169,7 @@
   const AUTO_CLOUD_SYNC_KEY = 'sipgn_auto_cloud_sync_enabled';
   const AI_AUTO_HEAL_KEY = 'sipgn_ai_auto_heal_enabled';
   const FLEET_MASTER_KEY = 'sipgn_fleet_master_v1';
+  const AUTO_PORSI_STEP2_KEY = 'sipgn_auto_porsi_step2_enabled';
 
   let currentDatabaseExpDate = null;
   let cachedServerStatus = null;
@@ -202,6 +203,7 @@
   let sedangInisialisasi = false;
   let modalUpdateSudahDitampilkan = false;
   let pemantauHalamanAktif = false;
+  let porsiMasalUrlTerakhir = ''; // mencegah auto-isi porsi berulang pada URL yang sama
 
   function catatAktivitas(teks, tipe = 'info') {
     const waktu = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -224,8 +226,8 @@
 
   function formatRichTextSimple(text) {
     return escapeHtml(text)
-      .replace(/\*\*(.+?)\*\*/g, '<strong style="color:#f8fafc;">$1</strong>')
-      .replace(/`([^`]+)`/g, '<code style="background:rgba(56,189,248,0.14); color:#38bdf8; padding:1px 5px; border-radius:4px; font-family:var(--ms-font-mono); font-size:10.5px;">$1</code>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--ms-text-main);">$1</strong>')
+      .replace(/`([^`]+)`/g, '<code style="background:var(--ms-soft); color:var(--ms-cyan); padding:1px 5px; border-radius:4px; font-family:var(--ms-font-mono); font-size:10.5px;">$1</code>')
       .replace(/\n/g, '<br>');
   }
 
@@ -324,7 +326,7 @@
             </div>
           </div>
           <div class="ms-bento" style="padding:11px 13px; margin-bottom:14px; border-color:rgba(245,158,11,0.38); background:rgba(245,158,11,0.08);">
-            <ul style="margin:0; padding-left:16px; font-size:11.5px; color:#fde68a; display:flex; flex-direction:column; gap:5px;">
+            <ul style="margin:0; padding-left:16px; font-size:11.5px; color:var(--ms-amber); display:flex; flex-direction:column; gap:5px;">
               ${daftarKonflik.map((k) => `<li>${escapeHtml(k)}</li>`).join('')}
             </ul>
           </div>
@@ -438,34 +440,34 @@
       }
 
       return `<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px;">
-        ${items.map(item => `<li style="line-height: 1.5; color: #cbd5e1;">${escapeHtml(item)}</li>`).join('')}
+        ${items.map(item => `<li style="line-height: 1.5; color: var(--ms-text-sub);">${escapeHtml(item)}</li>`).join('')}
       </ul>`;
     };
 
     const overlay = buatOverlayModal('sipgn-update-modal');
     overlay.innerHTML = `
       <div class="ms-aurora-shell ms-modal-box" style="padding: 28px 32px; border-radius: 28px; width: 660px; max-width: 95vw; text-align: left; box-shadow: 0 35px 90px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.25);">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; padding-bottom:12px; border-bottom:1px solid var(--ms-border);">
           <div style="display:flex; align-items:center; gap:8px;">
             <div style="width:8px; height:8px; border-radius:50%; background:#10b981; box-shadow:0 0 10px #10b981;"></div>
-            <span style="font-size:11px; font-weight:700; color:#34d399; font-family:var(--ms-font-mono); text-transform:uppercase; letter-spacing:0.5px;">Sistem Pembaruan Otomatis</span>
+            <span style="font-size:11px; font-weight:700; color:var(--ms-emerald); font-family:var(--ms-font-mono); text-transform:uppercase; letter-spacing:0.5px;">Sistem Pembaruan Otomatis</span>
           </div>
           <button id="ms-close-update-modal" class="ms-btn ms-btn-ghost" style="width:30px; height:30px; padding:0; border-radius:50%;">✕</button>
         </div>
 
         <div style="display:grid; grid-template-columns: 210px 1fr; gap: 20px; align-items: stretch; margin-bottom: 24px;">
-          <div class="ms-bento" style="padding: 20px 16px; display:flex; flex-direction:column; align-items:center; text-align:center; background:rgba(6,10,21,0.65);">
-            <div style="margin-top: 14px; width: 72px; height: 72px; border-radius: 20px; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); padding: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(56,189,248,0.2);">
+          <div class="ms-bento" style="padding: 20px 16px; display:flex; flex-direction:column; align-items:center; text-align:center; background:var(--ms-soft);">
+            <div style="margin-top: 14px; width: 72px; height: 72px; border-radius: 20px; background: color-mix(in srgb, var(--ms-cyan) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ms-cyan) 30%, transparent); padding: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; box-shadow: 0 8px 24px color-mix(in srgb, var(--ms-cyan) 20%, transparent);">
               <img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png" alt="Mindspace Logo" style="width: 100%; height: 100%; object-fit: contain; border-radius: 12px;" />
             </div>
-            <div style="font-size: 14px; font-weight: 800; color: #f8fafc; letter-spacing: -0.2px; margin-bottom: 2px;">SIPGN Autofill</div>
+            <div style="font-size: 14px; font-weight: 800; color:var(--ms-text-main); letter-spacing: -0.2px; margin-bottom: 2px;">SIPGN Autofill</div>
             <div style="font-size: 11.5px; font-weight: 700; color: var(--ms-cyan); font-family: var(--ms-font-mono); margin-bottom: 0px;">v.${escapeHtml(updateInfo.version)}</div>
             <div style="margin-top: 12px; font-size: 9.5px; color: var(--ms-text-muted); font-family: var(--ms-font-mono); line-height: 1.4;">
-              Crafted by <strong style="color: #94a3b8; font-weight: 800; letter-spacing: 0.5px;">Mindspace Studio</strong>
+              Crafted by <strong style="color: var(--ms-text-muted); font-weight: 800; letter-spacing: 0.5px;">Mindspace Studio</strong>
             </div>
           </div>
 
-          <div class="ms-bento" style="padding: 16px 18px; display: flex; flex-direction: column; background: rgba(10,15,28,0.75);">
+          <div class="ms-bento" style="padding: 16px 18px; display: flex; flex-direction: column; background: var(--ms-soft);">
             <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px;">
               <span style="font-size:14px;">📋</span>
               <span style="font-size:11px; font-weight:700; color:var(--ms-cyan); text-transform:uppercase; letter-spacing:0.3px;">Catatan Perubahan (Changelogs)</span>
@@ -732,333 +734,148 @@
       (document.head || document.documentElement).appendChild(link);
     }
 
+    terapkanTema();
     if (document.getElementById('ms-design-system-style')) return;
     const style = document.createElement('style');
     style.id = 'ms-design-system-style';
     style.textContent = `
       :root {
-        --ms-bg-obsidian: rgba(5, 8, 17, 0.92);
-        --ms-bg-bento: rgba(255, 255, 255, 0.028);
-        --ms-bg-bento-elevated: rgba(15, 23, 42, 0.56);
-        --ms-border: rgba(255, 255, 255, 0.08);
-        --ms-border-highlight: rgba(56, 189, 248, 0.36);
-        --ms-cyan: #38bdf8;
-        --ms-indigo: #818cf8;
-        --ms-violet: #a855f7;
-        --ms-emerald: #10b981;
-        --ms-amber: #f59e0b;
-        --ms-rose: #f43f5e;
-        --ms-text-main: #f8fafc;
-        --ms-text-sub: #cbd5e1;
-        --ms-text-muted: #94a3b8;
-        --ms-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        --ms-font-mono: 'JetBrains Mono', monospace;
+        --ms-cyan:#7c5cff; --ms-accent2:#ff6ec7; --ms-aqua:#2dd4ff; --ms-indigo:#7c5cff; --ms-violet:#8a52ee;
+        --ms-grad:linear-gradient(135deg,var(--ms-accent2),var(--ms-cyan) 58%,var(--ms-aqua));
+        --ms-hero:linear-gradient(135deg,#ff6ec7,#7c5cff 55%,#2dd4ff);
+        --ms-mesh1:rgba(255,110,199,.30); --ms-mesh2:rgba(45,212,255,.28); --ms-mesh3:rgba(167,139,250,.30);
+        --ms-emerald:#0b8f6b; --ms-amber:#a86200; --ms-rose:#c93560; --ms-blue:#3563d6; --ms-teal:#0b827c;
+        --ms-text-main:#12142a; --ms-text-sub:#3d4159; --ms-text-muted:#737891;
+        --ms-surface:#f5f3ff; --ms-card:#ffffff; --ms-soft:#ece9fb; --ms-border:rgba(30,34,80,0.09);
+        --ms-bg-bento:#ffffff;
+        --ms-shadow:0 1px 2px rgba(32,35,80,.04),0 8px 22px rgba(32,35,80,.07);
+        --ms-font-sans:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+        --ms-font-mono:'JetBrains Mono',monospace;
       }
-
-      .ms-ui-root, .ms-ui-root * {
-        box-sizing: border-box;
-        font-family: var(--ms-font-sans);
+      :root[data-ms-theme="dark"] {
+        --ms-cyan:#a58bff; --ms-accent2:#ff7ac9; --ms-aqua:#38d6ff;
+        --ms-hero:linear-gradient(135deg,#b4308a,#4a35c9 55%,#0e8fb0);
+        --ms-mesh1:rgba(255,110,199,.16); --ms-mesh2:rgba(45,212,255,.13); --ms-mesh3:rgba(124,92,255,.22);
+        --ms-cyan:#a58bff; --ms-emerald:#3ed3a4; --ms-amber:#f2b44c; --ms-rose:#ff7a9c; --ms-blue:#7ea4ff; --ms-teal:#45d6cc;
+        --ms-text-main:#f2f3fb; --ms-text-sub:#c8cbe0; --ms-text-muted:#9095b0;
+        --ms-surface:#0e0c1f; --ms-card:#1a1736; --ms-soft:#262148; --ms-border:rgba(255,255,255,0.09);
+        --ms-bg-bento:#1a1736; --ms-shadow:0 8px 22px rgba(0,0,0,.35);
       }
-
-      .ms-ui-root {
-        -webkit-user-select: none !important;
-        user-select: none !important;
-      }
-
-      .ms-ui-root input, .ms-ui-root textarea, .ms-ui-root select {
-        -webkit-user-select: text !important;
-        user-select: text !important;
-      }
-
-      @keyframes msAuroraGlow {
-        0%, 100% {
-          box-shadow: 0 32px 80px -16px rgba(0, 0, 0, 0.92),
-                      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-                      0 0 0 1px rgba(56, 189, 248, 0.24),
-                      0 0 42px rgba(56, 189, 248, 0.14);
-        }
-        50% {
-          box-shadow: 0 32px 80px -16px rgba(0, 0, 0, 0.92),
-                      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-                      0 0 0 1px rgba(168, 85, 247, 0.38),
-                      0 0 54px rgba(99, 102, 241, 0.24);
-        }
-      }
-
-      @keyframes msShimmerSweep {
-        0% { transform: translateX(-140%) skewX(-20deg); }
-        100% { transform: translateX(260%) skewX(-20deg); }
-      }
-
-      @keyframes msSlideIn {
-        0% { opacity: 0; transform: translateY(14px) scale(0.96); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
-      }
-
-      @keyframes msPulseRing {
-        0% { transform: scale(0.95); opacity: 0.9; }
-        70% { transform: scale(2.1); opacity: 0; }
-        100% { transform: scale(2.1); opacity: 0; }
-      }
-
+      :root[data-ms-accent="hijau"] { --ms-cyan:#0b8f6b; --ms-accent2:#13a89e; --ms-aqua:#5eead4; --ms-hero:linear-gradient(135deg,#34d399,#0b8f6b 55%,#06b6d4); --ms-mesh1:rgba(52,211,153,.28); --ms-mesh3:rgba(94,234,212,.26); }
+      :root[data-ms-accent="merah"] { --ms-cyan:#d6406c; --ms-accent2:#a846c9; --ms-aqua:#fb923c; --ms-hero:linear-gradient(135deg,#fb7185,#d6406c 55%,#a846c9); --ms-mesh1:rgba(251,113,133,.30); --ms-mesh2:rgba(251,146,60,.22); }
+      :root[data-ms-accent="emas"]  { --ms-cyan:#b87400; --ms-accent2:#d9632b; --ms-aqua:#facc15; --ms-hero:linear-gradient(135deg,#fbbf24,#d9632b 55%,#b87400); --ms-mesh1:rgba(251,191,36,.30); --ms-mesh2:rgba(249,115,22,.22); }
+      .ms-ui-root, .ms-ui-root * { box-sizing:border-box; font-family:var(--ms-font-sans); }
+      .ms-ui-root { -webkit-user-select:none !important; user-select:none !important; color:var(--ms-text-main); }
+      .ms-ui-root input, .ms-ui-root textarea, .ms-ui-root select { -webkit-user-select:text !important; user-select:text !important; }
+      .ms-ui-root h3, .ms-ui-root h4 { color:var(--ms-text-main); }
+      @keyframes msSlideIn { from { opacity:0; transform:translateY(12px) scale(.98); } to { opacity:1; transform:none; } }
+      @keyframes msShimmerSweep { from { transform:translateX(-140%); } to { transform:translateX(260%); } }
+      @keyframes msPulseRing { 0% { transform:scale(.95); opacity:.9; } 70%,100% { transform:scale(2.1); opacity:0; } }
       .ms-aurora-shell {
-        background:
-          radial-gradient(140% 90% at 100% 0%, rgba(56, 189, 248, 0.17) 0%, transparent 52%),
-          radial-gradient(110% 90% at 0% 100%, rgba(168, 85, 247, 0.15) 0%, transparent 52%),
-          radial-gradient(80% 60% at 50% 0%, rgba(16, 185, 129, 0.06) 0%, transparent 60%),
-          linear-gradient(180deg, rgba(12, 18, 34, 0.88) 0%, rgba(5, 8, 17, 0.97) 100%);
-        backdrop-filter: blur(30px) saturate(195%);
-        -webkit-backdrop-filter: blur(30px) saturate(195%);
-        border: 1px solid rgba(255, 255, 255, 0.11);
-        color: var(--ms-text-main);
-        animation: msSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards, msAuroraGlow 7.5s ease-in-out infinite;
-      }
-
-      .ms-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
-      .ms-scroll::-webkit-scrollbar-track { background: transparent; }
-      .ms-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
-      .ms-scroll::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.55); }
-
-      .ms-bento {
-        background: var(--ms-bg-bento);
-        border: 1px solid var(--ms-border);
-        border-radius: 16px;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 6px 20px rgba(0, 0, 0, 0.22);
-        transition: border-color 0.22s ease, background 0.22s ease, transform 0.18s ease;
-      }
-      .ms-bento:hover {
-        border-color: rgba(255, 255, 255, 0.15);
-      }
-
-      .ms-drag-grip {
-        cursor: grab;
-        touch-action: none;
-      }
-      .ms-drag-grip:active {
-        cursor: grabbing;
-      }
-
-      .ms-btn {
-        position: relative;
-        overflow: hidden;
-        border: 1px solid transparent;
-        border-radius: 12px;
-        font-weight: 700;
-        font-size: 11.5px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-        outline: none;
-        letter-spacing: 0.15px;
-      }
-      .ms-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.12); }
-      .ms-btn:active:not(:disabled) { transform: translateY(0.5px) scale(0.985); filter: brightness(0.95); }
-      .ms-btn:disabled { opacity: 0.36; cursor: not-allowed; }
-
-      .ms-btn-aurora {
-        background: linear-gradient(135deg, #0284c7 0%, #4f46e5 50%, #7e22ce 100%);
-        color: #fff;
-        border-color: rgba(255, 255, 255, 0.16);
-        box-shadow: 0 10px 26px -6px rgba(99, 102, 241, 0.72), inset 0 1px 0 rgba(255,255,255,0.32);
-      }
-      .ms-btn-aurora::after {
-        content: '';
-        position: absolute;
-        top: 0; left: 0; width: 45%; height: 100%;
-        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
-        animation: msShimmerSweep 3.4s infinite ease-in-out;
-        pointer-events: none;
-      }
-      .ms-btn-primary {
-        background: linear-gradient(135deg, #2563eb, #4f46e5);
-        color: #fff;
-        box-shadow: 0 6px 18px -4px rgba(37, 99, 235, 0.55), inset 0 1px 0 rgba(255,255,255,0.22);
-      }
-      .ms-btn-cyan {
-        background: linear-gradient(135deg, #0284c7, #2563eb);
-        color: #fff;
-        box-shadow: 0 6px 18px -4px rgba(2, 132, 199, 0.52);
-      }
-      .ms-btn-emerald {
-        background: linear-gradient(135deg, #059669, #10b981);
-        color: #fff;
-        box-shadow: 0 6px 18px -4px rgba(16, 185, 129, 0.48);
-      }
-      .ms-btn-violet {
-        background: linear-gradient(135deg, #7c3aed, #6d28d9);
-        color: #fff;
-        box-shadow: 0 6px 18px -4px rgba(124, 58, 237, 0.52);
-      }
-      .ms-btn-ghost {
-        background: rgba(255, 255, 255, 0.042);
-        border-color: var(--ms-border);
-        color: #e2e8f0;
-      }
-      .ms-btn-ghost:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.09);
-        border-color: rgba(56, 189, 248, 0.38);
-      }
-      .ms-btn-danger {
-        background: rgba(244, 63, 94, 0.13);
-        border-color: rgba(244, 63, 94, 0.32);
-        color: #fda4af;
-      }
-
-      .ms-input, .ms-select, .ms-textarea {
-        width: 100%;
-        padding: 9px 12px;
-        border-radius: 11px;
-        border: 1px solid var(--ms-border);
-        background: rgba(6, 10, 21, 0.78);
-        color: #f8fafc;
-        font-size: 12px;
-        font-weight: 500;
-        outline: none;
-        transition: border-color 0.2s, box-shadow 0.2s;
-      }
-      .ms-input:focus, .ms-select:focus, .ms-textarea:focus {
-        border-color: var(--ms-cyan);
-        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
-      }
-      .ms-select {
-        appearance: none;
-        background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-        background-repeat: no-repeat;
-        background-position: right 10px center;
-        background-size: 14px;
-        padding-right: 30px;
-        cursor: pointer;
-      }
-      .ms-select option { background: #060a15; color: #f8fafc; }
-
-      .ms-dock-bar {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 4px;
-        padding: 4px;
-        background: rgba(6, 10, 21, 0.8);
-        border: 1px solid var(--ms-border);
-        border-radius: 14px;
-        margin-bottom: 12px;
-      }
-      .ms-dock-btn {
-        padding: 7.5px 4px;
-        border-radius: 10px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: var(--ms-text-muted);
-        font-size: 10.5px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
-      }
-      .ms-dock-btn.active {
-        background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(168, 85, 247, 0.24));
-        color: #fff;
-        border-color: rgba(56, 189, 248, 0.42);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-      }
-
-      .ms-range {
-        -webkit-appearance: none;
-        width: 100%;
-        height: 6px;
-        border-radius: 99px;
-        background: rgba(51, 65, 85, 0.85);
-        outline: none;
-      }
-      .ms-range::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 17px;
-        height: 17px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #38bdf8, #a855f7);
-        cursor: pointer;
-        box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
-        border: 2px solid #fff;
-      }
-
-      .ms-kbd {
-        font-family: var(--ms-font-mono);
-        font-size: 9.5px;
-        padding: 2px 6px;
-        border-radius: 6px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        color: var(--ms-text-sub);
-      }
-
-      .ms-ai-bubble-user {
-        align-self: flex-end;
-        max-width: 85%;
-        padding: 8px 11px;
-        border-radius: 14px 14px 4px 14px;
-        background: linear-gradient(135deg, rgba(2, 132, 199, 0.32), rgba(99, 102, 241, 0.34));
-        border: 1px solid rgba(56, 189, 248, 0.38);
-        color: #f8fafc;
-        font-size: 11.5px;
-        line-height: 1.45;
-      }
-
-      .ms-ai-bubble-bot {
-        align-self: flex-start;
-        max-width: 92%;
-        padding: 9px 11px;
-        border-radius: 14px 14px 14px 4px;
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(168, 85, 247, 0.28);
-        color: #cbd5e1;
-        font-size: 11.5px;
-        line-height: 1.5;
-      }
-
-      #ms-toast-container {
-        position: fixed;
-        bottom: 20px;
-        left: 20px;
-        z-index: 2147483647;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        pointer-events: none;
-      }
-      .ms-toast {
-        pointer-events: auto;
-        min-width: 265px;
-        max-width: 350px;
-        padding: 11px 14px;
-        border-radius: 14px;
-        background: rgba(8, 13, 26, 0.95);
-        backdrop-filter: blur(20px);
-        border: 1px solid rgba(56, 189, 248, 0.4);
-        color: #f8fafc;
-        font-size: 12px;
-        font-weight: 600;
-        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7);
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        animation: msSlideIn 0.24s ease forwards;
-      }
-
-      @media (max-width: 640px) {
-        .ms-modal-backdrop { align-items: flex-end !important; }
-        .ms-modal-box {
-          width: 100vw !important;
-          max-width: 100vw !important;
-          max-height: 88vh !important;
-          border-radius: 26px 26px 0 0 !important;
-          padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
+        background:radial-gradient(120% 340px at 50% 0, color-mix(in srgb,var(--ms-cyan) 13%,transparent), transparent 75%), var(--ms-surface);
+        border:1px solid var(--ms-border); color:var(--ms-text-main);
+        box-shadow:0 30px 70px -12px rgba(30,34,80,.38);
         }
-        #ms-toast-container { left: 12px; right: 12px; bottom: 88px; }
-        .ms-toast { max-width: 100%; }
+      .ms-scroll::-webkit-scrollbar { width:5px; height:5px; }
+      .ms-scroll::-webkit-scrollbar-thumb { background:var(--ms-border); border-radius:99px; }
+      .ms-bento { background:var(--ms-card); border:1px solid var(--ms-border); border-radius:20px; box-shadow:var(--ms-shadow); }
+      .ms-drag-grip { cursor:grab; touch-action:none; }
+      .ms-drag-grip:active { cursor:grabbing; }
+      .ms-btn { position:relative; overflow:hidden; border:1px solid transparent; border-radius:13px; font-weight:700; font-size:11.5px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:transform .18s,filter .18s,box-shadow .18s; color:var(--ms-text-main); background:var(--ms-soft); line-height:1.3; margin:0; }
+      .ms-btn:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.04); }
+      .ms-btn:active:not(:disabled) { transform:scale(.985); }
+      .ms-btn:focus-visible, .ms-dock-btn:focus-visible { outline:2px solid var(--ms-cyan); outline-offset:2px; }
+      .ms-btn:disabled { opacity:.42; cursor:not-allowed; }
+      .ms-btn-aurora, .ms-btn-primary, .ms-btn-cyan { background:linear-gradient(135deg,var(--ms-cyan),var(--ms-accent2)); color:#fff; box-shadow:0 10px 22px -8px var(--ms-cyan); border-radius:16px; }
+      .ms-btn-emerald { background:#0b8f6b; color:#fff; }
+      .ms-btn-violet { background:#7b46e0; color:#fff; }
+      .ms-btn-ghost { background:var(--ms-card); border-color:var(--ms-border); color:var(--ms-text-main); }
+      .ms-btn-danger { background:color-mix(in srgb,var(--ms-rose) 12%,transparent); color:var(--ms-rose); }
+      .ms-input, .ms-select, .ms-textarea { width:100%; padding:10px 13px; border-radius:13px; border:1px solid var(--ms-border); background:var(--ms-soft); color:var(--ms-text-main); font-size:12px; font-weight:500; outline:none; margin:0; height:auto; }
+      .ms-input:focus, .ms-select:focus, .ms-textarea:focus { border-color:var(--ms-cyan); box-shadow:0 0 0 3px color-mix(in srgb,var(--ms-cyan) 20%,transparent); }
+      .ms-select { appearance:none; background-image:linear-gradient(45deg,transparent 50%,var(--ms-text-muted) 50%),linear-gradient(135deg,var(--ms-text-muted) 50%,transparent 50%); background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%; background-size:5px 5px; background-repeat:no-repeat; padding-right:30px; cursor:pointer; }
+      .ms-select option { background:var(--ms-card); color:var(--ms-text-main); }
+      .ms-bottom-fix, #ms-bottom-bar { position:sticky; bottom:-16px; z-index:5; margin:12px -16px -16px; padding:8px 16px 16px; background:var(--ms-surface); border-top:1px solid var(--ms-border); box-shadow:0 -10px 24px -12px rgba(20,22,60,.28); }
+      #ms-bottom-bar .ms-btn-ghost { background:var(--ms-card); }
+      #ms-bottom-bar .ms-dock-bar { position:static; margin-top:6px; }
+      .ms-dock-bar { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:6px; background:var(--ms-card); border:1px solid var(--ms-border); border-radius:22px; box-shadow:0 10px 28px rgba(32,35,80,.14); position:sticky; bottom:0; z-index:5; margin-top:12px; }
+      .ms-dock-btn { padding:7px 4px; border-radius:16px; border:0; background:transparent; color:var(--ms-text-muted); font-size:10px; font-weight:700; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; }
+      .ms-dock-btn.active { background:var(--ms-text-main); color:var(--ms-card); }
+      .ms-range { -webkit-appearance:none; width:100%; height:6px; border-radius:99px; background:var(--ms-soft); outline:none; }
+      .ms-range::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--ms-cyan); border:3px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.25); cursor:pointer; }
+      .ms-kbd { font-family:var(--ms-font-mono); font-size:9.5px; padding:2px 6px; border-radius:6px; background:var(--ms-soft); color:var(--ms-text-sub); }
+      .ms-sw { width:30px; height:17px; border-radius:10px; background:color-mix(in srgb,var(--ms-text-muted) 32%,transparent); position:relative; flex-shrink:0; font-size:0 !important; }
+      .ms-sw::after { content:''; position:absolute; width:13px; height:13px; border-radius:50%; background:#fff; top:2px; left:2px; transition:left .18s; }
+      .ms-sw[data-on="1"] { background:var(--ms-cyan); }
+      .ms-sw[data-on="1"]::after { left:15px; }
+      .ms-seg { display:flex; gap:3px; padding:4px; background:var(--ms-soft); border-radius:14px; }
+      .ms-seg button { flex:1; border:0; background:transparent; border-radius:11px; padding:7px 4px; font-size:10.5px; font-weight:700; color:var(--ms-text-muted); cursor:pointer; }
+      .ms-seg button.on { background:var(--ms-card); color:var(--ms-text-main); box-shadow:0 2px 8px rgba(32,35,80,.12); }
+      .ms-ai-bubble-user, .ms-ai-bubble-bot { max-width:90%; padding:9px 12px; font-size:11.5px; line-height:1.5; }
+      .ms-ai-bubble-user { align-self:flex-end; border-radius:16px 16px 5px 16px; background:linear-gradient(135deg,var(--ms-cyan),var(--ms-accent2)); color:#fff; }
+      .ms-ai-bubble-bot { align-self:flex-start; border-radius:16px 16px 16px 5px; background:var(--ms-soft); color:var(--ms-text-sub); }
+      #ms-toast-container { position:fixed; bottom:20px; left:20px; z-index:2147483647; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+      .ms-toast { pointer-events:auto; min-width:265px; max-width:350px; padding:12px 15px; border-radius:16px; background:var(--ms-card); border:1px solid var(--ms-border); border-left-width:4px; color:var(--ms-text-main); font-size:12px; font-weight:600; box-shadow:0 18px 40px rgba(20,22,60,.25); display:flex; align-items:center; gap:10px; animation:msSlideIn .24s ease; }
+      /* --- v3.0.0 Aurora Mesh (konsep J) --- */
+      html .ms-aurora-shell {
+        background:
+          radial-gradient(60% 230px at 94% 0, var(--ms-mesh1), transparent 70%),
+          radial-gradient(60% 250px at 0 16%, var(--ms-mesh2), transparent 70%),
+          radial-gradient(75% 280px at 50% 100%, var(--ms-mesh3), transparent 70%),
+          var(--ms-surface);
+      }
+      html .ms-bento { background:color-mix(in srgb,var(--ms-card) 66%,transparent); -webkit-backdrop-filter:blur(14px) saturate(1.35); backdrop-filter:blur(14px) saturate(1.35); border:1px solid color-mix(in srgb,#fff 72%,transparent); box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 14px 30px -18px rgba(60,40,140,.35); }
+      :root[data-ms-theme="dark"] .ms-bento { border-color:rgba(255,255,255,.09); box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 14px 30px -18px rgba(0,0,0,.6); }
+      html .ms-btn-aurora, html .ms-btn-primary, html .ms-btn-cyan { background:var(--ms-grad); background-size:140% 140%; box-shadow:0 14px 28px -10px var(--ms-accent2); }
+      html .ms-ai-bubble-user { background:var(--ms-grad); }
+      html .ms-dock-btn.active { background:var(--ms-grad); color:#fff; box-shadow:0 10px 20px -10px var(--ms-cyan); }
+      html .ms-sw[data-on="1"] { background:var(--ms-grad); }
+      html .ms-seg button.on { background:var(--ms-card); color:var(--ms-cyan); }
+      html .ms-input:focus, html .ms-select:focus, html .ms-textarea:focus { border-color:var(--ms-cyan); box-shadow:0 0 0 3px color-mix(in srgb,var(--ms-accent2) 22%,transparent); }
+      html .ms-dock-bar { background:var(--ms-card); }
+      @media (prefers-reduced-motion: reduce) { html .ms-aurora-shell *, html .ms-btn-primary { animation:none !important; } }
+      /* --- animasi v2.2.0 --- */
+      @keyframes msRise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+      @keyframes msPop { from { opacity:0; transform:translateY(18px) scale(.94); } to { opacity:1; transform:none; } }
+      @keyframes msSheet { from { transform:translateY(100%); } to { transform:none; } }
+      @keyframes msFade { from { opacity:0; } to { opacity:1; } }
+      @keyframes msGrow { from { width:0; } }
+      @keyframes msRipple { to { transform:scale(1); opacity:0; } }
+      @keyframes msKnobOn { 0% { left:2px; } 70% { left:17px; } 100% { left:15px; } }
+      @keyframes msKnobOff { 0% { left:15px; } 70% { left:0; } 100% { left:2px; } }
+      @keyframes msHalo { 0% { box-shadow:0 0 0 0 color-mix(in srgb,var(--ms-cyan) 55%,transparent); } 70%,100% { box-shadow:0 0 0 18px transparent; } }
+      @keyframes msBreath { 50% { background-position:100% 50%; } }
+      .ms-open { animation:msPop .42s cubic-bezier(.2,.9,.3,1.15) backwards; }
+      .ms-open-sheet { animation:msSheet .38s cubic-bezier(.2,.85,.25,1) backwards; }
+      .ms-stagger > * { animation:msRise .42s cubic-bezier(.16,1,.3,1) backwards; }
+      .ms-stagger > *:nth-child(2) { animation-delay:.06s; }
+      .ms-stagger > *:nth-child(3) { animation-delay:.12s; }
+      .ms-stagger > *:nth-child(4) { animation-delay:.18s; }
+      .ms-stagger > *:nth-child(n+5) { animation-delay:.24s; }
+      .ms-bar-fill { animation:msGrow .9s .15s cubic-bezier(.16,1,.3,1) backwards; }
+      .ms-modal-backdrop:not(.ms-noanim) { animation:msFade .22s ease; }
+      .ms-modal-backdrop:not(.ms-noanim) .ms-modal-box { animation:msPop .36s cubic-bezier(.2,.9,.3,1.12) backwards; }
+      .ms-dock-btn { transition:background .2s,color .2s,transform .15s; }
+      .ms-dock-btn:active, .ms-seg button:active { transform:scale(.93); }
+      .ms-dock-btn.active svg { animation:msPop .4s cubic-bezier(.2,.9,.3,1.4); }
+      .ms-btn-aurora { background-size:180% 180%; animation:msBreath 6s ease-in-out infinite; }
+      .ms-btn-aurora:not(:disabled)::after { content:''; position:absolute; top:0; left:0; width:40%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent); transform:translateX(-140%); animation:msShimmerSweep 3.6s ease-in-out infinite; pointer-events:none; }
+      .ms-ripple { position:absolute; border-radius:50%; background:currentColor; opacity:.22; transform:scale(0); animation:msRipple .55s ease-out forwards; pointer-events:none; }
+      .ms-sw.ms-flip[data-on="1"]::after { animation:msKnobOn .38s ease; }
+      .ms-sw.ms-flip[data-on="0"]::after { animation:msKnobOff .38s ease; }
+      #sipgn-fab-trigger { animation:msHalo 2.4s ease-out infinite; }
+      #sipgn-fab-info { animation:msRise .4s ease backwards; }
+      div.ms-bento { transition:border-color .2s,box-shadow .2s,translate .2s; }
+      @media (hover:hover) { div.ms-bento:hover { translate:0 -1px; } }
+
+      @media (prefers-reduced-motion:reduce) { .ms-ui-root, .ms-ui-root *, .ms-ui-root *::before, .ms-ui-root *::after { animation:none !important; transition:none !important; } .ms-ripple { display:none; } }
+      @media (max-width:640px) {
+        .ms-modal-backdrop { align-items:flex-end !important; }
+        .ms-modal-box { width:100vw !important; max-width:100vw !important; max-height:90vh !important; overflow-y:auto; border-radius:28px 28px 0 0 !important; padding-bottom:calc(env(safe-area-inset-bottom,0px) + 20px) !important; }
+        #ms-toast-container { left:12px; right:12px; bottom:auto; top:12px; }
+        .ms-toast { max-width:100%; min-width:0; }
+        .ms-btn { min-height:34px; }
+        .ms-input, .ms-select, .ms-textarea { font-size:16px; }
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -1079,7 +896,7 @@
       success: 'rgba(16, 185, 129, 0.48)',
       error: 'rgba(244, 63, 94, 0.48)',
       warning: 'rgba(245, 158, 11, 0.48)',
-      info: 'rgba(56, 189, 248, 0.48)'
+      info: 'color-mix(in srgb, var(--ms-cyan) 48%, transparent)'
     };
 
     const toast = document.createElement('div');
@@ -1145,6 +962,8 @@
   const simpanAutoCloudSync = (val) => simpanBoolPref(AUTO_CLOUD_SYNC_KEY, val);
   const dapatkanAiAutoHeal = () => dapatkanBoolPref(AI_AUTO_HEAL_KEY, true);
   const simpanAiAutoHeal = (val) => simpanBoolPref(AI_AUTO_HEAL_KEY, val);
+  const dapatkanAutoPorsiStep2 = () => dapatkanBoolPref(AUTO_PORSI_STEP2_KEY, false);
+  const simpanAutoPorsiStep2 = (val) => simpanBoolPref(AUTO_PORSI_STEP2_KEY, val);
 
   function muatMasterArmada() {
     try {
@@ -1545,9 +1364,9 @@
           <button id="ms-close-wa-modal" class="ms-btn ms-btn-ghost" style="width:28px; height:28px; border-radius:50%; padding:0;">✕</button>
         </div>
 
-        <div class="ms-bento" style="padding:10px 12px; margin-bottom:10px; font-size:10.5px; color:var(--ms-text-sub); background:rgba(56,189,248,0.06); border-color:rgba(56,189,248,0.24);">
+        <div class="ms-bento" style="padding:10px 12px; margin-bottom:10px; font-size:10.5px; color:var(--ms-text-sub); background:color-mix(in srgb, var(--ms-cyan) 6%, transparent); border-color:color-mix(in srgb, var(--ms-cyan) 24%, transparent);">
           <b>Contoh format yang didukung:</b><br>
-          <span style="font-family:var(--ms-font-mono); color:#94a3b8;">
+          <span style="font-family:var(--ms-font-mono); color:var(--ms-text-muted);">
             1. SMAN 1 MEDAN<br>
             Besar: 120, Kecil: 80, Jam: 09:30<br>
             Kurir: BUDI | BK 1234 ABC<br>
@@ -1684,10 +1503,11 @@
     if (lama) lama.remove();
 
     const overlay = document.createElement('div');
+    const disegarkan = Boolean(lama);
     overlay.id = idModal;
-    overlay.className = 'ms-ui-root ms-modal-backdrop';
+    overlay.className = `ms-ui-root ms-modal-backdrop${disegarkan ? ' ms-noanim' : ''}`;
     overlay.style.cssText = `
-      position: fixed; inset: 0; background: rgba(3, 6, 13, 0.88);
+      position: fixed; inset: 0; background: rgba(24,26,56,0.5);
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       z-index: ${dapatkanTopZIndex()}; display: flex; align-items: center; justify-content: center;
     `;
@@ -1701,6 +1521,7 @@
     const overlay = buatOverlayModal('sipgn-command-palette');
     const commands = [
       { ikon: '⚡', judul: 'Isi Otomatis Penugasan Baru', sub: 'Jalankan pengisian form KPM aktif sekarang', aksi: () => { if (indexTerpilih >= 0) isiPenugasan(indexTerpilih); } },
+      { ikon: '🍱', judul: 'Isi Porsi Semua KPM (Step 2)', sub: 'Isi otomatis porsi tiap KPM di halaman Tambah Penugasan Produksi langkah 2', aksi: () => isiPorsiMasalStep2() },
       { ikon: '🤖', judul: 'Auto-Sequence Semua Aksi Halaman Ini', sub: 'Deteksi & isi seluruh field waktu/ompreng aktif', aksi: () => jalankanAutoSequenceHalaman() },
       { ikon: '✨', judul: 'AI Optimasi Jadwal Semua KPM', sub: 'Susun ulang seluruh jam agar bebas konflik Pre-Flight', aksi: () => aiOptimasiSemuaJadwalKPM() },
       { ikon: '💬', judul: 'AI Parser Jadwal WhatsApp', sub: 'Tempel teks broadcast WA untuk ekstrak KPM otomatis', aksi: () => tampilkanModalAiWaParser() },
@@ -1760,13 +1581,13 @@
         row.className = 'ms-bento';
         row.style.cssText = 'padding: 10px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px;';
         row.innerHTML = `
-          <div style="width:32px; height:32px; border-radius:10px; background:rgba(56,189,248,0.14); display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0;">${item.ikon}</div>
+          <div style="width:32px; height:32px; border-radius:10px; background:color-mix(in srgb, var(--ms-cyan) 14%, transparent); display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0;">${item.ikon}</div>
           <div style="overflow:hidden;">
-            <div style="font-size:12.5px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.judul)}</div>
+            <div style="font-size:12.5px; font-weight:700; color:var(--ms-text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.judul)}</div>
             <div style="font-size:10.5px; color:var(--ms-text-muted);">${escapeHtml(item.sub)}</div>
           </div>
         `;
-        row.onmouseenter = () => { row.style.background = 'rgba(56,189,248,0.14)'; row.style.borderColor = 'rgba(56,189,248,0.45)'; };
+        row.onmouseenter = () => { row.style.background = 'color-mix(in srgb, var(--ms-cyan) 14%, transparent)'; row.style.borderColor = 'color-mix(in srgb, var(--ms-cyan) 45%, transparent)'; };
         row.onmouseleave = () => { row.style.background = 'var(--ms-bg-bento)'; row.style.borderColor = 'var(--ms-border)'; };
         row.onclick = () => { overlay.remove(); item.aksi(); };
         listEl.appendChild(row);
@@ -1785,7 +1606,7 @@
       ? `<div style="padding:24px; text-align:center; font-size:12px; color:var(--ms-text-muted);">Belum ada aktivitas tercatat pada sesi ini.</div>`
       : activityLogs.map((l) => `
           <div class="ms-bento" style="padding:9px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span style="font-size:11.5px; color:#e2e8f0;">${escapeHtml(l.teks)}</span>
+            <span style="font-size:11.5px; color:var(--ms-text-main);">${escapeHtml(l.teks)}</span>
             <span style="font-size:10px; font-family:var(--ms-font-mono); color:var(--ms-cyan); flex-shrink:0;">${l.waktu}</span>
           </div>
         `).join('');
@@ -1813,18 +1634,20 @@
     const overlay = buatOverlayModal('sipgn-auth-login-modal');
     overlay.innerHTML = `
       <div class="ms-aurora-shell ms-modal-box ms-scroll" style="padding: 28px 24px; border-radius: 24px; width: 390px; max-width: 92vw; text-align: center;">
-        <div style="width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px; background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(168,85,247,0.25)); border: 1px solid rgba(56,189,248,0.45); display: flex; align-items: center; justify-content: center; font-size: 26px;">🔐</div>
+        ${htmlLangkah(0)}
+        <div style="width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--ms-cyan) 22%, transparent), color-mix(in srgb, var(--ms-violet) 25%, transparent)); border: 1px solid color-mix(in srgb, var(--ms-cyan) 45%, transparent); display: flex; align-items: center; justify-content: center; font-size: 26px;">🔐</div>
         <h3 style="margin: 0 0 4px; font-size: 18px; font-weight: 800;">MindHUB Vault Auth</h3>
         <p style="margin: 0 0 18px; font-size: 12px; color: var(--ms-text-muted); line-height: 1.5;">Masuk dengan akun MindHUB Anda untuk membuka workspace terenkripsi.</p>
 
         <div style="text-align: left; margin-bottom: 12px;">
-          <label style="display: block; font-size: 10px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; text-transform: uppercase;">Username</label>
+          <label style="display: block; font-size: 10px; font-weight: 700; color: var(--ms-text-sub); margin-bottom: 5px; text-transform: uppercase;">Username</label>
           <input type="text" id="sipgn-login-username" class="ms-input" autocomplete="username" placeholder="username" />
         </div>
 
         <div style="text-align: left; margin-bottom: 12px;">
-          <label style="display: block; font-size: 10px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; text-transform: uppercase;">Password</label>
+          <label style="display: block; font-size: 10px; font-weight: 700; color: var(--ms-text-sub); margin-bottom: 5px; text-transform: uppercase;">Password</label>
           <input type="password" id="sipgn-login-password" class="ms-input" autocomplete="current-password" placeholder="••••••••" />
+          <button type="button" id="ms-lihat-pass" class="ms-btn" style="margin-top:6px; padding:5px 10px; font-size:10.5px;">Lihat password</button>
         </div>
 
         <div id="sipgn-login-feedback" style="font-size: 11px; color: var(--ms-rose); min-height: 16px; margin-bottom: 12px; text-align: left; font-weight: 600;"></div>
@@ -1837,6 +1660,11 @@
       </div>
     `;
     bantuAppendKeBody(overlay);
+    overlay.querySelector('#ms-lihat-pass').onclick = (e) => {
+      const el = overlay.querySelector('#sipgn-login-password');
+      el.type = el.type === 'password' ? 'text' : 'password';
+      e.currentTarget.textContent = el.type === 'password' ? 'Lihat password' : 'Sembunyikan password';
+    };
 
     const inputUser = document.getElementById('sipgn-login-username');
     const inputPass = document.getElementById('sipgn-login-password');
@@ -1920,14 +1748,14 @@
           width: 100%;
           height: 100%;
           border-radius: 50%;
-          background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(168,85,247,0.2));
-          border: 1.5px solid rgba(56,189,248,0.38);
+          background: linear-gradient(135deg, color-mix(in srgb, var(--ms-cyan) 18%, transparent), color-mix(in srgb, var(--ms-violet) 20%, transparent));
+          border: 1.5px solid color-mix(in srgb, var(--ms-cyan) 38%, transparent);
           padding: 7px;
           display: flex;
           align-items: center;
           justify-content: center;
           overflow: hidden;
-          box-shadow: 0 10px 26px rgba(56,189,248,0.22);
+          box-shadow: 0 10px 26px color-mix(in srgb, var(--ms-cyan) 22%, transparent);
         }
         .ms-splash-avatar-inner img {
           width: 100%;
@@ -1972,12 +1800,12 @@
       </style>
 
       <div class="ms-aurora-shell ms-modal-box ms-scroll ms-splash-card">
-        <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:13px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:13px; margin-bottom:16px; border-bottom:1px solid var(--ms-border);">
           <div style="display:flex; align-items:center; gap:8px;">
             <span id="sipgn-splash-live-dot" style="width:8px; height:8px; border-radius:50%; background:var(--ms-cyan); box-shadow:0 0 10px var(--ms-cyan);"></span>
             <span style="font-size:10px; font-weight:800; color:var(--ms-cyan); font-family:var(--ms-font-mono); letter-spacing:0.6px; text-transform:uppercase;">Mindspace AI & Security Boot</span>
           </div>
-          <span style="font-size:10px; font-weight:700; color:var(--ms-text-muted); font-family:var(--ms-font-mono); background:rgba(255,255,255,0.05); padding:3px 9px; border-radius:99px; border:1px solid rgba(255,255,255,0.09);">v${escapeHtml(CURRENT_VERSION)}</span>
+          <span style="font-size:10px; font-weight:700; color:var(--ms-text-muted); font-family:var(--ms-font-mono); background:var(--ms-soft); padding:3px 9px; border-radius:99px; border:1px solid var(--ms-border);">v${escapeHtml(CURRENT_VERSION)}</span>
         </div>
 
         <div class="ms-splash-hero">
@@ -1987,40 +1815,40 @@
             </div>
           </div>
           <div class="ms-splash-hero-text" style="overflow:hidden;">
-            <div style="font-size:19.5px; font-weight:800; letter-spacing:-0.3px; background:linear-gradient(135deg, #f8fafc 20%, #38bdf8 65%, #c084fc 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1.2;">
+            <div style="font-size:19.5px; font-weight:800; letter-spacing:-0.3px; background:linear-gradient(135deg, var(--ms-text-main) 20%, #38bdf8 65%, var(--ms-violet) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1.2;">
               SIPGN Autofill POP + AI
             </div>
-            <div style="font-size:12.5px; font-weight:600; color:#e2e8f0; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            <div style="font-size:12.5px; font-weight:600; color:var(--ms-text-main); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${escapeHtml(sapaan)}
             </div>
             <div style="font-size:10.5px; color:var(--ms-text-muted); margin-top:2px;">
-              Smart Schedule & AI Support Suite • <strong style="color:#94a3b8;">Mindspace Studio</strong>
+              Smart Schedule & AI Support Suite • <strong style="color:var(--ms-text-muted);">Mindspace Studio</strong>
             </div>
           </div>
         </div>
 
         <div class="ms-splash-telemetry">
-          <div class="ms-bento" style="padding:10px 12px; background:rgba(6,10,21,0.72);">
+          <div class="ms-bento" style="padding:10px 12px; background:var(--ms-soft);">
             <div style="font-size:9px; font-weight:700; color:var(--ms-text-muted); text-transform:uppercase; margin-bottom:3px;">Device ID</div>
             <div style="font-size:11px; font-weight:800; color:var(--ms-amber); font-family:var(--ms-font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(devId)}</div>
           </div>
-          <div class="ms-bento" style="padding:10px 12px; background:rgba(6,10,21,0.72);">
+          <div class="ms-bento" style="padding:10px 12px; background:var(--ms-soft);">
             <div style="font-size:9px; font-weight:700; color:var(--ms-text-muted); text-transform:uppercase; margin-bottom:3px;">Akun MindHUB</div>
-            <div style="font-size:11px; font-weight:800; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${escapeHtml(authUser?.username || 'Memeriksa...')}</div>
+            <div style="font-size:11px; font-weight:800; color:var(--ms-text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${escapeHtml(authUser?.username || 'Memeriksa...')}</div>
           </div>
-          <div class="ms-bento" style="padding:10px 12px; background:rgba(6,10,21,0.72);">
+          <div class="ms-bento" style="padding:10px 12px; background:var(--ms-soft);">
             <div style="font-size:9px; font-weight:700; color:var(--ms-text-muted); text-transform:uppercase; margin-bottom:3px;">Vault Lokal</div>
             <div style="font-size:11px; font-weight:800; color:var(--ms-emerald); font-family:var(--ms-font-mono);">${totalKpm} KPM • ${totalPorsi.toLocaleString('id-ID')} Porsi</div>
           </div>
         </div>
 
-        <div class="ms-bento" style="padding:14px 15px; margin-bottom:16px; background:rgba(8,13,26,0.82); border-color:rgba(56,189,248,0.24);">
+        <div class="ms-bento" style="padding:14px 15px; margin-bottom:16px; background:var(--ms-soft); border-color:color-mix(in srgb, var(--ms-cyan) 24%, transparent);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <span id="sipgn-splash-status" style="font-size:11.5px; font-weight:700; color:#f8fafc; line-height:1.35;">Menginisialisasi Encrypted Vault & AI Engine...</span>
+            <span id="sipgn-splash-status" style="font-size:11.5px; font-weight:700; color:var(--ms-text-main); line-height:1.35;">Menginisialisasi Encrypted Vault & AI Engine...</span>
             <span id="sipgn-splash-percent" style="font-size:11.5px; font-weight:800; color:var(--ms-cyan); font-family:var(--ms-font-mono); flex-shrink:0;">15%</span>
           </div>
 
-          <div style="width:100%; height:7px; background:rgba(15,23,42,0.95); border-radius:99px; overflow:hidden; margin-bottom:13px; border:1px solid rgba(255,255,255,0.06);">
+          <div style="width:100%; height:7px; background:var(--ms-soft); border-radius:99px; overflow:hidden; margin-bottom:13px; border:1px solid var(--ms-soft);">
             <div id="sipgn-splash-bar" style="width:15%; height:100%; background:linear-gradient(90deg, #0ea5e9, #6366f1, #a855f7, #10b981); border-radius:99px; transition:width 0.35s cubic-bezier(0.16, 1, 0.3, 1);"></div>
           </div>
 
@@ -2054,9 +1882,9 @@
           🔄 Coba Hubungkan Ulang
         </button>
 
-        <div style="margin-top:15px; padding-top:11px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#64748b;">
+        <div style="margin-top:15px; padding-top:11px; border-top:1px solid var(--ms-soft); display:flex; justify-content:space-between; align-items:center; font-size:10px; color:var(--ms-text-muted);">
           <span>AES-XOR Vault • Mindspace AI</span>
-          <span>Crafted by <strong style="color:#94a3b8;">Mindspace Studio</strong></span>
+          <span>Crafted by <strong style="color:var(--ms-text-muted);">Mindspace Studio</strong></span>
         </div>
       </div>
     `;
@@ -2142,11 +1970,11 @@
     const overlay = buatOverlayModal('sipgn-welcome-sppg-modal');
     overlay.innerHTML = `
       <div class="ms-aurora-shell ms-modal-box" style="padding: 28px 24px; border-radius: 24px; width: 420px; max-width: 92vw; text-align: center;">
-        <div style="width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); display: flex; align-items: center; justify-content: center; font-size: 26px;">🏢</div>
+        <div style="width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; background: color-mix(in srgb, var(--ms-cyan) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ms-cyan) 35%, transparent); display: flex; align-items: center; justify-content: center; font-size: 26px;">🏢</div>
         <h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 800;">Registrasi Awal Unit SPPG</h3>
         <p style="margin: 0 0 18px; font-size: 12px; color: var(--ms-text-muted); line-height: 1.5;">Masukkan nama unit SPPG Anda satu kali untuk sinkronisasi otomatis ke profil perangkat & AI Assistant.</p>
         <div style="text-align: left; margin-bottom: 16px;">
-          <label style="display: block; font-size: 10px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; text-transform: uppercase;">Nama SPPG *</label>
+          <label style="display: block; font-size: 10px; font-weight: 700; color: var(--ms-text-sub); margin-bottom: 6px; text-transform: uppercase;">Nama SPPG *</label>
           <input type="text" id="sipgn-input-nama-sppg" class="ms-input" placeholder="Contoh: SPPG MEDAN KOTA" />
           <div id="sipgn-sppg-error" style="color: var(--ms-rose); font-size: 11px; margin-top: 6px; display: none;">Nama SPPG wajib diisi.</div>
         </div>
@@ -2197,7 +2025,7 @@
       <div class="ms-aurora-shell ms-modal-box ms-scroll" style="padding: 26px 22px; border-radius: 24px; width: 420px; max-width: 92vw; text-align: center;">
         <div style="font-size: 36px; margin-bottom: 10px;">${isHold ? '⏸️' : isExpired ? '⏰' : '🚫'}</div>
         <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 800; color: ${isHold ? 'var(--ms-amber)' : 'var(--ms-rose)'};">${judulText}</h3>
-        <div class="ms-bento" style="padding: 12px; font-size: 12px; color: #cbd5e1; margin-bottom: 14px; text-align: left; line-height: 1.5;">${pesanText}</div>
+        <div class="ms-bento" style="padding: 12px; font-size: 12px; color: var(--ms-text-sub); margin-bottom: 14px; text-align: left; line-height: 1.5;">${pesanText}</div>
 
         <div class="ms-bento" style="padding: 10px 12px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;">
           <div style="text-align: left;">
@@ -2381,12 +2209,16 @@
           backup_data: backupPayload,
           auto_delete_days: 3
         }),
-        onload: () => {
-          cloudSyncState = 'synced';
+        onload: (res) => {
+          let hasil = null;
+          try { hasil = JSON.parse(res.responseText); } catch (e) {}
+          const sukses = res.status === 200 && hasil && hasil.success;
+          cloudSyncState = sukses ? 'synced' : 'error';
+          if (!sukses) tampilkanToast(`Backup cloud gagal: ${escapeHtml((hasil && hasil.error) || `HTTP ${res.status}`)}`, 'warning', 5000);
           const badgeEl = document.getElementById('ms-cloud-sync-pill');
           if (badgeEl) {
-            badgeEl.textContent = '☁️ Synced';
-            badgeEl.style.color = 'var(--ms-emerald)';
+            badgeEl.textContent = sukses ? '☁️ Synced' : '☁️ Gagal';
+            badgeEl.style.color = sukses ? 'var(--ms-emerald)' : 'var(--ms-amber)';
           }
         },
         onerror: () => {
@@ -2591,9 +2423,16 @@
         backup_data: dataBackup,
         auto_delete_days: 3
       }),
-      onload: () => {
-        cloudSyncState = 'synced';
-        tampilkanToast('Backup tersinkron ke Cloud Database!', 'success');
+      onload: (res) => {
+        let hasil = null;
+        try { hasil = JSON.parse(res.responseText); } catch (e) {}
+        if (res.status === 200 && hasil && hasil.success) {
+          cloudSyncState = 'synced';
+          tampilkanToast('Backup tersinkron ke Cloud Database!', 'success');
+        } else {
+          cloudSyncState = 'error';
+          tampilkanToast(`Backup lokal tersimpan, cloud gagal: ${escapeHtml((hasil && hasil.error) || `HTTP ${res.status}`)}`, 'warning', 5000);
+        }
       },
       onerror: () => tampilkanToast('Backup lokal tersimpan, gagal sinkron Cloud.', 'warning')
     });
@@ -2720,7 +2559,7 @@
               : armadaList.map((a, idx) => `
                 <div class="ms-bento" style="padding:9px 12px; display:flex; justify-content:space-between; align-items:center;">
                   <div>
-                    <div style="font-size:12px; font-weight:700; color:#f8fafc;">🛵 ${escapeHtml(a.namaKurir || '-')}</div>
+                    <div style="font-size:12px; font-weight:700; color:var(--ms-text-main);">🛵 ${escapeHtml(a.namaKurir || '-')}</div>
                     <div style="font-size:10.5px; font-family:var(--ms-font-mono); color:var(--ms-amber);">${escapeHtml(a.platNomor || '-')}</div>
                   </div>
                   <button class="ms-btn ms-btn-danger ms-del-fleet-btn" data-idx="${idx}" style="padding:4px 8px; font-size:10.5px;">🗑️</button>
@@ -2762,7 +2601,7 @@
 
     const field = (label, id, ph, val = '') => `
       <div>
-        <label style="display:block; font-size:10px; font-weight:700; color:#94a3b8; margin-bottom:4px; text-transform:uppercase;">${label}</label>
+        <label style="display:block; font-size:10px; font-weight:700; color:var(--ms-text-muted); margin-bottom:4px; text-transform:uppercase;">${label}</label>
         <input id="${id}" class="ms-input" placeholder="${ph}" value="${escapeHtml(val)}" />
       </div>
     `;
@@ -2807,8 +2646,8 @@
           ${field('Jam Mulai Pencucian', 'sipgn-in-jamMulaiCuci', '12:30', dataEdit?.jamMulaiCuci)}
         </div>
 
-        <div class="ms-bento" style="padding:12px; margin-top:12px; border-color:rgba(168,85,247,0.28);">
-          <div style="font-size:10.5px; font-weight:800; color:#c084fc; text-transform:uppercase; margin-bottom:8px;">📊 Pelacak Selisih Ompreng (Kembali vs Dicuci)</div>
+        <div class="ms-bento" style="padding:12px; margin-top:12px; border-color:color-mix(in srgb, var(--ms-violet) 28%, transparent);">
+          <div style="font-size:10.5px; font-weight:800; color:var(--ms-violet); text-transform:uppercase; margin-bottom:8px;">📊 Pelacak Selisih Ompreng (Kembali vs Dicuci)</div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
             ${field('Ompreng Kembali Aktual (Kosong = Sesuai Porsi)', 'sipgn-in-omprengKembaliAktual', 'Misal: 10', dataEdit?.omprengKembaliAktual)}
             ${field('Ompreng Dicuci Aktual (Kosong = Sesuai Kembali)', 'sipgn-in-omprengDicuciAktual', 'Misal: 10', dataEdit?.omprengDicuciAktual)}
@@ -3025,7 +2864,7 @@
     banner.innerHTML = `
       <span style="font-size:18px;">🚀</span>
       <div style="font-size:12px;">
-        <div style="font-weight:800; color:#34d399;">Auto-Submit dalam <span id="ms-countdown-num">3</span> detik...</div>
+        <div style="font-weight:800; color:var(--ms-emerald);">Auto-Submit dalam <span id="ms-countdown-num">3</span> detik...</div>
         <div style="font-size:10.5px; color:var(--ms-text-muted);">Menekan tombol "${escapeHtml(targetBtn.textContent.trim())}" otomatis</div>
       </div>
       <button id="ms-cancel-autosubmit" class="ms-btn ms-btn-danger" style="padding:7px 12px; font-size:11px;">✕ Batalkan</button>
@@ -3240,7 +3079,7 @@
   }
 
   /* ----------------------------------------------------------------------------
-   * [PERBAIKAN] Pencarian input berdasarkan teks LABEL.
+   * Pencarian input berdasarkan teks LABEL.
    * Form "Status Pengambilan" memakai placeholder "Contoh: B 9999 XYZ" untuk plat,
    * sehingga pencarian lama (placeholder/name/id) tidak menemukannya.
    * ---------------------------------------------------------------------------- */
@@ -3358,6 +3197,151 @@
     } finally {
       isAutomating = false;
     }
+  }
+
+  /* ----------------------------------------------------------------------------
+   * [FITUR BARU] AUTO-ISI PORSI MASAL — halaman "Tambah Penugasan Produksi"
+   * Langkah 2 (/cooking/new?step=2): "Jumlah Porsi per KPM".
+   * Setiap KPM punya kartu sendiri berisi input angka per kategori
+   * (Porsi Besar / Porsi Kecil / Balita / Ibu Menyusui / Ibu Hamil).
+   * Nilai diambil dari data KPM yang cocok berdasarkan nama.
+   * ---------------------------------------------------------------------------- */
+  function cekHalamanPorsiMasal() {
+    return location.pathname.includes('/cooking/new') && /(?:^|[?&])step=2(?:&|$)/.test(location.search);
+  }
+
+  function normNamaKPM(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  const KATEGORI_PORSI_MASAL = [
+    { re: /porsi\s*besar/i, key: 'porsiBesar' },
+    { re: /porsi\s*kecil/i, key: 'porsiKecil' },
+    { re: /balita/i, key: 'porsiBalita' },
+    { re: /menyusui|busui/i, key: 'porsiIbuMenyusui' },
+    { re: /hamil|bumil/i, key: 'porsiIbuHamil' },
+  ];
+
+  function inputPorsiValid(el) {
+    return el && el.tagName === 'INPUT' &&
+      !el.closest('#sipgn-autofill-panel') && !el.closest('.ms-ui-root') &&
+      !el.disabled && !el.readOnly && el.type !== 'hidden' &&
+      el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'file' &&
+      el.type !== 'search' && el.type !== 'time' && el.type !== 'date';
+  }
+
+  // Cari judul KPM (elemen daun dengan teks persis sama), lalu naik ke kartu terkecil yang punya input
+  function cariKartuKPM(namaSekolah) {
+    const target = normNamaKPM(namaSekolah);
+    if (!target) return null;
+
+    const kandidat = [...document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, label')].filter(
+      (el) => !el.closest('.ms-ui-root') && !el.closest('#sipgn-autofill-panel') && el.children.length === 0
+    );
+
+    const judul =
+      kandidat.find((el) => normNamaKPM(el.textContent) === target) ||
+      kandidat.find((el) => {
+        const t = normNamaKPM(el.textContent);
+        return t.length >= 6 && (t.startsWith(target) || target.startsWith(t)) && Math.abs(t.length - target.length) <= 6;
+      });
+    if (!judul) return null;
+
+    let el = judul.parentElement;
+    while (el && el !== document.body) {
+      if ([...el.querySelectorAll('input')].some(inputPorsiValid)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  // Tentukan kategori input dari teks baris tempat input berada
+  function deteksiKategoriInputPorsi(inp, kartu) {
+    let el = inp.parentElement;
+    while (el && el !== kartu.parentElement) {
+      const t = (el.innerText || '').replace(/\s+/g, ' ');
+      const hit = KATEGORI_PORSI_MASAL.filter((k) => k.re.test(t));
+      if (hit.length === 1) return hit[0].key;
+      if (hit.length > 1) return null;
+      if (el === kartu) break;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  async function isiPorsiMasalStep2(otomatis = false) {
+    if (isAutomating) {
+      if (!otomatis) tampilkanToast('Proses otomatisasi sedang berjalan, harap tunggu...', 'warning');
+      return;
+    }
+    if (dataPenugasan.length === 0) {
+      tampilkanToast('Belum ada data KPM untuk diisikan.', 'warning');
+      return;
+    }
+    if (!cekHalamanPorsiMasal()) {
+      tampilkanToast('Buka halaman Tambah Penugasan Produksi → Langkah 2 (Porsi dan Sampel) terlebih dahulu.', 'warning', 4200);
+      return;
+    }
+
+    isAutomating = true;
+    let inputTerisi = 0;
+    let kpmTerisi = 0;
+    const tidakCocok = [];
+    const tanpaPorsi = [];
+
+    try {
+      tampilkanToast(`Mengisi porsi untuk <b>${dataPenugasan.length}</b> KPM...`, 'info', 2400);
+
+      for (const kpm of dataPenugasan) {
+        // Beberapa kartu mungkin baru muncul saat di-scroll (lazy render): coba lagi sambil scroll
+        let kartu = cariKartuKPM(kpm.sekolah);
+        for (let t = 0; t < 3 && !kartu; t++) {
+          window.scrollBy({ top: Math.round(window.innerHeight * 0.7), behavior: 'auto' });
+          await wait(220);
+          kartu = cariKartuKPM(kpm.sekolah);
+        }
+        if (!kartu) { tidakCocok.push(kpm.sekolah); continue; }
+
+        const inputs = [...kartu.querySelectorAll('input')].filter(inputPorsiValid);
+        let terisiDiKartu = 0;
+
+        for (const inp of inputs) {
+          let key = deteksiKategoriInputPorsi(inp, kartu);
+          // Cadangan: kartu hanya punya 1 input dan 1 jenis porsi terisi
+          if (!key && inputs.length === 1) {
+            const terisiKeys = KATEGORI_PORSI_MASAL.map((k) => k.key).filter((k) => Number(kpm[k] || 0) > 0);
+            if (terisiKeys.length === 1) key = terisiKeys[0];
+          }
+          if (!key) continue;
+
+          const nilai = String(kpm[key] ?? '').trim();
+          if (!nilai || !(Number(nilai) > 0)) continue; // SIPGN: minimal 1 porsi, nilai 0 dilewati
+
+          await setNativeValueHuman(inp, nilai, 20, 45);
+          inputTerisi++;
+          terisiDiKartu++;
+          await smartWait(60, 140);
+        }
+
+        if (terisiDiKartu > 0) kpmTerisi++;
+        else tanpaPorsi.push(kpm.sekolah);
+        await smartWait(80, 160);
+      }
+    } finally {
+      isAutomating = false;
+    }
+
+    const ringkas = (arr) => escapeHtml(arr.slice(0, 3).join(', ')) + (arr.length > 3 ? ` +${arr.length - 3} lainnya` : '');
+    catatAktivitas(
+      `Isi porsi masal: ${kpmTerisi} KPM / ${inputTerisi} input terisi, ${tidakCocok.length} tidak ditemukan, ${tanpaPorsi.length} tanpa porsi`,
+      tidakCocok.length || tanpaPorsi.length ? 'error' : 'success'
+    );
+
+    let pesan = `Selesai! <b>${kpmTerisi}</b> KPM (${inputTerisi} input) terisi.`;
+    if (tidakCocok.length) pesan += `<br>Tidak ditemukan di halaman: ${ringkas(tidakCocok)}`;
+    if (tanpaPorsi.length) pesan += `<br>Tidak ada porsi terisi: ${ringkas(tanpaPorsi)}`;
+    tampilkanToast(pesan, tidakCocok.length || tanpaPorsi.length ? 'warning' : 'success', tidakCocok.length || tanpaPorsi.length ? 6500 : 3800);
+    renderPanel();
   }
 
   /* Time Picker Automation */
@@ -3808,6 +3792,13 @@
       tampilkanToast('Proses otomatisasi sedang berjalan, harap tunggu...', 'warning');
       return;
     }
+
+    // Halaman Langkah 2 (porsi masal) punya alur sendiri
+    if (cekHalamanPorsiMasal()) {
+      await isiPorsiMasalStep2();
+      return;
+    }
+
     const kpmAktif = indexTerpilih >= 0 ? dataPenugasan[indexTerpilih] : null;
     if (!kpmAktif) { tampilkanToast('Pilih data KPM terlebih dahulu.', 'warning'); return; }
 
@@ -3855,6 +3846,316 @@
   /* ============================================================================
    * 10. ULTRA-PREMIUM BENTO WORKSPACE RENDERER (v2.0.2)
    * ============================================================================ */
+  /* ============================================================================
+   * 9B. LAPISAN TAMPILAN & FITUR PREMIUM (v2.1.0)
+   * ============================================================================ */
+  const UI_PREF_KEY = 'sipgn_ui_pref_v1';
+  const TEMPLATE_KEY = 'sipgn_schedule_templates_v1';
+  const REMINDER_SEEN_KEY = 'sipgn_reminder_seen_v1';
+  let kpmViewMode = 'daftar'; // 'daftar' | 'linimasa' | 'ritase' | 'kurir'
+  let mobileMoreOpen = false;
+  let reminderTimer = null;
+
+  const ICONS = {
+    bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+    search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4', log: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
+    min: 'M5 12h14', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18'
+  };
+  const ikonSVG = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+
+  function bacaStore(key, fallback) {
+    try {
+      const raw = secureGetGM(key, '');
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function tulisStore(key, value) { secureSetGM(key, JSON.stringify(value)); }
+
+  function dapatkanUiPref() {
+    return { tema: 'terang', aksen: 'ungu', padat: false, remind: true, menit: 15, bunyi: true, getar: false, ...bacaStore(UI_PREF_KEY, {}) };
+  }
+  function simpanUiPref(patch) {
+    tulisStore(UI_PREF_KEY, { ...dapatkanUiPref(), ...patch });
+    terapkanTema();
+  }
+  function terapkanTema() {
+    const p = dapatkanUiPref();
+    const gelap = p.tema === 'gelap' || (p.tema === 'otomatis' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-ms-theme', gelap ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-ms-accent', p.aksen);
+  }
+
+  function hitungRingkasan() {
+    const jumlah = (k) => dataPenugasan.reduce((a, d) => a + Number(d[k] || 0), 0);
+    const total = dataPenugasan.reduce((a, d) => a + hitungTotalPorsi(d), 0);
+    const besar = jumlah('porsiBesar');
+    const kecil = jumlah('porsiKecil');
+    return { total, besar, kecil, lain: total - besar - kecil };
+  }
+
+  function menitMenujuBatas(d) {
+    const m = String(d.batasWaktu || '').match(/^(\d{1,2})[:.](\d{2})/);
+    if (!m) return null;
+    const now = new Date();
+    return Number(m[1]) * 60 + Number(m[2]) - (now.getHours() * 60 + now.getMinutes());
+  }
+  function teksSisaWaktu(menit) {
+    const a = Math.abs(menit);
+    const t = a >= 60 ? `${Math.floor(a / 60)} jam ${a % 60} mnt` : `${a} mnt`;
+    return menit < 0 ? `lewat ${t}` : `${t} lagi`;
+  }
+
+  function buatModalFitur(id, judul, sub, isiHtml) {
+    const overlay = buatOverlayModal(id);
+    overlay.innerHTML = `
+      <div class="ms-aurora-shell ms-modal-box ms-scroll" style="width:430px; max-width:94vw; max-height:90vh; overflow-y:auto; border-radius:28px; padding:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:14px;">
+          <div><div style="font-size:18px; font-weight:800;">${judul}</div><div style="font-size:11.5px; color:var(--ms-text-muted);">${sub}</div></div>
+          <button class="ms-btn ms-btn-ghost ms-fitur-tutup" style="width:34px; height:34px; padding:0;" aria-label="Tutup">${ikonSVG('close')}</button>
+        </div>
+        ${isiHtml}
+      </div>`;
+    overlay.querySelector('.ms-fitur-tutup').onclick = () => overlay.remove();
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    bantuAppendKeBody(overlay);
+    return overlay;
+  }
+
+  /* --- Pengingat batas waktu (hanya KPM berstatus "belum") --- */
+  function daftarPengingat() {
+    return dataPenugasan
+      .map((d, idx) => ({ d, idx, menit: menitMenujuBatas(d) }))
+      .filter((x) => (x.d.statusProses || 'belum') === 'belum' && x.menit !== null && x.menit <= dapatkanUiPref().menit)
+      .sort((a, b) => a.menit - b.menit);
+  }
+  function bunyikanPengingat() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ac = new Ctx();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      gain.gain.value = 0.08;
+      osc.frequency.value = 880;
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(); osc.stop(ac.currentTime + 0.25);
+      osc.onended = () => ac.close();
+    } catch (e) {}
+  }
+  function periksaPengingat() {
+    const p = dapatkanUiPref();
+    if (!p.remind || !isScriptInitialized) return;
+    const hari = new Date().toDateString();
+    let seen = bacaStore(REMINDER_SEEN_KEY, {});
+    if (seen.hari !== hari) seen = { hari, list: [] };
+    const baru = daftarPengingat().filter((x) => !seen.list.includes(`${x.d.sekolah}|${x.d.batasWaktu}`));
+    if (!baru.length) return;
+    baru.forEach((x) => seen.list.push(`${x.d.sekolah}|${x.d.batasWaktu}`));
+    tulisStore(REMINDER_SEEN_KEY, seen);
+    const first = baru[0];
+    tampilkanToast(`<b>${escapeHtml(first.d.sekolah)}</b>: batas ${escapeHtml(first.d.batasWaktu)} (${teksSisaWaktu(first.menit)})${baru.length > 1 ? `, +${baru.length - 1} lainnya` : ''}`, 'warning', 6000);
+    if (p.bunyi) bunyikanPengingat();
+    if (p.getar && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function mulaiPengingat() {
+    if (reminderTimer) clearInterval(reminderTimer);
+    reminderTimer = setInterval(periksaPengingat, 30000);
+    setTimeout(periksaPengingat, 2500);
+  }
+  function tampilkanModalPengingat() {
+    const p = dapatkanUiPref();
+    const list = daftarPengingat();
+    const tog = (key, label) => `<button class="ms-btn ms-rm-tog" data-k="${key}" style="width:100%; justify-content:space-between; padding:10px 12px;"><span>${label}</span><b class="ms-sw" data-on="${p[key] ? 1 : 0}">${p[key] ? 'ON' : 'OFF'}</b></button>`;
+    const overlay = buatModalFitur('sipgn-reminder-modal', 'Pengingat', `${list.length} KPM perlu perhatian`, `
+      ${list.map((x) => `
+        <div class="ms-bento" style="padding:12px 14px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-left:4px solid ${x.menit < 0 ? 'var(--ms-rose)' : 'var(--ms-amber)'};">
+          <div><b style="font-size:12.5px;">${escapeHtml(x.d.sekolah)}</b><div style="font-size:11px; color:var(--ms-text-muted);">Batas ${escapeHtml(x.d.batasWaktu)} • ${teksSisaWaktu(x.menit)}</div></div>
+          <button class="ms-btn ms-rm-open" data-i="${x.idx}" style="padding:7px 12px;">Buka</button>
+        </div>`).join('') || '<div class="ms-bento" style="padding:18px; text-align:center; font-size:12px; margin-bottom:8px;">Tidak ada batas waktu yang mendesak.</div>'}
+      <div style="display:flex; flex-direction:column; gap:6px; margin-top:10px;">
+        ${tog('remind', 'Aktifkan pengingat')}${tog('bunyi', 'Bunyi notifikasi')}${tog('getar', 'Getar di handphone')}
+        <div class="ms-seg">${[5, 15, 30, 60].map((m) => `<button data-m="${m}" class="${p.menit === m ? 'on' : ''}">${m} mnt</button>`).join('')}</div>
+      </div>`);
+    overlay.querySelectorAll('.ms-rm-open').forEach((b) => { b.onclick = () => { indexTerpilih = Number(b.dataset.i); activeTab = 'aksi'; overlay.remove(); renderPanel(); }; });
+    overlay.querySelectorAll('.ms-rm-tog').forEach((b) => { b.onclick = () => { simpanUiPref({ [b.dataset.k]: !p[b.dataset.k] }); tampilkanModalPengingat(); }; });
+    overlay.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { simpanUiPref({ menit: Number(b.dataset.m) }); tampilkanModalPengingat(); }; });
+  }
+
+  /* --- Laporan harian --- */
+  const LABEL_STATUS = { belum: 'Belum', pengantaran: 'Antar', pengembalian: 'Ambil', pencucian: 'Cuci' };
+  function susunLaporanHarian() {
+    const r = hitungRingkasan();
+    const tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const baris = dataPenugasan.map((d) => `• ${d.sekolah}: ${hitungTotalPorsi(d)} porsi - ${LABEL_STATUS[d.statusProses || 'belum']}`);
+    const selisih = dataPenugasan.filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
+    return [
+      `*Rekap ${dapatkanNamaSPPG() || 'SPPG'}*`, tgl, '', ...baris, '',
+      `Total porsi: ${r.total}`, `Porsi besar: ${r.besar}`, `Porsi kecil: ${r.kecil}`,
+      ...(r.lain ? [`Balita/Bumil/Busui: ${r.lain}`] : []),
+      `Total KPM: ${dataPenugasan.length}`, `KPM dengan selisih ompreng: ${selisih}`
+    ].join('\n');
+  }
+  function tampilkanModalLaporanHarian() {
+    const teks = susunLaporanHarian();
+    const overlay = buatModalFitur('sipgn-report-modal', 'Laporan Harian', 'Siap disalin atau dikirim', `
+      <textarea class="ms-textarea" rows="13" style="resize:vertical; line-height:1.6;">${escapeHtml(teks)}</textarea>
+      <button class="ms-btn ms-btn-ghost ms-rp-copy" style="width:100%; padding:12px; margin-top:10px;">Salin teks</button>
+      <button class="ms-btn ms-btn-aurora ms-rp-wa" style="width:100%; padding:14px; margin-top:8px;">Kirim ke WhatsApp</button>`);
+    const area = overlay.querySelector('textarea');
+    overlay.querySelector('.ms-rp-copy').onclick = () => {
+      navigator.clipboard.writeText(area.value).then(() => tampilkanToast('Laporan disalin!', 'success'), () => tampilkanToast('Gagal menyalin. Salin manual dari kotak teks.', 'error'));
+    };
+    overlay.querySelector('.ms-rp-wa').onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(area.value)}`, '_blank', 'noopener');
+  }
+
+  /* --- Rekap ompreng --- */
+  function eksporRekapOmpreng() {
+    const q = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+@]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const rows = [['KPM', 'Dikirim', 'Kembali', 'Dicuci', 'Selisih Kembali', 'Catatan']];
+    dataPenugasan.forEach((d) => {
+      const s = hitungSelisihOmpreng(d);
+      rows.push([d.sekolah, s.dikirim, s.kembali ?? '', s.dicuci ?? '', s.kembali === null ? '' : s.selisihKembali, d.catatanSelisih || '']);
+    });
+    const url = URL.createObjectURL(new Blob(['﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rekap-ompreng-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function tampilkanModalRekapOmpreng() {
+    let kurang = 0;
+    const baris = dataPenugasan.map((d, i) => {
+      const s = hitungSelisihOmpreng(d);
+      if (s.kembali !== null && s.selisihKembali < 0) kurang += -s.selisihKembali;
+      const hasil = s.kembali === null ? '-' : s.selisihKembali === 0 ? '✓' : `${s.selisihKembali > 0 ? '+' : ''}${s.selisihKembali}`;
+      return `<button class="ms-btn ms-om-row" data-i="${i}" style="width:100%; display:grid; grid-template-columns:1fr 48px 56px 48px; padding:10px; margin-bottom:4px; text-align:right;">
+        <span style="text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(d.sekolah)}</span><span>${s.dikirim}</span><span>${s.kembali ?? '-'}</span>
+        <b style="color:${s.kembali !== null && s.selisihKembali ? 'var(--ms-rose)' : 'var(--ms-emerald)'};">${hasil}</b></button>`;
+    }).join('');
+    const overlay = buatModalFitur('sipgn-ompreng-modal', 'Rekap Ompreng', 'Ketuk baris untuk mengisi data kembali & catatan', `
+      <div class="ms-bento" style="padding:14px; margin-bottom:10px;"><div style="font-size:11px; color:var(--ms-text-muted);">Belum kembali</div><div style="font-size:28px; font-weight:800; color:${kurang ? 'var(--ms-rose)' : 'var(--ms-emerald)'};">${kurang} ompreng</div></div>
+      <div style="display:grid; grid-template-columns:1fr 48px 56px 48px; padding:0 11px 6px; font-size:10px; color:var(--ms-text-muted); text-align:right;"><span style="text-align:left;">KPM</span><span>Kirim</span><span>Kembali</span><span>Selisih</span></div>
+      ${baris}
+      <button class="ms-btn ms-btn-aurora ms-om-export" style="width:100%; padding:13px; margin-top:8px;">Ekspor rekap (CSV)</button>`);
+    overlay.querySelectorAll('.ms-om-row').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.i); overlay.remove(); tampilkanModalFormKPM(dataPenugasan[i], i); }; });
+    overlay.querySelector('.ms-om-export').onclick = eksporRekapOmpreng;
+  }
+
+  /* --- Template jadwal --- */
+  function tampilkanModalTemplate() {
+    const list = bacaStore(TEMPLATE_KEY, []);
+    const overlay = buatModalFitur('sipgn-template-modal', 'Template Jadwal', 'Siapkan daftar harian dalam satu ketuk', `
+      ${list.map((t, i) => `
+        <div class="ms-bento" style="padding:12px 14px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="min-width:0;"><b style="font-size:12.5px;">${escapeHtml(t.nama)}</b><div style="font-size:11px; color:var(--ms-text-muted);">${t.data.length} KPM • ${t.data.reduce((a, d) => a + hitungTotalPorsi(d), 0)} porsi</div></div>
+          <div style="display:flex; gap:5px;"><button class="ms-btn ms-tp-use" data-i="${i}" style="padding:7px 12px;">Pakai</button><button class="ms-btn ms-btn-danger ms-tp-del" data-i="${i}" style="padding:7px 10px;">Hapus</button></div>
+        </div>`).join('') || '<div class="ms-bento" style="padding:18px; text-align:center; font-size:12px; margin-bottom:8px;">Belum ada template.</div>'}
+      <input class="ms-input ms-tp-name" placeholder="Nama template, mis. Senin - Kamis" maxlength="40" style="margin-top:6px;">
+      <button class="ms-btn ms-btn-aurora ms-tp-save" style="width:100%; padding:13px; margin-top:8px;">Simpan daftar hari ini sebagai template</button>`);
+    overlay.querySelector('.ms-tp-save').onclick = () => {
+      const nama = overlay.querySelector('.ms-tp-name').value.trim();
+      if (!nama || !dataPenugasan.length) { tampilkanToast('Isi nama template dan pastikan daftar KPM tidak kosong.', 'warning'); return; }
+      const next = list.filter((t) => t.nama !== nama);
+      next.push({ nama, data: JSON.parse(JSON.stringify(dataPenugasan)) });
+      tulisStore(TEMPLATE_KEY, next);
+      tampilkanToast('Template disimpan.', 'success');
+      tampilkanModalTemplate();
+    };
+    overlay.querySelectorAll('.ms-tp-del').forEach((b) => { b.onclick = () => { list.splice(Number(b.dataset.i), 1); tulisStore(TEMPLATE_KEY, list); tampilkanModalTemplate(); }; });
+    overlay.querySelectorAll('.ms-tp-use').forEach((b) => {
+      b.onclick = () => {
+        const t = list[Number(b.dataset.i)];
+        overlay.remove();
+        tampilkanModalKonfirmasiModern('Pakai template?', `Daftar KPM saat ini akan diganti dengan <b>${escapeHtml(t.nama)}</b>.`, () => {
+          dataPenugasan = t.data.map((d) => ({ ...d, statusProses: 'belum', terpakai: false, omprengKembaliAktual: '', omprengDicuciAktual: '', catatanSelisih: '' }));
+          indexTerpilih = dataPenugasan.length ? 0 : -1;
+          inlineEditIdx = null;
+          simpanData(dataPenugasan);
+          catatAktivitas(`Memakai template ${t.nama}`, 'success');
+          renderPanel();
+        });
+      };
+    });
+  }
+
+  /* --- Akun: voucher & keluar (memakai fungsi lisensi yang sudah ada) --- */
+  function keluarDariAkun() {
+    tampilkanModalKonfirmasiModern('Keluar dari akun?', 'Anda perlu login lagi untuk memakai skrip.', () => {
+      hapusAuthSession();
+      isScriptInitialized = false;
+      if (intervalMonitorLisensi) clearInterval(intervalMonitorLisensi);
+      if (reminderTimer) clearInterval(reminderTimer);
+      ['sipgn-autofill-panel', 'sipgn-fab-trigger', 'sipgn-fab-info', 'sipgn-mobile-backdrop'].forEach((id) => document.getElementById(id)?.remove());
+      inialisasiSistem();
+    });
+  }
+  async function klaimVoucherDariPanel(input, btn) {
+    const kode = input.value.trim().toUpperCase();
+    if (!kode) { tampilkanToast('Masukkan kode voucher.', 'warning'); return; }
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const res = await klaimVoucherVercel(kode);
+      if (res.success) { eksekusiSuksesPembayaran(0, dapatkanDeviceID(), res.exp_date); return; }
+      tampilkanToast(escapeHtml(res.error || 'Voucher tidak valid.'), 'error');
+    } catch (e) {
+      tampilkanToast('Gagal menghubungi server.', 'error');
+    }
+    btn.disabled = false; btn.textContent = 'Klaim';
+  }
+
+  /* --- Animasi: hanya saat panel dibuka / tab berganti, bukan setiap render ulang --- */
+  let aksiStickyEl = null;
+  let tabTeranimasi = null;
+  let saklarDiklik = null;
+  function animasikanPanel(panel, content, baruDibuka, mobileMode) {
+    if (saklarDiklik) {
+      panel.querySelector(`#${saklarDiklik} .ms-sw`)?.classList.add('ms-flip');
+      saklarDiklik = null;
+    }
+    const gantiTab = tabTeranimasi !== activeTab;
+    tabTeranimasi = activeTab;
+    if (baruDibuka) panel.classList.add(mobileMode ? 'ms-open-sheet' : 'ms-open');
+    if (!baruDibuka && !gantiTab) return;
+    content.classList.add('ms-stagger');
+    panel.querySelector('.ms-bar-fill') && hitungNaik(panel.querySelectorAll('[data-angka]'));
+  }
+  function hitungNaik(elemen) {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    elemen.forEach((el) => {
+      const target = Number(el.dataset.angka) || 0;
+      let mulai = null;
+      const langkah = (t) => {
+        if (mulai === null) mulai = t;
+        const p = Math.min(1, (t - mulai) / 800);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString('id-ID');
+        if (p < 1 && el.isConnected) requestAnimationFrame(langkah);
+      };
+      requestAnimationFrame(langkah);
+    });
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest?.('.ms-ui-root.ms-btn, .ms-ui-root .ms-btn');
+    if (!btn || btn.disabled) return;
+    if (btn.id && btn.querySelector('.ms-sw')) saklarDiklik = btn.id;
+    const r = btn.getBoundingClientRect();
+    const d = Math.max(r.width, r.height) * 2;
+    const riak = document.createElement('span');
+    riak.className = 'ms-ripple';
+    riak.style.cssText = `width:${d}px; height:${d}px; left:${e.clientX - r.left - d / 2}px; top:${e.clientY - r.top - d / 2}px;`;
+    btn.appendChild(riak);
+    setTimeout(() => riak.remove(), 600);
+  }, true);
+
+  function htmlLangkah(aktif) {
+    return `<div style="display:flex; gap:6px; margin-bottom:18px; text-align:left;">${['Masuk', 'Tautkan', 'Aktif'].map((t, i) => `
+      <div style="flex:1; font-size:10.5px; font-weight:700; color:${i <= aktif ? 'var(--ms-cyan)' : 'var(--ms-text-muted)'};"><div style="height:5px; border-radius:9px; margin-bottom:5px; background:${i <= aktif ? 'var(--ms-cyan)' : 'var(--ms-soft)'};"></div>${i + 1}. ${t}</div>`).join('')}</div>`;
+  }
+
   function buatSVGProgressRing(persen, ukuran = 48, stroke = 4.5) {
     const r = (ukuran - stroke) / 2;
     const keliling = 2 * Math.PI * r;
@@ -3868,7 +4169,7 @@
             <stop offset="100%" stop-color="#10b981" />
           </linearGradient>
         </defs>
-        <circle cx="${ukuran / 2}" cy="${ukuran / 2}" r="${r}" stroke="rgba(255,255,255,0.08)" stroke-width="${stroke}" fill="transparent" />
+        <circle cx="${ukuran / 2}" cy="${ukuran / 2}" r="${r}" stroke="var(--ms-border)" stroke-width="${stroke}" fill="transparent" />
         <circle cx="${ukuran / 2}" cy="${ukuran / 2}" r="${r}" stroke="url(#msRingGrad)" stroke-width="${stroke}" fill="transparent"
               stroke-dasharray="${keliling}" stroke-dashoffset="${offset}" stroke-linecap="round" style="transition: stroke-dashoffset 0.45s cubic-bezier(0.16, 1, 0.3, 1);" />
       </svg>
@@ -3884,7 +4185,7 @@
         const p = document.getElementById('sipgn-autofill-panel');
         if (p && scrollLama) p.scrollTop = scrollLama;
       }, 0);
-      ['sipgn-autofill-panel', 'sipgn-fab-trigger', 'sipgn-mobile-backdrop'].forEach((id) => {
+      ['sipgn-autofill-panel', 'sipgn-fab-trigger', 'sipgn-fab-info', 'sipgn-mobile-backdrop'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.remove();
       });
@@ -3898,14 +4199,25 @@
         const fab = document.createElement('button');
         fab.id = 'sipgn-fab-trigger';
         fab.className = 'ms-ui-root ms-btn ms-btn-aurora';
-        fab.innerHTML = `<span style="font-size:22px;">⚡</span>`;
+        fab.innerHTML = `${ikonSVG('bolt', 26)}`;
         fab.style.cssText = `
           position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
           width: 58px; height: 58px; border-radius: 50%; z-index: 2147483645;
-          box-shadow: 0 12px 30px rgba(99, 102, 241, 0.72), 0 0 0 2px rgba(56, 189, 248, 0.45);
+          box-shadow: 0 12px 30px rgba(99, 102, 241, 0.72), 0 0 0 2px color-mix(in srgb, var(--ms-cyan) 45%, transparent);
         `;
         fab.onclick = () => { mobilePanelOpen = true; renderPanel(); };
         bantuAppendKeBody(fab);
+        const aktif = dataPenugasan[indexTerpilih];
+        if (aktif) {
+          const info = document.createElement('button');
+          info.id = 'sipgn-fab-info';
+          info.className = 'ms-ui-root ms-btn ms-btn-ghost';
+          const sisa = menitMenujuBatas(aktif);
+          info.style.cssText = 'position:fixed; right:86px; bottom:calc(env(safe-area-inset-bottom, 0px) + 23px); max-width:calc(100vw - 108px); z-index:2147483645; border-radius:99px; padding:8px 16px; display:block; text-align:left; box-shadow:0 10px 26px rgba(20,22,60,.22);';
+          info.innerHTML = `<b style="display:block; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(aktif.sekolah)}</b><span style="font-size:10.5px; color:var(--ms-text-muted);">${hitungTotalPorsi(aktif)} porsi${sisa === null ? '' : ` • batas ${escapeHtml(aktif.batasWaktu)}`}</span>`;
+          info.onclick = fab.onclick;
+          bantuAppendKeBody(info);
+        }
         return;
       }
 
@@ -3913,7 +4225,7 @@
         const backdrop = document.createElement('div');
         backdrop.id = 'sipgn-mobile-backdrop';
         backdrop.className = 'ms-ui-root';
-        backdrop.style.cssText = 'position:fixed; inset:0; background:rgba(3,6,13,0.78); backdrop-filter:blur(10px); z-index:2147483646;';
+        backdrop.style.cssText = 'position:fixed; inset:0; background:rgba(24,26,56,0.5); backdrop-filter:blur(10px); z-index:2147483646;';
         backdrop.onclick = () => { mobilePanelOpen = false; renderPanel(); };
         bantuAppendKeBody(backdrop);
       }
@@ -3921,13 +4233,14 @@
       const isMinimized = !mobileMode && dapatkanPanelMinimized();
       const panel = document.createElement('div');
       panel.id = 'sipgn-autofill-panel';
+      aksiStickyEl = null;
       panel.className = 'ms-ui-root ms-aurora-shell ms-scroll';
 
       if (mobileMode) {
         panel.style.cssText = `
           position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483647;
           border-radius: 26px 26px 0 0; padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);
-          max-height: 84vh; overflow-y: auto;
+          max-height: 88vh; overflow-y: auto;
         `;
       } else {
         const savedPos = dapatkanPosisiPanel();
@@ -3936,7 +4249,7 @@
           : 'top: 18px; right: 18px;';
         panel.style.cssText = `
           position: fixed; ${posStyle} z-index: 1000000;
-          width: ${isMinimized ? 'auto' : '404px'}; max-height: 92vh; overflow-y: auto;
+          width: ${isMinimized ? 'auto' : '404px'}; max-height: 94vh; overflow-y: auto; ${dapatkanUiPref().padat ? 'zoom:0.88;' : ''}
           border-radius: 24px; padding: ${isMinimized ? '10px 14px' : '16px'};
         `;
       }
@@ -3946,22 +4259,18 @@
       header.style.cssText = `display:flex; align-items:center; justify-content:space-between; gap:8px; ${isMinimized ? '' : 'margin-bottom:12px;'}`;
 
       const badgeHeaderTitleHtml = availableUpdateRelease
-        ? `<span style="font-size:9px; font-weight:800; padding:2px 6px; border-radius:6px; background:rgba(16,185,129,0.22); border:1px solid rgba(16,185,129,0.45); color:#34d399; font-family:var(--ms-font-mono); cursor:pointer;" title="Klik untuk install update">⬆️ v${escapeHtml(availableUpdateRelease.version)}</span>`
-        : `<span style="font-size:8.5px; font-weight:800; padding:2px 6px; border-radius:6px; background:rgba(168,85,247,0.22); border:1px solid rgba(168,85,247,0.45); color:#e9d5ff; font-family:var(--ms-font-mono);">AI v${escapeHtml(CURRENT_VERSION)}</span>`;
+        ? `<span style="font-size:9px; font-weight:800; padding:2px 6px; border-radius:6px; background:rgba(16,185,129,0.22); border:1px solid rgba(16,185,129,0.45); color:var(--ms-emerald); font-family:var(--ms-font-mono); cursor:pointer;" title="Klik untuk install update">⬆️ v${escapeHtml(availableUpdateRelease.version)}</span>`
+        : `<span style="font-size:8.5px; font-weight:800; padding:2px 6px; border-radius:6px; background:color-mix(in srgb, var(--ms-violet) 22%, transparent); border:1px solid color-mix(in srgb, var(--ms-violet) 45%, transparent); color:var(--ms-violet); font-family:var(--ms-font-mono);">AI v${escapeHtml(CURRENT_VERSION)}</span>`;
 
       header.innerHTML = `
         <div style="display:flex; align-items:center; gap:10px;">
-          <div style="position:relative; width:32px; height:32px; border-radius:11px; background:linear-gradient(135deg, #0ea5e9, #6366f1, #9333ea); display:flex; align-items:center; justify-content:center; font-size:16px; box-shadow:0 6px 16px rgba(99,102,241,0.5), inset 0 1px 0 rgba(255,255,255,0.3);">
-            ⚡
-            <span style="position:absolute; top:-2px; right:-2px; width:9px; height:9px; border-radius:50%; background:#10b981; border:1.5px solid #050811;"></span>
-            <span style="position:absolute; top:-2px; right:-2px; width:9px; height:9px; border-radius:50%; background:#10b981; animation:msPulseRing 2s infinite;"></span>
-          </div>
+          <div style="width:38px; height:38px; border-radius:13px; background:var(--ms-text-main); color:var(--ms-card); display:flex; align-items:center; justify-content:center;">${ikonSVG('bolt', 18)}</div>
           <div>
             <div style="display:flex; align-items:center; gap:6px;">
               <span style="font-weight:800; font-size:13.5px; letter-spacing:-0.2px; line-height:1.15;">POP - Autofill</span>
               ${badgeHeaderTitleHtml}
             </div>
-            <div style="font-size:9.5px; color:var(--ms-text-muted); font-family:var(--ms-font-mono); font-weight:700;">Crafted by <b>Mindspace Studio</b></div>
+            <div style="font-size:9.5px; color:var(--ms-text-muted); font-family:var(--ms-font-mono); font-weight:700;"><span>Crafted by <strong style="color:var(--ms-text-muted);">Mindspace Studio</strong></span></div>
           </div>
         </div>
         <div id="ms-header-actions" style="display:flex; align-items:center; gap:5px;"></div>
@@ -3978,30 +4287,30 @@
       if (!isMinimized) {
         const btnCmd = document.createElement('button');
         btnCmd.className = 'ms-btn ms-btn-ghost';
-        btnCmd.style.cssText = 'height:28px; padding:0 8px; border-radius:9px; font-size:10px;';
+        btnCmd.style.cssText = 'width:32px; height:32px; padding:0;';
         btnCmd.title = 'Command Palette (Ctrl+K / Alt+K)';
-        btnCmd.innerHTML = `⌘ <span class="ms-kbd">Ctrl+K</span>`;
+        btnCmd.innerHTML = ikonSVG('search');
         btnCmd.onclick = tampilkanCommandPalette;
         headerActions.appendChild(btnCmd);
 
         const btnLog = document.createElement('button');
         btnLog.className = 'ms-btn ms-btn-ghost';
-        btnLog.style.cssText = 'width:28px; height:28px; padding:0; border-radius:9px; font-size:12px;';
+        btnLog.style.cssText = 'width:32px; height:32px; padding:0;';
         btnLog.title = 'Riwayat Log Aktivitas';
-        btnLog.textContent = '📜';
+        btnLog.innerHTML = ikonSVG('log');
         btnLog.onclick = tampilkanModalActivityLog;
         headerActions.appendChild(btnLog);
       } else {
         const pill = document.createElement('span');
-        pill.style.cssText = 'font-size:11px; font-family:var(--ms-font-mono); background:rgba(255,255,255,0.06); padding:3px 8px; border-radius:99px; border:1px solid var(--ms-border);';
-        pill.innerHTML = `<span style="color:#60a5fa">🚚${totalPengantaran}</span> <span style="color:#c084fc">📦${totalPengembalian}</span> <span style="color:#2dd4bf">🧼${totalPencucian}</span>`;
+        pill.style.cssText = 'font-size:11px; font-family:var(--ms-font-mono); background:var(--ms-soft); padding:3px 8px; border-radius:99px; border:1px solid var(--ms-border);';
+        pill.innerHTML = `<span style="color:var(--ms-blue)">🚚${totalPengantaran}</span> <span style="color:var(--ms-violet)">📦${totalPengembalian}</span> <span style="color:var(--ms-teal)">🧼${totalPencucian}</span>`;
         headerActions.appendChild(pill);
       }
 
       const btnToggleSize = document.createElement('button');
       btnToggleSize.className = 'ms-btn ms-btn-ghost';
-      btnToggleSize.style.cssText = 'width:28px; height:28px; padding:0; border-radius:9px;';
-      btnToggleSize.textContent = mobileMode ? '✕' : (isMinimized ? '➕' : '➖');
+      btnToggleSize.style.cssText = 'width:32px; height:32px; padding:0;';
+      btnToggleSize.innerHTML = ikonSVG(mobileMode ? 'close' : (isMinimized ? 'plus' : 'min'));
       btnToggleSize.onclick = () => {
         if (mobileMode) mobilePanelOpen = false;
         else simpanPanelMinimized(!isMinimized);
@@ -4022,59 +4331,37 @@
       const progressPersen = dataPenugasan.length > 0 ? Math.round((selesaiCount / dataPenugasan.length) * 100) : 0;
       const totalSelisihCount = dataPenugasan.filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
 
+      const ring = hitungRingkasan();
       const bentoHero = document.createElement('div');
       bentoHero.className = 'ms-bento';
-      bentoHero.style.cssText = 'padding: 13px; margin-bottom: 12px; background: linear-gradient(145deg, rgba(30,41,59,0.52), rgba(6,10,21,0.86)); border-color: rgba(56,189,248,0.2);';
+      bentoHero.style.cssText = 'padding:18px; margin-bottom:12px; color:#fff; border:0; background:var(--ms-hero); background-size:180% 180%; animation:msBreath 14s ease-in-out infinite; box-shadow:0 24px 40px -22px var(--ms-cyan);';
+      const kotak = (label, nilai) => `<div style="flex:1; background:rgba(255,255,255,0.13); border-radius:14px; padding:9px 11px;"><div style="font-size:10px; opacity:.8; font-weight:600;">${label}</div><div style="font-size:18px; font-weight:800;" data-angka="${nilai}">${nilai.toLocaleString('id-ID')}</div></div>`;
       bentoHero.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:11px;">
-          <div style="overflow:hidden;">
-            <div style="display:flex; align-items:center; gap:5px; margin-bottom:2px;">
-              <span style="font-size:9px; color:var(--ms-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">SATUAN PELAYANAN PEMENUHAN GIZI</span>
-            </div>
-            <div style="font-size:16px; font-weight:800; color:var(--ms-amber); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              🏢 ${escapeHtml(namaSPPG)}
-            </div>
-          </div>
-          <div style="position:relative; width:48px; height:48px; display:flex; align-items:center; justify-content:center;">
-            ${buatSVGProgressRing(progressPersen, 48, 4.5)}
-            <span style="position:absolute; font-size:10.5px; font-weight:800; font-family:var(--ms-font-mono); color:#f8fafc;">${progressPersen}%</span>
-          </div>
-        </div>
-
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:5px; text-align:center;">
-          <div style="background:rgba(6,10,21,0.72); padding:7px 2px; border-radius:11px; border:1px solid var(--ms-border);">
-            <div style="font-size:8.5px; color:var(--ms-text-muted); font-weight:700;">KPM</div>
-            <div style="font-size:13.5px; font-weight:800; color:var(--ms-cyan);">${dataPenugasan.length}</div>
-          </div>
-          <div style="background:rgba(6,10,21,0.72); padding:7px 2px; border-radius:11px; border:1px solid var(--ms-border);">
-            <div style="font-size:8.5px; color:var(--ms-text-muted); font-weight:700;">PORSI</div>
-            <div style="font-size:13.5px; font-weight:800; color:var(--ms-emerald);">${totalPorsiSemua.toLocaleString('id-ID')}</div>
-          </div>
-          <div style="background:rgba(6,10,21,0.72); padding:7px 2px; border-radius:11px; border:1px solid var(--ms-border);">
-            <div style="font-size:8.5px; color:var(--ms-text-muted); font-weight:700;">ANTAR/AMBIL</div>
-            <div style="font-size:12.5px; font-weight:800; color:#60a5fa;">${totalPengantaran}/${totalPengembalian}</div>
-          </div>
-          <div style="background:rgba(6,10,21,0.72); padding:7px 2px; border-radius:11px; border:1px solid ${totalSelisihCount > 0 ? 'rgba(244,63,94,0.45)' : 'var(--ms-border)'};">
-            <div style="font-size:8.5px; color:var(--ms-text-muted); font-weight:700;">${totalSelisihCount > 0 ? 'SELISIH' : 'CUCI'}</div>
-            <div style="font-size:13.5px; font-weight:800; color:${totalSelisihCount > 0 ? 'var(--ms-rose)' : '#2dd4bf'};">${totalSelisihCount > 0 ? `${totalSelisihCount}⚠️` : totalPencucian}</div>
-          </div>
+        <div style="font-size:13px; font-weight:800; letter-spacing:.3px; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(namaSPPG)}</div>
+        <div style="font-size:11px; opacity:.8; font-weight:600;">Jumlah Porsi</div>
+        <div style="font-size:40px; font-weight:800; letter-spacing:-1.5px; line-height:1.15;" data-angka="${totalPorsiSemua}">${totalPorsiSemua.toLocaleString('id-ID')}</div>
+        <div style="display:flex; gap:7px; margin-top:10px;">${kotak('Porsi Besar', ring.besar)}${kotak('Porsi Kecil', ring.kecil)}${kotak('Total KPM', dataPenugasan.length)}</div>
+        ${ring.lain > 0 ? `<div style="font-size:10.5px; opacity:.85; margin-top:7px;">+ ${ring.lain.toLocaleString('id-ID')} porsi Balita / Bumil / Busui</div>` : ''}
+        <div style="height:5px; border-radius:9px; background:rgba(255,255,255,0.18); margin-top:12px;"><div class="ms-bar-fill" style="height:5px; border-radius:9px; width:${progressPersen}%; background:#8ff0d0;"></div></div>
+        <div style="display:flex; justify-content:space-between; gap:6px; font-size:10.5px; margin-top:7px; opacity:.9;">
+          <span><b>${progressPersen}%</b> diproses</span><span>Antar <b>${totalPengantaran}</b></span><span>Ambil <b>${totalPengembalian}</b></span><span>Cuci <b>${totalPencucian}</b></span><span>Selisih <b>${totalSelisihCount}</b></span>
         </div>
       `;
+      if (activeTab !== 'aksi') bentoHero.style.display = 'none';
       panel.appendChild(bentoHero);
 
       // FLOATING DOCK NAVIGATION (4 TAB: WORKSPACE, DAFTAR, AI ENGINE, SISTEM)
       const dockBar = document.createElement('div');
       dockBar.className = 'ms-dock-bar';
       dockBar.innerHTML = `
-        <button class="ms-dock-btn ${activeTab === 'aksi' ? 'active' : ''}" data-tab="aksi">⚡ Kerja</button>
-        <button class="ms-dock-btn ${activeTab === 'daftar' ? 'active' : ''}" data-tab="daftar">📋 KPM (${dataPenugasan.length})</button>
-        <button class="ms-dock-btn ${activeTab === 'ai' ? 'active' : ''}" data-tab="ai">✨ AI</button>
-        <button class="ms-dock-btn ${activeTab === 'pengaturan' ? 'active' : ''}" data-tab="pengaturan">⚙️ Sistem</button>
+        <button class="ms-dock-btn ${activeTab === 'aksi' ? 'active' : ''}" data-tab="aksi">${ikonSVG('bolt', 18)}<span>Kerja</span></button>
+        <button class="ms-dock-btn ${activeTab === 'daftar' ? 'active' : ''}" data-tab="daftar">${ikonSVG('list', 18)}<span>KPM (${dataPenugasan.length})</span></button>
+        <button class="ms-dock-btn ${activeTab === 'ai' ? 'active' : ''}" data-tab="ai">${ikonSVG('spark', 18)}<span>AI</span></button>
+        <button class="ms-dock-btn ${activeTab === 'pengaturan' ? 'active' : ''}" data-tab="pengaturan">${ikonSVG('gear', 18)}<span>Sistem</span></button>
       `;
       dockBar.querySelectorAll('.ms-dock-btn').forEach((btn) => {
         btn.onclick = () => { activeTab = btn.dataset.tab; renderPanel(); };
       });
-      panel.appendChild(dockBar);
 
       const content = document.createElement('div');
       if (activeTab === 'aksi') renderTabAksi(content);
@@ -4082,17 +4369,26 @@
       else if (activeTab === 'ai') renderTabAI(content);
       else renderTabPengaturan(content);
       panel.appendChild(content);
+      animasikanPanel(panel, content, !panelLama, mobileMode);
 
       const footer = document.createElement('div');
-      footer.style.cssText = 'margin-top:12px; display:flex; justify-content:space-between; align-items:center; font-size:9.5px; color:#64748b; padding:0 4px;';
+      footer.style.cssText = 'margin-top:12px; display:flex; justify-content:space-between; align-items:center; font-size:9.5px; color:var(--ms-text-muted); padding:0 4px;';
       const syncStatusText = dapatkanAutoCloudSync()
         ? (cloudSyncState === 'syncing' ? '☁️ Syncing...' : cloudSyncState === 'error' ? '☁️ Offline' : '☁️ Auto-Sync')
         : '☁️ Manual';
       footer.innerHTML = `
-        <span>Drag header • <b style="color:#94a3b8;">Ctrl+K</b> • <span id="ms-cloud-sync-pill" style="color:var(--ms-cyan);">${syncStatusText}</span></span>
-        <span>Crafted by <b style="color:#94a3b8;">Mindspace Studio</b></span>
+        <span>Drag header • <b style="color:var(--ms-text-muted);">Ctrl+K</b> • <span id="ms-cloud-sync-pill" style="color:var(--ms-cyan);">${syncStatusText}</span></span>
+        <span>Crafted by <b style="color:var(--ms-text-muted);">Mindspace Studio</b></span>
       `;
       panel.appendChild(footer);
+      const barBawah = document.createElement('div');
+      barBawah.id = 'ms-bottom-bar';
+      if (activeTab === 'aksi' && aksiStickyEl) {
+        aksiStickyEl.style.cssText = 'display:flex; flex-direction:column; gap:7px; padding:12px 2px 8px; max-height:36vh; overflow-y:auto;';
+        barBawah.appendChild(aksiStickyEl);
+      }
+      barBawah.appendChild(dockBar);
+      panel.appendChild(barBawah);
 
       bantuAppendKeBody(panel);
     } catch (e) {
@@ -4116,7 +4412,7 @@
         <button id="ms-prev-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px;" title="KPM Sebelumnya" ${dataPenugasan.length <= 1 ? 'disabled' : ''}>◀</button>
         <button id="ms-next-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px;" title="KPM Berikutnya" ${dataPenugasan.length <= 1 ? 'disabled' : ''}>▶</button>
         <button id="ms-next-pending-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:var(--ms-emerald);" title="Lompat ke KPM Belum Diproses" ${dataPenugasan.length === 0 ? 'disabled' : ''}>⏭️</button>
-        <button id="ms-quick-wa-ai" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:#c084fc;" title="Import Jadwal WhatsApp via AI">💬 WA</button>
+        <button id="ms-quick-wa-ai" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:var(--ms-violet);" title="Import Jadwal WhatsApp via AI">💬 WA</button>
         <button id="ms-quick-add-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 8px; font-size:10px; color:var(--ms-cyan);">+ Baru</button>
       </div>
     `;
@@ -4177,26 +4473,26 @@
       detailBox.style.cssText = 'margin-top:9px; padding-top:9px; border-top:1px dashed var(--ms-border);';
       detailBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:7px;">
-          <span style="color:var(--ms-text-muted);">Kurir: <b style="color:#e2e8f0;">${escapeHtml(kpmAktif.namaKurir || '-')}</b> (${escapeHtml(kpmAktif.platNomor || '-')})</span>
+          <span style="color:var(--ms-text-muted);">Kurir: <b style="color:var(--ms-text-main);">${escapeHtml(kpmAktif.namaKurir || '-')}</b> (${escapeHtml(kpmAktif.platNomor || '-')})</span>
           <span style="font-size:10px; font-family:var(--ms-font-mono); color:var(--ms-cyan);">R${escapeHtml(kpmAktif.ritase || '1')}</span>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
-          ${pills.length > 0 ? pills.map((p) => `<span style="font-size:10px; padding:2px 7px; border-radius:6px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.22); color:#cbd5e1;">${p}</span>`).join('') : '<span style="font-size:10px; color:var(--ms-text-muted);">0 porsi terkonfigurasi</span>'}
+          ${pills.length > 0 ? pills.map((p) => `<span style="font-size:10px; padding:2px 7px; border-radius:6px; background:color-mix(in srgb, var(--ms-cyan) 10%, transparent); border:1px solid color-mix(in srgb, var(--ms-cyan) 22%, transparent); color:var(--ms-text-sub);">${p}</span>`).join('') : '<span style="font-size:10px; color:var(--ms-text-muted);">0 porsi terkonfigurasi</span>'}
           <span style="font-size:10px; padding:2px 7px; border-radius:6px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.25); color:var(--ms-amber); font-family:var(--ms-font-mono);">⏰ ${escapeHtml(kpmAktif.batasWaktu || '-')}</span>
         </div>
         ${konflikList.length > 0 ? `
-          <div style="font-size:10px; color:#fde68a; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:6px 8px; border-radius:8px; margin-bottom:7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <div style="font-size:10px; color:var(--ms-amber); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:6px 8px; border-radius:8px; margin-bottom:7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <span>🛡️ <b>Konflik:</b> ${escapeHtml(konflikList[0])}</span>
             <button id="ms-inline-ai-fix-btn" class="ms-btn ms-btn-aurora" style="padding:3px 7px; font-size:9.5px; flex-shrink:0;">✨ Fix AI</button>
           </div>
         ` : ''}
         ${selisihObj.adaSelisih ? `
-          <div style="font-size:10px; color:#fda4af; background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.35); padding:5px 8px; border-radius:8px; margin-bottom:7px;">
+          <div style="font-size:10px; color:var(--ms-rose); background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.35); padding:5px 8px; border-radius:8px; margin-bottom:7px;">
             📊 <b>Selisih Ompreng:</b> Kirim ${selisihObj.dikirim} • Kembali ${selisihObj.kembali ?? selisihObj.dikirim} (${selisihObj.selisihKembali >= 0 ? '+' : ''}${selisihObj.selisihKembali}) • Cuci ${selisihObj.dicuci ?? '-'}
-            ${kpmAktif.catatanSelisih ? `<div style="margin-top:2px; color:#fecdd3;">📝 ${escapeHtml(kpmAktif.catatanSelisih)}</div>` : ''}
+            ${kpmAktif.catatanSelisih ? `<div style="margin-top:2px; color:var(--ms-rose);">📝 ${escapeHtml(kpmAktif.catatanSelisih)}</div>` : ''}
           </div>
         ` : ''}
-        <div id="ms-status-stepper" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:rgba(6,10,21,0.65); padding:3px; border-radius:10px; border:1px solid var(--ms-border);"></div>
+        <div id="ms-status-stepper" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:var(--ms-soft); padding:3px; border-radius:10px; border:1px solid var(--ms-border);"></div>
       `;
 
       const fixBtn = detailBox.querySelector('#ms-inline-ai-fix-btn');
@@ -4217,9 +4513,9 @@
         stepBtn.className = 'ms-btn';
         stepBtn.style.cssText = `
           padding:4.5px 2px; font-size:9.5px; border-radius:7px;
-          background:${isCurrent ? 'rgba(56,189,248,0.2)' : 'transparent'};
-          border-color:${isCurrent ? 'rgba(56,189,248,0.45)' : 'transparent'};
-          color:${isCurrent ? '#fff' : 'var(--ms-text-muted)'};
+          background:${isCurrent ? 'color-mix(in srgb, var(--ms-cyan) 20%, transparent)' : 'transparent'};
+          border-color:${isCurrent ? 'color-mix(in srgb, var(--ms-cyan) 45%, transparent)' : 'transparent'};
+          color:${isCurrent ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};
         `;
         stepBtn.textContent = st.label;
         stepBtn.onclick = () => {
@@ -4245,17 +4541,17 @@
     quickModesBox.className = 'ms-bento';
     quickModesBox.style.cssText = 'padding:9px 10px; margin-bottom:10px; display:grid; grid-template-columns:repeat(2, 1fr); gap:6px;';
     quickModesBox.innerHTML = `
-      <button id="ms-tog-kurir" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${autoKurir ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.03)'}; border-color:${autoKurir ? 'rgba(56,189,248,0.45)' : 'var(--ms-border)'}; color:${autoKurir ? '#fff' : 'var(--ms-text-muted)'};">
-        <span>🛵 Kurir MBG</span><b>${autoKurir ? 'ON' : 'OFF'}</b>
+      <button id="ms-tog-kurir" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${autoKurir ? 'color-mix(in srgb, var(--ms-cyan) 18%, transparent)' : 'var(--ms-soft)'}; border-color:${autoKurir ? 'color-mix(in srgb, var(--ms-cyan) 45%, transparent)' : 'var(--ms-border)'}; color:${autoKurir ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+        <span>🛵 Kurir MBG</span><b class="ms-sw" data-on="${autoKurir ? 1 : 0}">${autoKurir ? 'ON' : 'OFF'}</b>
       </button>
-      <button id="ms-tog-jitter" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${jitterOn ? 'rgba(168,85,247,0.2)' : 'rgba(255,255,255,0.03)'}; border-color:${jitterOn ? 'rgba(168,85,247,0.48)' : 'var(--ms-border)'}; color:${jitterOn ? '#fff' : 'var(--ms-text-muted)'};">
-        <span>🎲 Jitter ±1-4m</span><b>${jitterOn ? 'ON' : 'OFF'}</b>
+      <button id="ms-tog-jitter" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${jitterOn ? 'color-mix(in srgb, var(--ms-violet) 20%, transparent)' : 'var(--ms-soft)'}; border-color:${jitterOn ? 'color-mix(in srgb, var(--ms-violet) 48%, transparent)' : 'var(--ms-border)'}; color:${jitterOn ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+        <span>🎲 Jitter ±1-4m</span><b class="ms-sw" data-on="${jitterOn ? 1 : 0}">${jitterOn ? 'ON' : 'OFF'}</b>
       </button>
-      <button id="ms-tog-realtime" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${realtimeOn ? 'rgba(14,165,233,0.2)' : 'rgba(255,255,255,0.03)'}; border-color:${realtimeOn ? 'rgba(14,165,233,0.48)' : 'var(--ms-border)'}; color:${realtimeOn ? '#fff' : 'var(--ms-text-muted)'};">
-        <span>⏱️ Jam Live</span><b>${realtimeOn ? 'ON' : 'OFF'}</b>
+      <button id="ms-tog-realtime" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${realtimeOn ? 'color-mix(in srgb, var(--ms-cyan) 20%, transparent)' : 'var(--ms-soft)'}; border-color:${realtimeOn ? 'color-mix(in srgb, var(--ms-cyan) 48%, transparent)' : 'var(--ms-border)'}; color:${realtimeOn ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+        <span>⏱️ Jam Live</span><b class="ms-sw" data-on="${realtimeOn ? 1 : 0}">${realtimeOn ? 'ON' : 'OFF'}</b>
       </button>
-      <button id="ms-tog-autosubmit" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${autoSubmitOn ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.03)'}; border-color:${autoSubmitOn ? 'rgba(16,185,129,0.48)' : 'var(--ms-border)'}; color:${autoSubmitOn ? '#fff' : 'var(--ms-text-muted)'};">
-        <span>🚀 Auto-Submit</span><b>${autoSubmitOn ? 'ON' : 'OFF'}</b>
+      <button id="ms-tog-autosubmit" class="ms-btn" style="padding:6px 8px; font-size:10px; justify-content:space-between; background:${autoSubmitOn ? 'rgba(16,185,129,0.2)' : 'var(--ms-soft)'}; border-color:${autoSubmitOn ? 'rgba(16,185,129,0.48)' : 'var(--ms-border)'}; color:${autoSubmitOn ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+        <span>🚀 Auto-Submit</span><b class="ms-sw" data-on="${autoSubmitOn ? 1 : 0}">${autoSubmitOn ? 'ON' : 'OFF'}</b>
       </button>
     `;
     quickModesBox.querySelector('#ms-tog-kurir').onclick = () => { simpanAutoKurirMBG(!autoKurir); aturCheckboxKurirMBG(); renderPanel(); };
@@ -4265,6 +4561,7 @@
     container.appendChild(quickModesBox);
 
     const halamanTugasBaru = cekHalamanTugasBaru();
+    const halamanPorsiMasal = cekHalamanPorsiMasal();
     const cekLabel = (kata) => [...document.querySelectorAll('label')].some((el) => !el.closest('#sipgn-autofill-panel') && el.offsetParent !== null && el.textContent.includes(kata));
     const adaBerangkat = cekLabel('Waktu Keberangkatan');
     const adaTiba = cekLabel('Waktu Diterima di Tujuan');
@@ -4274,6 +4571,32 @@
 
     const actionBox = document.createElement('div');
     actionBox.style.cssText = 'display:flex; flex-direction:column; gap:7px; margin-bottom:10px;';
+
+    // [FITUR BARU] Tombol Isi Porsi Semua KPM (cooking/new?step=2)
+    if (halamanPorsiMasal) {
+      const jumlahKpmBerporsi = dataPenugasan.filter((d) => hitungTotalPorsi(d) > 0).length;
+      const autoPorsiOn = dapatkanAutoPorsiStep2();
+
+      const btnPorsi = document.createElement('button');
+      btnPorsi.className = 'ms-btn ms-btn-aurora';
+      btnPorsi.style.cssText = 'width:100%; padding:11.5px; font-size:12.5px;';
+      btnPorsi.disabled = dataPenugasan.length === 0 || isAutomating;
+      btnPorsi.innerHTML = `🍱 Isi Porsi Semua KPM (${jumlahKpmBerporsi}/${dataPenugasan.length})`;
+      btnPorsi.onclick = () => isiPorsiMasalStep2();
+      actionBox.appendChild(btnPorsi);
+
+      const btnAutoPorsi = document.createElement('button');
+      btnAutoPorsi.className = 'ms-btn';
+      btnAutoPorsi.style.cssText = `width:100%; padding:7px 10px; font-size:10.5px; justify-content:space-between; background:${autoPorsiOn ? 'rgba(16,185,129,0.2)' : 'var(--ms-soft)'}; border-color:${autoPorsiOn ? 'rgba(16,185,129,0.48)' : 'var(--ms-border)'}; color:${autoPorsiOn ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};`;
+      btnAutoPorsi.innerHTML = `<span>⚡ Isi otomatis saat Langkah 2 terbuka</span><b class="ms-sw" data-on="${autoPorsiOn ? 1 : 0}">${autoPorsiOn ? 'ON' : 'OFF'}</b>`;
+      btnAutoPorsi.onclick = () => {
+        simpanAutoPorsiStep2(!autoPorsiOn);
+        porsiMasalUrlTerakhir = '';
+        tampilkanToast(`Auto-isi porsi Langkah 2 ${!autoPorsiOn ? 'diaktifkan' : 'dimatikan'}.`, 'info', 2200);
+        renderPanel();
+      };
+      actionBox.appendChild(btnAutoPorsi);
+    }
 
     if (halamanTugasBaru) {
       const btn = document.createElement('button');
@@ -4388,7 +4711,7 @@
     if (halamanTugasBaru || adaBerangkat || adaTiba || adaAmbil || adaKembali || adaCuci) {
       const btnSeq = document.createElement('button');
       btnSeq.className = 'ms-btn ms-btn-ghost';
-      btnSeq.style.cssText = 'width:100%; padding:9px; font-size:11px; border-color:rgba(56,189,248,0.35); color:var(--ms-cyan);';
+      btnSeq.style.cssText = 'width:100%; padding:9px; font-size:11px; border-color:color-mix(in srgb, var(--ms-cyan) 35%, transparent); color:var(--ms-cyan);';
       btnSeq.disabled = !kpmAktif || isAutomating;
       btnSeq.innerHTML = '🤖 Jalankan Semua Aksi Halaman Ini (Auto-Sequence)';
       btnSeq.onclick = jalankanAutoSequenceHalaman;
@@ -4398,11 +4721,21 @@
     if (actionBox.children.length === 0) {
       actionBox.innerHTML = `
         <div class="ms-bento" style="padding:14px; text-align:center; font-size:11.5px; color:var(--ms-text-muted); line-height:1.5;">
-          💡 Buka halaman <b>Tugas Baru</b> atau modal <b>Waktu/Pengambilan/Pencucian</b> pada SIPGN untuk memunculkan tombol eksekusi otomatis.
+          💡 Buka halaman <b>Tugas Baru</b>, <b>Tambah Penugasan Produksi (Langkah 2)</b>, atau modal <b>Waktu/Pengambilan/Pencucian</b> pada SIPGN untuk memunculkan tombol eksekusi otomatis.
         </div>
       `;
     }
-    container.appendChild(actionBox);
+    // Hanya satu tombol proses yang tampil sesuai tahap di halaman; berganti otomatis saat halaman berubah.
+    // (Auto-Sequence tetap tersedia lewat Command Palette: Ctrl+K)
+    let tahapTampil = false;
+    [...actionBox.querySelectorAll('button')].forEach((b) => {
+      const t = b.textContent;
+      if (t.includes('Isi otomatis saat Langkah 2')) return;
+      if (t.includes('Auto-Sequence') || tahapTampil) { b.remove(); return; }
+      tahapTampil = true;
+    });
+    [...actionBox.children].forEach((el) => { if (el.tagName === 'DIV' && !el.querySelector('button')) el.remove(); });
+    aksiStickyEl = actionBox.children.length ? actionBox : null;
 
     if (kpmAktif) {
       const timelineCard = document.createElement('div');
@@ -4414,31 +4747,60 @@
           <button id="ms-edit-active-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:var(--ms-amber);">✏️ Edit</button>
         </div>
         <div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:4px; text-align:center;">
-          <div style="background:rgba(6,10,21,0.65); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
+          <div style="background:var(--ms-soft); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
             <div style="font-size:8.5px; color:var(--ms-text-muted);">Berangkat</div>
-            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:#60a5fa;">${escapeHtml(kpmAktif.jamKeberangkatan || '--:--')}</div>
+            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:var(--ms-blue);">${escapeHtml(kpmAktif.jamKeberangkatan || '--:--')}</div>
           </div>
-          <div style="background:rgba(6,10,21,0.65); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
+          <div style="background:var(--ms-soft); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
             <div style="font-size:8.5px; color:var(--ms-text-muted);">Tiba</div>
-            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:#34d399;">${escapeHtml(kpmAktif.jamTibaTujuan || '--:--')}</div>
+            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:var(--ms-emerald);">${escapeHtml(kpmAktif.jamTibaTujuan || '--:--')}</div>
           </div>
-          <div style="background:rgba(6,10,21,0.65); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
+          <div style="background:var(--ms-soft); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
             <div style="font-size:8.5px; color:var(--ms-text-muted);">Ambil</div>
-            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:#c084fc;">${escapeHtml(kpmAktif.jamJadwalPengambilan || '--:--')}</div>
+            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:var(--ms-violet);">${escapeHtml(kpmAktif.jamJadwalPengambilan || '--:--')}</div>
           </div>
-          <div style="background:rgba(6,10,21,0.65); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
+          <div style="background:var(--ms-soft); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
             <div style="font-size:8.5px; color:var(--ms-text-muted);">Kembali</div>
             <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:var(--ms-amber);">${escapeHtml(kpmAktif.jamOmprengKembaliSPPG || '--:--')}</div>
           </div>
-          <div style="background:rgba(6,10,21,0.65); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
+          <div style="background:var(--ms-soft); padding:5px 2px; border-radius:8px; border:1px solid var(--ms-border);">
             <div style="font-size:8.5px; color:var(--ms-text-muted);">Cuci</div>
-            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:#2dd4bf;">${escapeHtml(kpmAktif.jamMulaiCuci || '--:--')}</div>
+            <div style="font-size:10.5px; font-weight:700; font-family:var(--ms-font-mono); color:var(--ms-teal);">${escapeHtml(kpmAktif.jamMulaiCuci || '--:--')}</div>
           </div>
         </div>
       `;
       timelineCard.querySelector('#ms-edit-active-kpm').onclick = () => tampilkanModalFormKPM(kpmAktif, indexTerpilih);
       container.appendChild(timelineCard);
     }
+    lengkapiTabAksi(container, selectorCard, quickModesBox, actionBox);
+  }
+
+  function lengkapiTabAksi(container, selectorCard, quickModesBox, actionBox) {
+    if (!isMobileDevice()) return;
+
+    // Handphone: aksi utama di atas, sisanya di balik "Lainnya"
+    actionBox.querySelectorAll('button').forEach((b) => { b.style.padding = '15px'; b.style.fontSize = '14px'; });
+    const more = document.createElement('button');
+    more.className = 'ms-btn ms-btn-ghost';
+    more.style.cssText = 'width:100%; padding:11px; margin-bottom:10px;';
+    more.textContent = mobileMoreOpen ? 'Sembunyikan' : 'Lainnya ···';
+    more.onclick = () => { mobileMoreOpen = !mobileMoreOpen; renderPanel(); };
+    container.insertBefore(more, quickModesBox);
+    if (!mobileMoreOpen) {
+      [...container.children].slice([...container.children].indexOf(more) + 1).forEach((el) => { el.style.display = 'none'; });
+    }
+
+    let startX = null;
+    let startY = null;
+    selectorCard.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+    selectorCard.addEventListener('touchend', (e) => {
+      if (startX === null || isAutomating) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      startX = null;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      selectorCard.querySelector(dx < 0 ? '#ms-next-kpm' : '#ms-prev-kpm')?.click();
+    }, { passive: true });
   }
 
   /* TAB 2: DAFTAR KPM, SEARCH, FILTER, SORTING, INLINE QUICK-EDIT & CSV */
@@ -4464,15 +4826,24 @@
       { id: 'pengembalian', label: '📦 Ambil' },
       { id: 'pencucian', label: '🧼 Cuci' }
     ];
+    if (isMobileDevice()) filters.splice(2, filters.length - 2, { id: 'diproses', label: 'Diproses' });
+    else if (filterStatus === 'diproses') filterStatus = 'semua';
+    const viewRow = document.createElement('div');
+    viewRow.className = 'ms-seg';
+    viewRow.innerHTML = [['daftar', 'Daftar'], ['linimasa', 'Linimasa'], ['ritase', 'Per Ritase'], ['kurir', 'Per Kurir']]
+      .map(([id, label]) => `<button data-view="${id}" class="${kpmViewMode === id ? 'on' : ''}">${label}</button>`).join('');
+    viewRow.querySelectorAll('button').forEach((b) => { b.onclick = () => { kpmViewMode = b.dataset.view; renderPanel(); }; });
+    toolbar.appendChild(viewRow);
+
     filters.forEach((f) => {
       const btn = document.createElement('button');
       btn.className = 'ms-btn';
       const active = filterStatus === f.id;
       btn.style.cssText = `
         flex:1; padding:5px 2px; font-size:9.5px; border-radius:8px;
-        background:${active ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.03)'};
-        border-color:${active ? 'rgba(56,189,248,0.5)' : 'var(--ms-border)'};
-        color:${active ? '#fff' : 'var(--ms-text-muted)'};
+        background:${active ? 'color-mix(in srgb, var(--ms-cyan) 22%, transparent)' : 'var(--ms-soft)'};
+        border-color:${active ? 'color-mix(in srgb, var(--ms-cyan) 50%, transparent)' : 'var(--ms-border)'};
+        color:${active ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};
       `;
       btn.textContent = f.label;
       btn.onclick = () => { filterStatus = f.id; renderPanel(); };
@@ -4514,13 +4885,13 @@
 
     const listWrap = document.createElement('div');
     listWrap.className = 'ms-scroll';
-    listWrap.style.cssText = 'max-height: 295px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;';
+    listWrap.style.cssText = 'max-height: 44vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;';
 
     let filtered = dataPenugasan
       .map((item, originalIdx) => ({ item, originalIdx }))
       .filter(({ item }) => {
         const matchSearch = !searchQuery || String(item.sekolah || '').toLowerCase().includes(searchQuery.toLowerCase()) || (item.namaKurir || '').toLowerCase().includes(searchQuery.toLowerCase());
-        const matchFilter = filterStatus === 'semua' || (item.statusProses || 'belum') === filterStatus;
+        const matchFilter = filterStatus === 'semua' || (filterStatus === 'diproses' ? (item.statusProses || 'belum') !== 'belum' : (item.statusProses || 'belum') === filterStatus);
         return matchSearch && matchFilter;
       });
 
@@ -4532,6 +4903,11 @@
       filtered.sort((a, b) => Number(a.item.ritase || 1) - Number(b.item.ritase || 1));
     }
 
+    const kunciGrup = (item) => kpmViewMode === 'ritase' ? `Ritase ${item.ritase || '1'}` : kpmViewMode === 'kurir' ? (item.namaKurir || 'Tanpa kurir') : '';
+    if (kpmViewMode === 'linimasa') filtered.sort((a, b) => String(a.item.batasWaktu || '99').padStart(5, '0').localeCompare(String(b.item.batasWaktu || '99').padStart(5, '0')));
+    else if (kpmViewMode !== 'daftar') filtered.sort((a, b) => kunciGrup(a.item).localeCompare(kunciGrup(b.item), 'id', { numeric: true }));
+    let grupSebelumnya = null;
+
     if (filtered.length === 0) {
       listWrap.innerHTML = `<div class="ms-bento" style="padding:20px; text-align:center; font-size:11.5px; color:var(--ms-text-muted);">Tidak ada data KPM yang cocok.</div>`;
     } else {
@@ -4540,19 +4916,29 @@
         const isInlineEditing = inlineEditIdx === originalIdx;
         const selisihObj = hitungSelisihOmpreng(item);
 
+        const grup = kunciGrup(item);
+        if (grup && grup !== grupSebelumnya) {
+          grupSebelumnya = grup;
+          const anggota = filtered.filter((x) => kunciGrup(x.item) === grup);
+          const judul = document.createElement('div');
+          judul.style.cssText = 'font-size:10.5px; font-weight:800; color:var(--ms-text-muted); padding:5px 4px 0; display:flex; justify-content:space-between;';
+          judul.innerHTML = `<span>${escapeHtml(grup)}</span><span>${anggota.length} KPM • ${anggota.reduce((a, x) => a + hitungTotalPorsi(x.item), 0)} porsi</span>`;
+          listWrap.appendChild(judul);
+        }
+
         const card = document.createElement('div');
         card.className = 'ms-bento';
         card.style.cssText = `
-          padding: 9px 11px; cursor: pointer;
+          padding: 11px 12px; cursor: pointer; flex-shrink: 0;
           border-color: ${isSelected ? 'var(--ms-cyan)' : selisihObj.adaSelisih ? 'rgba(244,63,94,0.4)' : 'var(--ms-border)'};
-          background: ${isSelected ? 'rgba(56,189,248,0.12)' : 'var(--ms-bg-bento)'};
+          background: ${isSelected ? 'color-mix(in srgb, var(--ms-cyan) 12%, transparent)' : 'var(--ms-bg-bento)'};
         `;
 
         const statusIkon = item.statusProses === 'pengantaran' ? '🚚' : item.statusProses === 'pengembalian' ? '📦' : item.statusProses === 'pencucian' ? '🧼' : '⚪';
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <div style="overflow:hidden; flex:1;" class="ms-select-kpm-area">
-              <div style="font-size:12px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              <div style="font-size:12px; font-weight:700; color:var(--ms-text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                 ${statusIkon} ${escapeHtml(item.sekolah)} ${selisihObj.adaSelisih ? '<span style="color:var(--ms-rose); font-size:10px;">⚠️</span>' : ''}
               </div>
               <div style="font-size:10px; color:var(--ms-text-muted); margin-top:2px;">
@@ -4792,7 +5178,7 @@
         <span style="font-size:11px; font-weight:800; font-family:var(--ms-font-mono); color:var(--ms-cyan);">v${escapeHtml(CURRENT_VERSION)}</span>
       </div>
       ${availableUpdateRelease ? `
-        <div style="font-size:11.5px; color:#34d399; font-weight:700; margin-bottom:8px;">
+        <div style="font-size:11.5px; color:var(--ms-emerald); font-weight:700; margin-bottom:8px;">
           ✨ Tersedia versi terbaru: <b>v${escapeHtml(availableUpdateRelease.version)}</b>
         </div>
         <div style="display:flex; gap:6px;">
@@ -4830,7 +5216,7 @@
       <div style="font-size:10px; font-weight:700; color:var(--ms-cyan); text-transform:uppercase; margin-bottom:8px;">🔐 Lisensi & Vault Perangkat</div>
       <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:5px;">
         <span style="color:var(--ms-text-muted);">Akun MindHUB:</span>
-        <b style="color:#f8fafc;">@${escapeHtml(authUser?.username || 'User')}</b>
+        <b style="color:var(--ms-text-main);">@${escapeHtml(authUser?.username || 'User')}</b>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:5px;">
         <span style="color:var(--ms-text-muted);">Device ID:</span>
@@ -4868,7 +5254,46 @@
       };
       linkSlot.appendChild(btnLink);
     }
-    container.appendChild(licCard);
+    const hariAktif = sisaHari !== null ? Math.max(0, sisaHari) : null;
+    const akunHero = document.createElement('div');
+    akunHero.className = 'ms-bento';
+    akunHero.style.cssText = 'padding:18px; margin-bottom:10px; border:0; color:#fff; background:var(--ms-hero); background-size:180% 180%; animation:msBreath 14s ease-in-out infinite; box-shadow:0 24px 40px -22px var(--ms-cyan);';
+    akunHero.innerHTML = `
+      <div style="font-size:11px; opacity:.8;">Masa aktif lisensi</div>
+      <div style="font-size:34px; font-weight:800; letter-spacing:-1px;">${hariAktif === null ? '-' : `${hariAktif} hari`}</div>
+      <div style="font-size:11.5px; opacity:.88;">Berakhir ${expStr} • v${escapeHtml(CURRENT_VERSION)}</div>`;
+    const voucherRow = document.createElement('div');
+    voucherRow.style.cssText = 'display:flex; gap:6px; margin-top:8px;';
+    voucherRow.innerHTML = `<input class="ms-input" placeholder="KODE VOUCHER" aria-label="Kode voucher"><button class="ms-btn ms-btn-aurora" style="padding:0 16px;">Klaim</button>`;
+    voucherRow.querySelector('button').onclick = (e) => klaimVoucherDariPanel(voucherRow.querySelector('input'), e.currentTarget);
+    const btnKeluar = document.createElement('button');
+    btnKeluar.className = 'ms-btn ms-btn-danger';
+    btnKeluar.style.cssText = 'width:100%; padding:9px; margin-top:8px;';
+    btnKeluar.textContent = 'Keluar dari akun';
+    btnKeluar.onclick = keluarDariAkun;
+    licCard.append(voucherRow, btnKeluar);
+
+    const pref = dapatkanUiPref();
+    const tampilanCard = document.createElement('div');
+    tampilanCard.className = 'ms-bento';
+    tampilanCard.style.cssText = 'padding:12px; margin-bottom:10px; display:flex; flex-direction:column; gap:8px;';
+    const warna = { ungu: '#5557ea', hijau: '#0b8f6b', merah: '#d6406c', emas: '#b87400' };
+    tampilanCard.innerHTML = `
+      <div style="font-size:10px; font-weight:700; color:var(--ms-text-muted); text-transform:uppercase;">Tampilan</div>
+      <div class="ms-seg">${['terang', 'gelap', 'otomatis'].map((t) => `<button data-tema="${t}" class="${pref.tema === t ? 'on' : ''}" style="text-transform:capitalize;">${t}</button>`).join('')}</div>
+      <div class="ms-seg">${[[false, 'Lega'], [true, 'Ringkas']].map(([v, t]) => `<button data-padat="${v ? 1 : 0}" class="${pref.padat === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700;">Warna aksen<span style="display:flex; gap:9px;">${Object.entries(warna).map(([k, c]) => `<button data-aksen="${k}" aria-label="Aksen ${k}" style="width:22px; height:22px; border-radius:50%; border:0; padding:0; cursor:pointer; background:${c}; outline:${pref.aksen === k ? '2px solid var(--ms-text-main)' : '0'}; outline-offset:2px;"></button>`).join('')}</span></div>`;
+    tampilanCard.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.tema) simpanUiPref({ tema: b.dataset.tema });
+        else if (b.dataset.aksen) simpanUiPref({ aksen: b.dataset.aksen });
+        else simpanUiPref({ padat: b.dataset.padat === '1' });
+        renderPanel();
+      };
+    });
+
+    container.prepend(akunHero, licCard);
+    container.appendChild(tampilanCard);
 
     const speedCard = document.createElement('div');
     speedCard.className = 'ms-bento';
@@ -4894,18 +5319,22 @@
     const isAutoAdvance = dapatkanAutoAdvance();
     const isAutoSync = dapatkanAutoCloudSync();
     const isAiHeal = dapatkanAiAutoHeal();
+    const isAutoPorsi = dapatkanAutoPorsiStep2();
 
     autoCard.innerHTML = `
       <div style="font-size:10px; font-weight:700; color:var(--ms-text-muted); text-transform:uppercase; margin-bottom:8px;">Otomatisasi Alur, AI & Armada</div>
       <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
-        <button id="ms-set-auto-advance" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAutoAdvance ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.03)'}; border-color:${isAutoAdvance ? 'rgba(56,189,248,0.4)' : 'var(--ms-border)'}; color:${isAutoAdvance ? '#fff' : 'var(--ms-text-muted)'};">
-          <span>⏭️ Auto-Advance ke KPM Berikutnya</span><b>${isAutoAdvance ? 'AKTIF' : 'MATI'}</b>
+        <button id="ms-set-auto-advance" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAutoAdvance ? 'color-mix(in srgb, var(--ms-cyan) 16%, transparent)' : 'var(--ms-soft)'}; border-color:${isAutoAdvance ? 'color-mix(in srgb, var(--ms-cyan) 40%, transparent)' : 'var(--ms-border)'}; color:${isAutoAdvance ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+          <span>⏭️ Auto-Advance ke KPM Berikutnya</span><b class="ms-sw" data-on="${isAutoAdvance ? 1 : 0}">${isAutoAdvance ? 'AKTIF' : 'MATI'}</b>
         </button>
-        <button id="ms-set-ai-heal" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAiHeal ? 'rgba(168,85,247,0.18)' : 'rgba(255,255,255,0.03)'}; border-color:${isAiHeal ? 'rgba(168,85,247,0.45)' : 'var(--ms-border)'}; color:${isAiHeal ? '#fff' : 'var(--ms-text-muted)'};">
-          <span>🧠 AI Fuzzy DOM Selector (Auto-Heal)</span><b>${isAiHeal ? 'AKTIF' : 'MATI'}</b>
+        <button id="ms-set-auto-porsi" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAutoPorsi ? 'rgba(16,185,129,0.16)' : 'var(--ms-soft)'}; border-color:${isAutoPorsi ? 'rgba(16,185,129,0.4)' : 'var(--ms-border)'}; color:${isAutoPorsi ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+          <span>🍱 Auto-Isi Porsi saat Langkah 2 Terbuka</span><b class="ms-sw" data-on="${isAutoPorsi ? 1 : 0}">${isAutoPorsi ? 'AKTIF' : 'MATI'}</b>
         </button>
-        <button id="ms-set-auto-sync" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAutoSync ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.03)'}; border-color:${isAutoSync ? 'rgba(16,185,129,0.4)' : 'var(--ms-border)'}; color:${isAutoSync ? '#fff' : 'var(--ms-text-muted)'};">
-          <span>☁️ Auto-Save Cloud Sync (Realtime)</span><b>${isAutoSync ? 'AKTIF' : 'MATI'}</b>
+        <button id="ms-set-ai-heal" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAiHeal ? 'color-mix(in srgb, var(--ms-violet) 18%, transparent)' : 'var(--ms-soft)'}; border-color:${isAiHeal ? 'color-mix(in srgb, var(--ms-violet) 45%, transparent)' : 'var(--ms-border)'}; color:${isAiHeal ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+          <span>🧠 AI Fuzzy DOM Selector (Auto-Heal)</span><b class="ms-sw" data-on="${isAiHeal ? 1 : 0}">${isAiHeal ? 'AKTIF' : 'MATI'}</b>
+        </button>
+        <button id="ms-set-auto-sync" class="ms-btn" style="width:100%; padding:8px 10px; justify-content:space-between; background:${isAutoSync ? 'rgba(16,185,129,0.16)' : 'var(--ms-soft)'}; border-color:${isAutoSync ? 'rgba(16,185,129,0.4)' : 'var(--ms-border)'}; color:${isAutoSync ? 'var(--ms-text-main)' : 'var(--ms-text-muted)'};">
+          <span>☁️ Auto-Save Cloud Sync (Realtime)</span><b class="ms-sw" data-on="${isAutoSync ? 1 : 0}">${isAutoSync ? 'AKTIF' : 'MATI'}</b>
         </button>
       </div>
       <button id="ms-open-fleet-master" class="ms-btn ms-btn-ghost" style="width:100%; padding:8px; color:var(--ms-cyan);">🚚 Kelola Master Kurir & Armada (${muatMasterArmada().length})</button>
@@ -4913,6 +5342,12 @@
     autoCard.querySelector('#ms-set-auto-advance').onclick = () => {
       simpanAutoAdvance(!isAutoAdvance);
       tampilkanToast(`Auto-Advance KPM ${!isAutoAdvance ? 'diaktifkan' : 'dimatikan'}.`, 'info');
+      renderPanel();
+    };
+    autoCard.querySelector('#ms-set-auto-porsi').onclick = () => {
+      simpanAutoPorsiStep2(!isAutoPorsi);
+      porsiMasalUrlTerakhir = '';
+      tampilkanToast(`Auto-isi porsi Langkah 2 ${!isAutoPorsi ? 'diaktifkan' : 'dimatikan'}.`, 'info');
       renderPanel();
     };
     autoCard.querySelector('#ms-set-ai-heal').onclick = () => {
@@ -5009,6 +5444,21 @@
     catatAktivitas('Memuat ulang vault data KPM', 'info');
   }
 
+  // Auto-isi porsi Langkah 2 (hanya jika toggle aktif; sekali per URL)
+  async function jalankanAutoPorsiStep2JikaPerlu() {
+    if (!cekHalamanPorsiMasal() || !dapatkanAutoPorsiStep2()) return;
+    if (isAutomating || porsiMasalUrlTerakhir === location.href) return;
+
+    // Tunggu kartu KPM pertama muncul (halaman step 2 selesai render)
+    const pertama = dataPenugasan.find((d) => hitungTotalPorsi(d) > 0);
+    if (!pertama) return;
+    const siap = await tungguElemen(() => cariKartuKPM(pertama.sekolah), 4000, 250);
+    if (!siap || !cekHalamanPorsiMasal() || isAutomating) return;
+
+    porsiMasalUrlTerakhir = location.href;
+    await isiPorsiMasalStep2(true);
+  }
+
   function mulaiJalankanSkrip() {
     isScriptInitialized = true;
     muatUlangStateLokal();
@@ -5016,6 +5466,7 @@
     if (cekHalamanTugasBaru()) aturCheckboxKurirMBG();
     mulaiPemantauStatusRealTime();
     setTimeout(() => { cekUpdateAplikasiInApp(); }, 1800);
+    setTimeout(() => { jalankanAutoPorsiStep2JikaPerlu(); }, 900);
 
     if (!pemantauHalamanAktif) {
       pemantauHalamanAktif = true;
@@ -5040,6 +5491,7 @@
             if (!isAutomating && !document.getElementById('sipgn-kpm-form-modal')) {
               if (cekHalamanTugasBaru()) aturCheckboxKurirMBG();
               renderPanel();
+              jalankanAutoPorsiStep2JikaPerlu();
             }
           }, 250);
         }
@@ -5098,6 +5550,7 @@
         const devId = dapatkanDeviceID();
         overlayLink.innerHTML = `
           <div class="ms-aurora-shell ms-modal-box" style="padding: 26px 22px; border-radius: 24px; width: 410px; max-width: 92vw; text-align: center;">
+            ${htmlLangkah(1)}
             <div style="font-size: 32px; margin-bottom: 10px;">🔗</div>
             <h3 style="margin: 0 0 6px; font-size: 17px; font-weight: 800;">Aktivasi Perangkat Baru</h3>
             <p style="font-size: 12px; color: var(--ms-text-muted); margin: 0 0 14px; line-height: 1.5;">

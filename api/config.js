@@ -449,6 +449,44 @@ async function aActivity(req, body, sb, auth) {
   return { status: 200, body: { success: true, activity: data || [] } };
 }
 
+
+// ---------- AVATAR & RELEASE (menggantikan akses anon langsung dari browser) ----------
+async function aUpdateAvatar(req, body, sb, auth) {
+  const img = String(body.avatar || body.avatar_url || '');
+  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(img)) throw new ApiError(400, 'VALIDATION', 'Format gambar tidak valid.');
+  if (img.length > 400 * 1024) throw new ApiError(413, 'TOO_LARGE', 'Ukuran gambar terlalu besar (maks ~300 KB).');
+  const { error } = await sb.from('user_accounts').update({ avatar_url: img }).eq('id', auth.sub);
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan avatar.');
+  return { status: 200, body: { success: true, message: 'Avatar tersimpan.' } };
+}
+
+async function requireRole(sb, auth, roles) {
+  const user = await getUserById(sb, auth.sub);
+  if (!roles.includes(roleOf(user))) throw new ApiError(403, 'FORBIDDEN', 'Akses ditolak untuk peran akun ini.');
+  return user;
+}
+
+async function aReleaseGet(req, body, sb, auth) {
+  await requireRole(sb, auth, ['developer', 'admin']);
+  const { data, error } = await sb.from('releases').select('id,version,download_url,changelog,updated_at').order('id', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat data rilis.');
+  return { status: 200, body: { success: true, release: data || null } };
+}
+
+async function aReleaseSave(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['developer']);
+  const version = cleanStr(body.version, 40), download_url = cleanStr(body.download_url, 500), changelog = cleanStr(body.changelog, 8000);
+  if (!version || !/^https?:\/\//i.test(download_url)) throw new ApiError(400, 'VALIDATION', 'Versi dan URL unduhan (http/https) wajib diisi.');
+  const now = new Date().toISOString();
+  const { data: ex } = await sb.from('releases').select('id').order('id', { ascending: false }).limit(1).maybeSingle();
+  let id = ex?.id, err;
+  if (id) ({ error: err } = await sb.from('releases').update({ version, download_url, changelog, updated_at: now }).eq('id', id));
+  else { const r = await sb.from('releases').insert({ version, download_url, changelog, created_at: now, updated_at: now }).select('id').single(); err = r.error; id = r.data?.id; }
+  if (err) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan rilis.');
+  await logActivity(sb, req, user.id, 'release_published', { version });
+  return { status: 200, body: { success: true, message: 'Rilis dipublikasikan.', id } };
+}
+
 // ============================================================
 // ROUTER
 // ============================================================
@@ -460,7 +498,8 @@ const AUTH_ACTIONS = {
   me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity,
   change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
   change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,
-  link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel
+  link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel,
+  update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave
 };
 const REMOVED = ['send_verification_email', 'send_reset_password_email'];
 

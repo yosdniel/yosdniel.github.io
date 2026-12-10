@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -63,6 +63,10 @@ r=await call('POST',{action:'link_device',device_id:'DEVNEW01'},tok);ok('link de
 await call('POST',{action:'link_device',device_id:'DEVNEW02'},tok);
 r=await call('POST',{action:'link_device',device_id:'DEVNEW03'},tok);ok('batas 3 device 400 DEVICE_LIMIT',r.status===400&&r.code==='DEVICE_LIMIT');
 r=await call('POST',{action:'device_label',device_id:'DEVA0001',label:'Laptop Dapur'},tok);ok('label perangkat',r.success);
+r=await call('POST',{action:'update_avatar',avatar:'data:image/png;base64,AAAA'},tok);ok('avatar valid tersimpan',r.success);
+r=await call('POST',{action:'update_avatar',avatar:'http://evil/x.png'},tok);ok('avatar non-data-url ditolak',r.status===400);
+r=await call('POST',{action:'release_save',version:'1.0',download_url:'https://x.id/a.js'},tok);ok('release_save user biasa 403',r.status===403);
+r=await call('POST',{action:'release_get'},tok);ok('release_get user biasa 403',r.status===403);
 r=await call('POST',{action:'list_devices'},tok);ok('list_devices bawa label',r.devices.find(d=>d.device_id==='DEVA0001').label==='Laptop Dapur');
 r=await call('POST',{action:'unlink_device',device_id:'DEVNEW02'},tok);ok('unlink ok',r.success&&r.device_ids.length===2);
 r=await call('POST',{action:'activity'},tok);ok('log aktivitas terisi',r.success&&r.activity.length>=3);

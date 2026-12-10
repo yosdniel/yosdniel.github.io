@@ -1,0 +1,112 @@
+import crypto from 'crypto';
+import nodemailer from 'nodemailer';
+process.env.SUPABASE_URL='http://sb.test';process.env.SUPABASE_SERVICE_ROLE_KEY='k';process.env.JWT_SECRET='test-secret-test-secret';
+process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
+const mails=[];
+nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
+// ---- fake PostgREST ----
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[]};let seq=1;
+const uuid=()=>crypto.randomUUID();
+const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
+ for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
+const match=(r,[k,op,v])=>{const x=r[k];switch(op){case'eq':return String(x)===v;case'neq':return String(x)!==v;case'is':return v==='null'?x==null:x!=null;case'gt':return x>v;case'gte':return x>=v;case'in':return v.replace(/^\(|\)$/g,'').split(',').map(s=>s.replace(/"/g,'')).includes(String(x));default:return true}};
+globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb.test'))throw new Error('net '+url);
+ const {t,f,order,limit}=parse(url);const tab=T[t];const m=o.method||'GET';const HH=new Headers(o.headers||{});const pref=HH.get('prefer')||'';
+ const R=(data,code=200,extra={})=>new Response(JSON.stringify(data),{status:code,headers:{'content-type':'application/json',...extra}});
+ if(!tab)return R({code:'42P01',message:'relation does not exist'},404);
+ let rows=tab.filter(r=>f.every(x=>match(r,x)));
+ if(m==='GET'||m==='HEAD'){if(order){const[c,d]=order.split('.');rows=[...rows].sort((a,b)=>(a[c]>b[c]?1:-1)*(d==='desc'?-1:1))}
+  const total=rows.length;if(limit)rows=rows.slice(0,limit);
+  const h={'content-range':`0-${Math.max(total-1,0)}/${total}`};
+  if(m==='HEAD')return new Response(null,{status:200,headers:h});
+  const single=(HH.get('accept')||'').includes('vnd.pgrst.object');
+  return R(single?(rows[0]??null):rows,single&&!rows.length?406:200,h)}
+ const body=o.body?JSON.parse(o.body):null;
+ if(m==='POST'){const arr=Array.isArray(body)?body:[body];const out=[];for(const b of arr){
+   if(pref.includes('merge-duplicates')){const ex=tab.find(r=>r.user_id===b.user_id&&r.device_id===b.device_id);if(ex){Object.assign(ex,b);out.push(ex);continue}}
+   const r={...b};if(!r.id&&t!=='user_devices'){r.id=['auth_otps','auth_sessions','licenses','user_accounts'].includes(t)?uuid():seq++}if(!r.created_at)r.created_at=new Date().toISOString();
+   if(t==='user_accounts'){r.device_ids=r.device_ids||[];r.device_id=r.device_id||null}if(t==='auth_otps'){r.attempts=r.attempts||0;r.consumed_at=r.consumed_at||null}if(t==='auth_sessions'){r.revoked_at=null;r.last_used_at=r.created_at}
+   tab.push(r);out.push(r)}
+  return R(pref.includes('return=representation')?out:null,201)}
+ if(m==='PATCH'){rows.forEach(r=>Object.assign(r,body));return R(pref.includes('return=representation')?rows:null,200)}
+ if(m==='DELETE'){for(const r of rows)tab.splice(tab.indexOf(r),1);return R(null,204)}
+ return R(null,200)};
+const {default:h}=await import('../api/config.js');
+let ip=1;const call=async(method,body,tok,q={},origin)=>{let out;const hd={'x-forwarded-for':'9.9.9.'+ip};if(tok)hd.authorization='Bearer '+tok;if(origin)hd.origin=origin;const heads={};
+ const res={s:200,setHeader(k,v){heads[k]=v},status(c){this.s=c;return this},json(d){out={status:this.s,heads,...d};return this},end(){out={status:this.s,heads}}};
+ await h({method,query:q,body,headers:hd},res);return out};
+const R=[];const ok=(n,c)=>R.push((c?'PASS ':'FAIL ')+n);
+const lastCode=()=>mails.at(-1).text.match(/\b(\d{6})\b/)[1];
+const SALT='MINDSTUDIO2026',sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+let r;
+r=await call('POST',{action:'register',username:'Bad Name',email:'x',password:'a'});ok('register validasi gagal 400',r.status===400);
+r=await call('POST',{action:'register',username:'budi',email:'budi@x.id',password:'abcdefgh'});ok('password tanpa angka ditolak',r.status===400&&r.code==='WEAK_PASSWORD');
+r=await call('POST',{action:'register',username:'budi',email:'budi@x.id',password:'Rahasia123'});ok('register ok + email OTP terkirim',r.success&&mails.length===1&&/Kode Verifikasi/.test(mails[0].subject));
+r=await call('POST',{action:'register',username:'budi',email:'lain@x.id',password:'Rahasia123'});ok('username ganda 409',r.status===409);
+r=await call('POST',{action:'login',username:'budi',password:'Rahasia123'});ok('login belum verifikasi => 403 EMAIL_NOT_VERIFIED',r.status===403&&r.code==='EMAIL_NOT_VERIFIED');
+r=await call('POST',{action:'login',username:'budi',password:'salahsalah1'});ok('belum verifikasi + password salah => 401 (tidak bocor)',r.status===401);
+r=await call('POST',{action:'verify_email',email:'budi@x.id',code:'000000'});ok('OTP salah 400',r.status===400&&r.code==='OTP_INVALID');
+r=await call('POST',{action:'resend_verification',email:'budi@x.id'});ok('kirim ulang <60 dtk ditahan/disamarkan 429',r.status===429||r.success);
+T.auth_otps.forEach(o=>o.created_at=new Date(Date.now()-120000).toISOString());
+const vcode=lastCode();r=await call('POST',{action:'verify_email',email:'budi@x.id',code:vcode});ok('verifikasi email ok',r.success);
+ok('email selamat datang terkirim',/Akun MindHUB Anda Aktif/.test(mails.at(-1).subject));
+r=await call('POST',{action:'verify_email',email:'budi@x.id',code:vcode});ok('OTP sekali pakai',r.status===400);
+const lic={id:uuid(),device_id:'DEVA0001',user_id:null,status:'active',exp_date:'2030-01-01'};T.licenses.push(lic,{id:uuid(),device_id:'DEVB0001',user_id:'orang-lain',status:'active'});
+r=await call('POST',{action:'login',username:'budi',password:'Rahasia123',device_id:'DEVA0001'});ok('login ok + token + refresh + user',r.success&&r.token&&r.refresh_token&&r.user.username==='budi');
+ok('device ikut tertaut & lisensi dimiliki',r.user.device_ids.includes('DEVA0001')&&String(lic.user_id)===String(T.user_accounts[0].id));
+ok('email keamanan perangkat baru',mails.some(m=>/Perangkat baru/.test(m.subject)));
+const tok=r.token,rt=r.refresh_token;
+r=await call('POST',{action:'me'},tok);ok('me: profil + status perangkat',r.success&&r.devices[0].status==='active'&&r.devices[0].days_left>0);
+r=await call('POST',{action:'me'},null);ok('me tanpa token 401',r.status===401);
+r=await call('POST',{action:'link_device',device_id:'DEVB0001'},tok);ok('rebut device milik akun lain ditolak 409',r.status===409&&r.code==='DEVICE_OWNED');
+r=await call('POST',{action:'link_device',device_id:'DEVNEW01'},tok);ok('link device baru ok (buat lisensi inactive)',r.success&&r.device_ids.length===2);
+await call('POST',{action:'link_device',device_id:'DEVNEW02'},tok);
+r=await call('POST',{action:'link_device',device_id:'DEVNEW03'},tok);ok('batas 3 device 400 DEVICE_LIMIT',r.status===400&&r.code==='DEVICE_LIMIT');
+r=await call('POST',{action:'device_label',device_id:'DEVA0001',label:'Laptop Dapur'},tok);ok('label perangkat',r.success);
+r=await call('POST',{action:'list_devices'},tok);ok('list_devices bawa label',r.devices.find(d=>d.device_id==='DEVA0001').label==='Laptop Dapur');
+r=await call('POST',{action:'unlink_device',device_id:'DEVNEW02'},tok);ok('unlink ok',r.success&&r.device_ids.length===2);
+r=await call('POST',{action:'activity'},tok);ok('log aktivitas terisi',r.success&&r.activity.length>=3);
+r=await call('POST',{action:'refresh',refresh_token:rt});ok('refresh: token baru + refresh dirotasi',r.success&&r.token&&r.refresh_token&&r.refresh_token!==rt);
+const rt2=r.refresh_token;
+r=await call('POST',{action:'refresh',refresh_token:rt});ok('refresh lama tidak bisa dipakai lagi',r.status===401);
+r=await call('POST',{action:'change_password_otp',old_password:'salah12345',new_password:'BaruBaru123'},tok);ok('ganti password: password lama salah 400',r.status===400);
+T.auth_otps.forEach(o=>o.created_at=new Date(Date.now()-120000).toISOString());
+r=await call('POST',{action:'change_password_otp',old_password:'Rahasia123',new_password:'BaruBaru123'},tok);ok('ganti password: OTP terkirim',r.success);
+r=await call('POST',{action:'change_password',code:lastCode(),new_password:'BaruBaru123'},tok);ok('ganti password ok',r.success);
+ok('email keamanan password diubah',/Password akun MindHUB/.test(mails.at(-1).subject));
+r=await call('POST',{action:'me'},tok);ok('sesi saat ini tetap valid',r.success);
+r=await call('POST',{action:'login',username:'budi',password:'BaruBaru123'});ok('login password baru ok',r.success);
+const tokB=r.token;
+r=await call('POST',{action:'logout'},tokB);ok('logout ok',r.success);
+r=await call('POST',{action:'me'},tokB);ok('token setelah logout dicabut 401',r.status===401&&r.code==='SESSION_REVOKED');
+r=await call('POST',{action:'forgot_password',email:'tidak@ada.id'});ok('lupa password email tak terdaftar: respons sama (anti-enumerasi)',r.success&&r.message.startsWith('Jika email'));
+const nm=mails.length;
+T.auth_otps.forEach(o=>o.created_at=new Date(Date.now()-120000).toISOString());
+r=await call('POST',{action:'forgot_password',email:'budi@x.id'});ok('lupa password terdaftar: email reset terkirim',r.success&&mails.length===nm+1&&/Reset/.test(mails.at(-1).subject));
+const code=lastCode();
+r=await call('POST',{action:'reset_password',email:'budi@x.id',code,new_password:'Pulih12345'});ok('reset password ok',r.success);
+r=await call('POST',{action:'me'},tok);ok('semua sesi lama dicabut setelah reset',r.status===401);
+r=await call('POST',{action:'login',username:'budi',password:'Pulih12345'});ok('login pakai password hasil reset',r.success);
+// brute force
+for(let i=0;i<5;i++)await call('POST',{action:'login',username:'budi',password:'ngasal'+i});
+r=await call('POST',{action:'login',username:'budi',password:'Pulih12345'});ok('lockout setelah 5 gagal => 429',r.status===429&&r.code==='RATE_LIMITED');
+T.auth_attempts.length=0;
+// OTP brute force
+T.auth_otps.forEach(o=>o.created_at=new Date(Date.now()-120000).toISOString());
+await call('POST',{action:'forgot_password',email:'budi@x.id'});ip++;
+for(let i=0;i<5;i++)await call('POST',{action:'reset_password',email:'budi@x.id',code:'11111'+i,new_password:'Zzzzzz1234'});
+r=await call('POST',{action:'reset_password',email:'budi@x.id',code:lastCode(),new_password:'Zzzzzz1234'});ok('OTP terkunci setelah 5 salah',r.status===429&&r.code==='OTP_LOCKED');
+// legacy hash upgrade
+T.user_accounts.push({id:uuid(),uuid:'123456',username:'lama',email:'lama@x.id',password_hash:sha('Lama12345'),role:'user',email_verified:true});
+r=await call('POST',{action:'login',username:'lama',password:'Lama12345'});ok('hash lama tanpa salt masih bisa login',r.success);
+ok('hash di-upgrade ke format kanonik',T.user_accounts.at(-1).password_hash===sha('Lama12345'+SALT));
+T.user_accounts.push({id:uuid(),uuid:'654321',username:'polos',email:'p@x.id',password_hash:'plain1234',role:'user',email_verified:true});
+r=await call('POST',{action:'login',username:'polos',password:'plain1234'});ok('teks polos lama login + di-upgrade',r.success&&T.user_accounts.at(-1).password_hash===sha('plain1234'+SALT));
+r=await call('POST',{action:'login',username:'%',password:'x'});ok('wildcard % tidak cocok ke akun mana pun',r.status===401);
+r=await call('POST',{action:'send_verification_email',to:'korban@x.id',code:'123456'});ok('action kirim-email-terbuka dihapus (410)',r.status===410);
+r=await call('POST',{action:'ngawur'});ok('action tak dikenal 400',r.status===400);
+r=await call('GET',null,null,{});ok('GET config publik tanpa SMTP',r.success&&r.supabaseUrl&&!r.smtp);
+r=await call('GET',null,null,{health:'deep'});ok('health deep',r.status===200&&r.checks.database==='ok'&&r.checks.table_auth_otps==='ok');
+r=await call('OPTIONS',null,null,{},'https://evil.example');ok('CORS: origin asing tidak diizinkan',!r.heads['Access-Control-Allow-Origin']);
+r=await call('OPTIONS',null,null,{},'https://mindspace-id.vercel.app');ok('CORS: origin portal diizinkan',r.heads['Access-Control-Allow-Origin']==='https://mindspace-id.vercel.app');
+console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

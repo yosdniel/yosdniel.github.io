@@ -1,0 +1,151 @@
+/** Pengiriman email + template premium (satu pembangun, banyak jenis). */
+import nodemailer from 'nodemailer';
+import { ApiError } from './core.js';
+
+const LOGO = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
+const PORTAL = process.env.PORTAL_URL || 'https://mindspace-id.vercel.app/user';
+
+export const escapeHtml = (v = '') => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function smtpConfig() {
+  const user = process.env.EMAIL_ID || process.env.SMTP_USER;
+  const pass = process.env.EMAIL_PASS || process.env.SMTP_PASS;
+  const host = process.env.SMTP_HOST || 'login.masuk.email';
+  const port = Number(process.env.SMTP_PORT || 465);
+  if (!user || !pass) throw new ApiError(500, 'SERVER_MISCONFIGURED', 'Layanan email belum dikonfigurasi.');
+  if (![465, 587].includes(port)) throw new ApiError(500, 'SERVER_MISCONFIGURED', 'SMTP_PORT harus 465 atau 587.');
+  return { host, port, secure: port === 465, user, pass, sender: process.env.SMTP_FROM || user };
+}
+
+let _tx = null, _txKey = '';
+function transporter() {
+  const c = smtpConfig();
+  const key = `${c.host}:${c.port}:${c.user}`;
+  if (_tx && _txKey === key) return { tx: _tx, c };
+  if (_tx) { try { _tx.close(); } catch { /* noop */ } }
+  _tx = nodemailer.createTransport({
+    host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass },
+    pool: true, maxConnections: 2, maxMessages: 50,
+    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 25000,
+    ...(c.port === 587 ? { requireTLS: true } : {})
+  });
+  _txKey = key;
+  return { tx: _tx, c };
+}
+
+const transient = e => ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNRESET', 'EDNS'].includes(e?.code) || (e?.responseCode >= 400 && e?.responseCode < 500);
+
+export async function sendMail({ to, subject, text, html }) {
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { tx, c } = transporter();
+      const r = await tx.sendMail({ from: `"MindHUB Portal" <${c.sender}>`, to: String(to).trim(), subject, text: text.trim(), html });
+      console.log('SMTP OK:', { messageId: r.messageId, accepted: r.accepted, rejected: r.rejected });
+      return r;
+    } catch (e) {
+      lastErr = e;
+      console.error('SMTP ERROR:', { attempt, code: e.code, responseCode: e.responseCode, message: e.message });
+      if (e instanceof ApiError || !transient(e)) break;
+      await new Promise(r => setTimeout(r, 400 * 2 ** attempt));
+    }
+  }
+  throw new ApiError(502, 'MAIL_FAILED', 'Gagal mengirim email. Coba lagi beberapa saat lagi.');
+}
+
+const THEMES = {
+  indigo: { a: '#6366f1', b: '#a855f7', fg: '#818cf8', code: '#4f46e5' },
+  amber: { a: '#f59e0b', b: '#ea580c', fg: '#d97706', code: '#d97706' },
+  emerald: { a: '#10b981', b: '#06b6d4', fg: '#059669', code: '#059669' },
+  rose: { a: '#f43f5e', b: '#f97316', fg: '#e11d48', code: '#e11d48' }
+};
+
+/** Pembangun template: mendukung mode terang & gelap, aman untuk Gmail/Outlook/handphone. */
+function render({ tone = 'indigo', badge, title, intro, code, codeLabel, rows = [], cta, note, preheader = '' }) {
+  const t = THEMES[tone] || THEMES.indigo;
+  const rowsHtml = rows.length ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="box" style="margin:0 0 20px;border-radius:14px;border:1px solid #e2e8f0;">${rows.map(([k, v], i) => `<tr><td style="padding:11px 16px;font-size:12px;color:#64748b;${i ? 'border-top:1px solid #e2e8f0;' : ''}" class="muted">${escapeHtml(k)}</td><td align="right" style="padding:11px 16px;font-size:13px;font-weight:700;${i ? 'border-top:1px solid #e2e8f0;' : ''}" class="strong">${escapeHtml(v)}</td></tr>`).join('')}</table>` : '';
+  const codeHtml = code ? `<div class="box" style="border:1px solid #e2e8f0;border-radius:16px;padding:22px 12px;text-align:center;margin:0 0 20px;background:#f8fafc;">
+<div class="muted" style="font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#64748b;margin-bottom:10px;">${escapeHtml(codeLabel || 'Kode OTP')}</div>
+<div style="font-family:'Courier New',monospace;font-size:38px;font-weight:800;letter-spacing:12px;color:${t.code};padding-left:12px;user-select:all;">${escapeHtml(code)}</div>
+<div class="muted" style="font-size:11px;color:#94a3b8;margin-top:10px;">Berlaku 5 menit • tekan lama untuk menyalin • jangan bagikan ke siapa pun</div></div>` : '';
+  const ctaHtml = cta ? `<div style="text-align:center;margin:0 0 20px;"><a href="${escapeHtml(cta.url)}" style="display:inline-block;background:linear-gradient(135deg,${t.a},${t.b});color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:13px 26px;border-radius:12px;">${escapeHtml(cta.label)}</a></div>` : '';
+  return `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(title)}</title>
+<style>
+:root{color-scheme:light dark}
+@media (prefers-color-scheme:dark){
+ .bg{background:#020617!important}.card{background:#0f172a!important;border-color:#1e293b!important}
+ .h{color:#ffffff!important}.p{color:#94a3b8!important}.strong{color:#f8fafc!important}.muted{color:#94a3b8!important}
+ .box{background:#020617!important;border-color:#334155!important}.foot{color:#64748b!important}
+}
+@media (max-width:480px){.pad{padding-left:20px!important;padding-right:20px!important}}
+</style></head>
+<body class="bg" style="margin:0;padding:0;background:#f1f5f9;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader || title)}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="bg" style="background:#f1f5f9;padding:32px 10px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="card" style="max-width:540px;background:#ffffff;border:1px solid #e2e8f0;border-radius:22px;overflow:hidden;box-shadow:0 20px 40px rgba(15,23,42,.12);">
+<tr><td style="height:5px;background:linear-gradient(90deg,${t.a},${t.b});font-size:0;line-height:0;">&nbsp;</td></tr>
+<tr><td class="pad" style="padding:28px 32px 8px;"><table role="presentation" cellspacing="0" cellpadding="0"><tr>
+<td style="padding-right:12px;vertical-align:middle;"><img src="${LOGO}" alt="MindHUB" width="42" height="42" style="display:block;border-radius:12px;"></td>
+<td style="vertical-align:middle;"><div class="h" style="font-size:19px;font-weight:800;color:#0f172a;letter-spacing:-.4px;line-height:1.2;">MindHUB</div><div style="font-size:10.5px;font-weight:700;color:${t.fg};letter-spacing:1px;text-transform:uppercase;">Mindspace Studio</div></td></tr></table></td></tr>
+<tr><td class="pad" style="padding:14px 32px 30px;">
+<div style="display:inline-block;border:1px solid ${t.a}55;background:${t.a}14;border-radius:10px;padding:5px 12px;margin-bottom:16px;"><span style="color:${t.fg};font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">${escapeHtml(badge)}</span></div>
+<h1 class="h" style="margin:0 0 10px;font-size:23px;line-height:1.3;font-weight:800;letter-spacing:-.3px;color:#0f172a;">${escapeHtml(title)}</h1>
+<p class="p" style="margin:0 0 22px;font-size:14px;line-height:1.65;color:#475569;">${intro}</p>
+${codeHtml}${rowsHtml}${ctaHtml}
+<p class="muted" style="margin:0;font-size:12px;line-height:1.55;color:#64748b;">${note || ''}</p></td></tr>
+<tr><td class="pad" style="padding:0 32px;"><div style="border-top:1px solid #e2e8f0;"></div></td></tr>
+<tr><td class="pad foot" style="padding:18px 32px 26px;text-align:center;font-size:11px;line-height:1.6;color:#94a3b8;">Email otomatis dari <strong>Mindspace Studio Security Gateway</strong>. Jangan membalas email ini.<br>© ${new Date().getFullYear()} Mindspace Studio. All rights reserved.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+const strip = h => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+const nama = u => escapeHtml(u || 'Pengguna');
+
+export const mailVerification = ({ to, code, username }) => sendMail({
+  to, subject: 'Kode Verifikasi Akun MindHUB Anda',
+  text: `Halo ${username || 'Pengguna'},\n\nKode verifikasi akun MindHUB Anda: ${code}\nBerlaku 5 menit. Abaikan email ini jika Anda tidak mendaftar.\n\nMindspace Studio`,
+  html: render({ tone: 'indigo', badge: '📩 Verifikasi Akun', title: `Selamat datang, ${username || 'Pengguna'}!`, preheader: `Kode verifikasi Anda: ${code}`,
+    intro: `Terima kasih telah bergabung di <b>MindHUB</b>. Masukkan kode berikut untuk memverifikasi alamat email Anda.`, code, codeLabel: 'Kode Verifikasi',
+    note: 'Jika Anda tidak mendaftar, abaikan email ini dengan aman.' })
+});
+
+export const mailReset = ({ to, code, username }) => sendMail({
+  to, subject: 'Kode Reset Password Akun MindHUB Anda',
+  text: `Halo ${username || 'Pengguna'},\n\nKode reset password MindHUB Anda: ${code}\nBerlaku 5 menit. Abaikan jika bukan Anda yang meminta.\n\nMindspace Studio`,
+  html: render({ tone: 'amber', badge: '🔑 Reset Password', title: `Halo, ${username || 'Pengguna'}`, preheader: `Kode reset: ${code}`,
+    intro: 'Kami menerima permintaan pemulihan kata sandi akun MindHUB Anda. Gunakan kode berikut untuk membuat password baru.', code, codeLabel: 'Kode Reset Password',
+    note: 'Bukan Anda? Abaikan email ini, password Anda tetap aman.' })
+});
+
+export const mailChangeEmail = ({ to, code, username }) => sendMail({
+  to, subject: 'Konfirmasi Email Baru MindHUB',
+  text: `Halo ${username || 'Pengguna'},\n\nKode konfirmasi email baru: ${code}\nBerlaku 5 menit.\n\nMindspace Studio`,
+  html: render({ tone: 'emerald', badge: '✉️ Ganti Email', title: 'Konfirmasi email baru Anda', preheader: `Kode: ${code}`,
+    intro: `Halo <b>${nama(username)}</b>, masukkan kode berikut di portal untuk menjadikan alamat ini email akun Anda.`, code, codeLabel: 'Kode Konfirmasi',
+    note: 'Bukan Anda? Abaikan email ini.' })
+});
+
+export const mailWelcome = ({ to, username }) => sendMail({
+  to, subject: 'Akun MindHUB Anda Aktif 🎉',
+  text: `Halo ${username},\n\nEmail Anda terverifikasi dan akun MindHUB sudah aktif. Masuk di ${PORTAL}\n\nMindspace Studio`,
+  html: render({ tone: 'emerald', badge: '🎉 Akun Aktif', title: `Akun Anda siap, ${username}!`,
+    intro: 'Email terverifikasi. Anda kini dapat menautkan perangkat, mengklaim voucher, dan mencadangkan data KPM ke cloud.',
+    cta: { label: 'Buka Portal MindHUB', url: PORTAL }, note: 'Butuh bantuan? Hubungi admin lewat menu Bantuan di portal.' })
+});
+
+/** Email keamanan: perangkat baru, perangkat dilepas, password diganti. */
+export function mailSecurity({ to, username, kind, info = {} }) {
+  const when = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';
+  const map = {
+    device_linked: { tone: 'indigo', badge: '🔗 Perangkat Baru', subject: 'Perangkat baru ditautkan ke akun MindHUB', title: 'Perangkat baru ditautkan', intro: 'Sebuah perangkat baru baru saja ditautkan ke akun Anda.' },
+    device_unlinked: { tone: 'amber', badge: '🔌 Perangkat Dilepas', subject: 'Perangkat dilepas dari akun MindHUB', title: 'Perangkat dilepas', intro: 'Sebuah perangkat baru saja dilepas dari akun Anda.' },
+    password_changed: { tone: 'rose', badge: '🔒 Password Diubah', subject: 'Password akun MindHUB Anda diubah', title: 'Password akun diubah', intro: 'Password akun Anda baru saja diubah dan semua sesi lain telah dikeluarkan.' },
+    email_changed: { tone: 'rose', badge: '✉️ Email Diubah', subject: 'Email akun MindHUB Anda diubah', title: 'Email akun diubah', intro: 'Alamat email akun Anda baru saja diganti.' }
+  };
+  const m = map[kind];
+  if (!m) return Promise.resolve();
+  const rows = [['Waktu', when], ...(info.device_id ? [['Device ID', info.device_id]] : []), ...(info.ip ? [['Alamat IP', info.ip]] : [])];
+  const html = render({ tone: m.tone, badge: m.badge, title: m.title, intro: `${m.intro}`, rows,
+    cta: { label: 'Tinjau Keamanan Akun', url: PORTAL }, note: 'Bukan Anda? Segera ubah password lewat menu Lupa Password dan hubungi admin.' });
+  return sendMail({ to, subject: m.subject, text: strip(`${m.intro}\n${rows.map(r => r.join(': ')).join('\n')}\nBukan Anda? Segera ubah password.`), html });
+}

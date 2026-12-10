@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { getJwtSecret } from './_lib/core.js';
 
 const API_REV = '2026-12-08-v2';
 
@@ -98,7 +99,7 @@ function parseJwt(req, body = {}, query = {}) {
       return { payload: null, verified: false };
     }
 
-    const secret = process.env.JWT_SECRET || process.env.EMAIL_PASS || process.env.SMTP_PASS || 'MINDSTUDIO2026';
+    const secret = getJwtSecret();
     {
       const header = JSON.parse(Buffer.from(h.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
       if (header.alg !== 'HS256') return { payload: null, verified: false };

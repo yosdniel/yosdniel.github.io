@@ -1,850 +1,531 @@
 /**
  * ============================================================
- * MINDHUB PORTAL - SUPABASE & SMTP API
- * ============================================================
- * Provider : IDCloudHost Zimbra
- * Runtime  : Vercel Serverless Functions
- * File     : api/config.js
+ * MINDHUB PORTAL API v3 (auth, OTP, perangkat, sesi, keamanan)
+ * Runtime : Vercel Serverless Functions
+ * File    : api/config.js   (modul pendukung: api/_lib/*)
+ * Migrasi : supabase/migrations/20261210_auth_hardening.sql
  *
- * Dependencies:
- * npm install nodemailer @supabase/supabase-js bcryptjs jsonwebtoken
+ * Action POST (field "action"):
+ *   Publik : login, refresh, register, verify_email, resend_verification,
+ *            forgot_password, reset_password
+ *   Sesi   : me, logout, logout_all, sessions, activity,
+ *            change_password_otp, change_password, change_email_otp, change_email,
+ *            link_device, unlink_device, list_devices, device_label
+ * GET     : konfigurasi publik Supabase, atau ?health=1 (status layanan)
+ * ============================================================
  */
+import {
+  API_VERSION, MAX_DEVICES_PER_ACCOUNT, ApiError, V, cleanStr, sendJson, sendError, applyCors, clientIp,
+  getSupabaseAdmin, getSupabaseUrl, getJwtSecret, isMissingTable, normalizeDeviceIds,
+  hashPasswordCanonical, verifyPassword, enforceLimit, recordAttempt, clearAttempts,
+  issueOtp, checkOtp, createSession, signAccessToken, rotateRefresh, authenticate, logActivity, bestEffort, ACCESS_TTL
+} from './_lib/core.js';
+import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
-import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
-import { createClient } from '@supabase/supabase-js';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-
-const SECRET_SALT = 'MINDSTUDIO2026';
-const MAX_DEVICES_PER_ACCOUNT = 3;
+const GENERIC_SENT = 'Jika email terdaftar, kode telah dikirim.';
 
 // ============================================================
-// HELPER
+// HELPER DATA
 // ============================================================
+const roleOf = u => String(u.role || 'user').toLowerCase();
 
-function json(res, status, payload) {
-  return res.status(status).json(payload);
+function publicUser(u, deviceIds) {
+  return {
+    id: u.id, uuid: u.uuid || u.uid || null, uid: u.uuid || u.uid || null, username: u.username, email: u.email,
+    role: roleOf(u), avatar_url: u.avatar_url || null, email_verified: u.email_verified ?? u.is_verified ?? null,
+    device_ids: deviceIds, max_devices: MAX_DEVICES_PER_ACCOUNT, expired_at: u.expired_at || null,
+    created_at: u.created_at || null, last_active: u.last_active || null
+  };
 }
 
-function escapeHtml(value = '') {
-  return String(value).replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[char]));
+async function findUser(sb, identifier) {
+  const raw = cleanStr(identifier, 254);
+  const low = raw.toLowerCase();
+  let q = sb.from('user_accounts').select('*');
+  if (/^\d{6}$/.test(raw)) q = q.eq('uuid', raw);
+  else if (low.includes('@')) q = q.eq('email', low);
+  else q = q.eq('username', low);
+  const { data, error } = await q.limit(1).maybeSingle();
+  if (error) { console.error('findUser:', error); throw new ApiError(500, 'DB_ERROR', 'Gagal memeriksa akun ke database.'); }
+  return data;
 }
 
-function normalizeDeviceIds(raw) {
-  let list = [];
-  if (Array.isArray(raw)) {
-    list = raw;
-  } else if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed = JSON.parse(raw);
-      list = Array.isArray(parsed) ? parsed : [raw];
-    } catch {
-      list = [raw];
-    }
-  }
-  const clean = list
-    .map(item => String(item || '').trim().toUpperCase())
-    .filter(Boolean);
-  return [...new Set(clean)].slice(0, MAX_DEVICES_PER_ACCOUNT);
+async function getUserById(sb, id) {
+  const { data, error } = await sb.from('user_accounts').select('*').eq('id', id).maybeSingle();
+  if (error || !data) throw new ApiError(404, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+  return data;
 }
 
-function getSupabaseAdmin() {
-  const supabaseUrl = (
-    process.env.SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    'https://wzfqcuyxowhmyghpylvq.supabase.co'
-  ).trim();
-
-  const supabaseServiceKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind6ZnFjdXl4b3dobXlnaHB5bHZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MTA4NzksImV4cCI6MjA5MTI4Njg3OX0.8V7n_y5_J_J4z_e_J2A569959p_13y1X2_58711334c'
-  ).trim();
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error('Konfigurasi Supabase server belum lengkap.');
-  }
-
-  return createClient(supabaseUrl, supabaseServiceKey, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
+function devicePatch(user, ids) {
+  const p = { last_active: new Date().toISOString() };
+  if ('device_ids' in user) p.device_ids = ids;
+  if ('device_id' in user) p.device_id = ids[0] || null;
+  return p;
 }
 
-async function syncLicenseUserId(supabase, { deviceId, userAccountId, username, isUnlink = false }) {
-  const targetUserId = isUnlink ? null : userAccountId;
-  const nowIso = new Date().toISOString();
-
-  const { data: existingLicense, error: findErr } = await supabase
-    .from('licenses')
-    .select('id, device_id, user_id, status, exp_date')
-    .eq('device_id', deviceId)
-    .maybeSingle();
-
-  if (findErr) {
-    throw new Error('Gagal memeriksa tabel licenses: ' + findErr.message);
+/** Pastikan device milik akun ini. Mengembalikan lisensi (atau null bila belum ada). */
+async function claimLicense(sb, { deviceId, user, isUnlink = false, allowCreate = false }) {
+  const now = new Date().toISOString();
+  const { data: lic, error } = await sb.from('licenses').select('id, device_id, user_id, status, exp_date')
+    .eq('device_id', deviceId).maybeSingle();
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memeriksa tabel licenses.');
+  const isDev = roleOf(user) === 'developer';
+  const ownedByOther = lic && lic.user_id != null && String(lic.user_id) !== String(user.id);
+  if (ownedByOther && !isDev) {
+    throw new ApiError(409, 'DEVICE_OWNED', `Device ID ${deviceId} sudah ditautkan ke akun lain.`);
   }
-
-  if (existingLicense) {
-    const { data: updatedLic, error: updErr } = await supabase
-      .from('licenses')
-      .update({
-        user_id: targetUserId,
-        updated_at: nowIso
-      })
-      .eq('id', existingLicense.id)
-      .select('id, device_id, user_id, status, exp_date')
-      .maybeSingle();
-
-    if (updErr) {
-      throw new Error('Gagal memperbarui licenses.user_id: ' + updErr.message);
-    }
-    return updatedLic;
+  if (lic) {
+    const { data, error: uErr } = await sb.from('licenses').update({ user_id: isUnlink ? null : user.id, updated_at: now })
+      .eq('id', lic.id).select('id, device_id, user_id, status, exp_date').maybeSingle();
+    if (uErr) throw new ApiError(500, 'DB_ERROR', 'Gagal memperbarui lisensi.');
+    return data;
   }
-
-  if (!isUnlink && targetUserId) {
-    const { data: insertedLic, error: insErr } = await supabase
-      .from('licenses')
-      .insert({
-        device_id: deviceId,
-        user_id: targetUserId,
-        client_name: username || null,
-        status: 'inactive',
-        created_at: nowIso,
-        updated_at: nowIso
-      })
-      .select('id, device_id, user_id, status, exp_date')
-      .maybeSingle();
-
-    if (insErr) {
-      throw new Error('Gagal mendaftarkan device_id ke licenses: ' + insErr.message);
-    }
-    return insertedLic;
+  if (!isUnlink && allowCreate) {
+    const { data, error: iErr } = await sb.from('licenses').insert({
+      device_id: deviceId, user_id: user.id, client_name: user.username || null, status: 'inactive', created_at: now, updated_at: now
+    }).select('id, device_id, user_id, status, exp_date').maybeSingle();
+    if (iErr) throw new ApiError(500, 'DB_ERROR', 'Gagal mendaftarkan device_id ke licenses.');
+    return data;
   }
-
   return null;
 }
 
-async function verifyPasswordHash(plainPassword, storedHash) {
-  const cleanStored = String(storedHash || '').trim();
-  if (!cleanStored) return false;
-
-  if (cleanStored.startsWith('$2a$') || cleanStored.startsWith('$2b$') || cleanStored.startsWith('$2y$')) {
-    return await bcrypt.compare(plainPassword, cleanStored);
-  }
-
-  if (/^[a-f0-9]{64}$/i.test(cleanStored)) {
-    const b = Buffer.from(cleanStored.toLowerCase(), 'utf8');
-
-    // 1. Format utama portal web (user/index.html): SHA-256(password + 'MINDSTUDIO2026')
-    const saltedHex = crypto
-      .createHash('sha256')
-      .update(String(plainPassword) + SECRET_SALT, 'utf8')
-      .digest('hex');
-    const aSalted = Buffer.from(saltedHex.toLowerCase(), 'utf8');
-    if (aSalted.length === b.length && crypto.timingSafeEqual(aSalted, b)) {
-      return true;
-    }
-
-    // 2. Fallback SHA-256 tanpa salt
-    const plainHex = crypto
-      .createHash('sha256')
-      .update(String(plainPassword), 'utf8')
-      .digest('hex');
-    const aPlain = Buffer.from(plainHex.toLowerCase(), 'utf8');
-    if (aPlain.length === b.length && crypto.timingSafeEqual(aPlain, b)) {
-      return true;
-    }
-
-    return false;
-  }
-
-  return cleanStored === plainPassword;
-}
-
-// ============================================================
-// SMTP CONFIGURATION
-// ============================================================
-
-function getSmtpConfig() {
-  const user = process.env.EMAIL_ID || process.env.SMTP_USER;
-  const pass = process.env.EMAIL_PASS || process.env.SMTP_PASS;
-
-  const host = process.env.SMTP_HOST || 'login.masuk.email';
-  const port = Number(process.env.SMTP_PORT || 465);
-
-  if (!user || !pass) {
-    throw new Error(
-      'EMAIL_ID/SMTP_USER atau EMAIL_PASS/SMTP_PASS belum dikonfigurasi.'
-    );
-  }
-
-  if (![465, 587].includes(port)) {
-    throw new Error('SMTP_PORT harus menggunakan 465 atau 587.');
-  }
-
-  return {
-    host,
-    port,
-    secure: port === 465,
-    user,
-    pass,
-    sender: process.env.SMTP_FROM || user
-  };
-}
-
-// ============================================================
-// GENERIC SMTP MAIL TRANSMITTER
-// ============================================================
-
-async function sendSmtpMail({ to, subject, text, html }) {
-  const smtp = getSmtpConfig();
-
-  const transporter = nodemailer.createTransport({
-    host: smtp.host,
-    port: smtp.port,
-    secure: smtp.secure,
-
-    auth: {
-      user: smtp.user,
-      pass: smtp.pass
-    },
-
-    connectionTimeout: 20000,
-    greetingTimeout: 20000,
-    socketTimeout: 30000,
-
-    ...(smtp.port === 587 ? {
-      requireTLS: true
-    } : {})
-  });
-
+async function touchDevice(sb, userId, deviceId, label) {
   try {
-    await transporter.verify();
+    const row = { user_id: String(userId), device_id: deviceId, last_seen: new Date().toISOString() };
+    if (label) row.label = label;
+    await sb.from('user_devices').upsert(row, { onConflict: 'user_id,device_id' });
+  } catch (e) { /* tabel opsional */ }
+}
 
-    const result = await transporter.sendMail({
-      from: `"MindHUB Portal" <${smtp.sender}>`,
-      to: String(to).trim(),
-      subject,
-      text: text.trim(),
-      html
-    });
+async function revokeSessions(sb, userId, exceptSid = null) {
+  try {
+    let q = sb.from('auth_sessions').update({ revoked_at: new Date().toISOString() }).eq('user_id', String(userId)).is('revoked_at', null);
+    if (exceptSid) q = q.neq('id', exceptSid);
+    await q;
+  } catch (e) { /* best effort */ }
+}
 
-    console.log('SMTP SEND RESULT:', {
-      messageId: result.messageId,
-      accepted: result.accepted,
-      rejected: result.rejected,
-      response: result.response,
-      envelope: result.envelope
-    });
-
-    return result;
-  } finally {
-    transporter.close();
-  }
+async function notify(user, kind, info) {
+  if (!user?.email) return;
+  await bestEffort(mailSecurity({ to: user.email, username: user.username, kind, info }), 6000);
 }
 
 // ============================================================
-// EMAIL TEMPLATES (VERIFICATION & RESET PASSWORD)
+// AKSI PUBLIK
 // ============================================================
+async function aLogin(req, body, sb) {
+  const identifier = cleanStr(body.username || body.email || body.identifier, 254);
+  const password = String(body.password || '');
+  const deviceId = cleanStr(body.device_id || body.deviceId, 64).toUpperCase();
+  if (!identifier || !password) throw new ApiError(400, 'VALIDATION', 'Username dan password wajib diisi.');
 
-async function sendVerificationEmail({ to, code, username }) {
-  const safeName = escapeHtml(username || 'Pengguna');
-  const safeCode = escapeHtml(code);
-  const logoUrl = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
+  const ip = clientIp(req);
+  const idKey = identifier.toLowerCase();
+  await enforceLimit(sb, 'login_ip', ip, 30, 600, 'Terlalu banyak percobaan login dari jaringan ini. Coba lagi dalam 10 menit.');
+  await enforceLimit(sb, 'login_fail', idKey, 5, 900, 'Akun dikunci sementara karena terlalu banyak salah password. Coba lagi dalam 15 menit.');
+  await recordAttempt(sb, 'login_ip', ip);
 
-  const subject = 'Kode Verifikasi Akun MindHUB Anda';
-  const text = `
-Halo ${username || 'Pengguna'},
+  const user = await findUser(sb, identifier);
+  const check = user ? await verifyPassword(password, user.password_hash || user.password) : { ok: false };
+  if (!user || !check.ok) {
+    await recordAttempt(sb, 'login_fail', idKey);
+    throw new ApiError(401, 'AUTH_INVALID', 'Username atau password salah.');
+  }
+  await clearAttempts(sb, 'login_fail', idKey);
 
-Kode verifikasi akun MindHUB Anda adalah: ${code}
-
-Kode ini berlaku selama 5 menit. Masukkan kode ini untuk menyelesaikan pendaftaran akun Anda.
-
-Jika Anda tidak mendaftar di MindHUB, abaikan email ini.
-
-Mindspace Studio © 2026
-  `;
-
-  const html = `
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Verifikasi Akun MindHUB</title>
-</head>
-<body style="margin:0;padding:0;background-color:#020617;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
-  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#020617;padding:40px 10px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:540px;background-color:#0f172a;border:1px solid #1e293b;border-radius:20px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.5);">
-          
-          <!-- Top Accent Bar (Brand Gradient) -->
-          <tr>
-            <td style="background:linear-gradient(90deg, #6366f1 0%, #a855f7 100%);height:4px;width:100%;"></td>
-          </tr>
-
-          <!-- Header Section with Mindspace Logo -->
-          <tr>
-            <td style="padding:32px 32px 20px 32px;text-align:center;">
-              <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 auto;">
-                <tr>
-                  <td style="padding-right:12px;vertical-align:middle;">
-                    <img src="${logoUrl}" alt="Mindspace Logo" width="44" height="44" style="display:block;border-radius:12px;border:1px solid rgba(99,102,241,0.3);box-shadow:0 4px 12px rgba(99,102,241,0.25);">
-                  </td>
-                  <td style="vertical-align:middle;text-align:left;">
-                    <span style="font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;display:block;line-height:1.2;">MindHUB</span>
-                    <span style="font-size:11px;font-weight:700;color:#818cf8;letter-spacing:1px;text-transform:uppercase;display:block;">Mindspace Studio</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Content Section -->
-          <tr>
-            <td style="padding:0 32px 32px 32px;">
-              <div style="background-color:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.2);border-radius:12px;padding:6px 14px;display:inline-block;margin-bottom:20px;">
-                <span style="color:#818cf8;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">📩 Verifikasi Akun Baru</span>
-              </div>
-
-              <h1 style="color:#ffffff;font-size:22px;font-weight:800;margin:0 0 12px 0;letter-spacing:-0.3px;line-height:1.3;">
-                Selamat datang, ${safeName}! 👋
-              </h1>
-
-              <p style="color:#94a3b8;font-size:14px;line-height:1.6;margin:0 0 24px 0;">
-                Terima kasih telah bergabung di portal <strong style="color:#f8fafc;">MindHUB</strong>. Gunakan 6-digit kode keamanan berikut (berlaku selama <strong style="color:#38bdf8;">5 menit</strong>) untuk menyelesaikan verifikasi alamat email Anda:
-              </p>
-
-              <!-- OTP Code Display Box -->
-              <div style="background:#020617;border:1px solid #334155;border-radius:16px;padding:22px 16px;text-align:center;margin-bottom:24px;">
-                <span style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;display:block;margin-bottom:8px;">Kode OTP Verifikasi (Berlaku 5 Menit)</span>
-                <span style="font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:800;color:#38bdf8;letter-spacing:10px;display:inline-block;padding-left:10px;">${safeCode}</span>
-                <span style="font-size:11px;color:#94a3b8;display:block;margin-top:10px;">⏱️ Berkas verifikasi aman • Jangan bagikan kode ini kepada siapa pun.</span>
-              </div>
-
-              <p style="color:#64748b;font-size:12px;line-height:1.5;margin:0;">
-                Jika Anda tidak melakukan pendaftaran akun ini, silakan abaikan email ini secara aman.
-              </p>
-            </td>
-          </tr>
-
-          <!-- Divider -->
-          <tr>
-            <td style="padding:0 32px;">
-              <div style="border-top:1px solid #1e293b;"></div>
-            </td>
-          </tr>
-
-          <!-- Footer Section -->
-          <tr>
-            <td style="padding:24px 32px 32px 32px;text-align:center;">
-              <p style="color:#64748b;font-size:11px;line-height:1.6;margin:0 0 6px 0;">
-                Email ini dikirim secara otomatis oleh <strong style="color:#94a3b8;">Mindspace Studio SMTP Gateway</strong>.
-              </p>
-              <p style="color:#475569;font-size:11px;margin:0;">
-                © 2026 <strong style="color:#64748b;">Mindspace Studio</strong>. All rights reserved.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-  `;
-
-  return await sendSmtpMail({ to, subject, text, html });
-}
-
-async function sendResetPasswordEmail({ to, code, username }) {
-  const safeName = escapeHtml(username || 'Pengguna');
-  const safeCode = escapeHtml(code);
-  const logoUrl = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
-
-  const subject = 'Kode Reset Password Akun MindHUB Anda';
-  const text = `
-Halo ${username || 'Pengguna'},
-
-Permintaan reset password akun MindHUB Anda telah diterima.
-
-Kode OTP reset password Anda adalah: ${code} (Berlaku 5 menit).
-
-Masukkan kode tersebut pada portal untuk membuat password baru.
-
-Jika Anda tidak meminta reset password ini, abaikan email ini.
-
-Mindspace Studio © 2026
-  `;
-
-  const html = `
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reset Password Akun MindHUB</title>
-</head>
-<body style="margin:0;padding:0;background-color:#020617;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
-  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#020617;padding:40px 10px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:540px;background-color:#0f172a;border:1px solid #1e293b;border-radius:20px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.5);">
-          
-          <!-- Top Accent Bar (Amber Warning Gradient) -->
-          <tr>
-            <td style="background:linear-gradient(90deg, #f59e0b 0%, #ea580c 100%);height:4px;width:100%;"></td>
-          </tr>
-
-          <!-- Header Section with Mindspace Logo -->
-          <tr>
-            <td style="padding:32px 32px 20px 32px;text-align:center;">
-              <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 auto;">
-                <tr>
-                  <td style="padding-right:12px;vertical-align:middle;">
-                    <img src="${logoUrl}" alt="Mindspace Logo" width="44" height="44" style="display:block;border-radius:12px;border:1px solid rgba(245,158,11,0.3);box-shadow:0 4px 12px rgba(245,158,11,0.25);">
-                  </td>
-                  <td style="vertical-align:middle;text-align:left;">
-                    <span style="font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;display:block;line-height:1.2;">MindHUB</span>
-                    <span style="font-size:11px;font-weight:700;color:#f59e0b;letter-spacing:1px;text-transform:uppercase;display:block;">Mindspace Studio</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Content Section -->
-          <tr>
-            <td style="padding:0 32px 32px 32px;">
-              <div style="background-color:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);border-radius:12px;padding:6px 14px;display:inline-block;margin-bottom:20px;">
-                <span style="color:#fbbf24;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">🔑 Reset Password</span>
-              </div>
-
-              <h1 style="color:#ffffff;font-size:22px;font-weight:800;margin:0 0 12px 0;letter-spacing:-0.3px;line-height:1.3;">
-                Halo, ${safeName}!
-              </h1>
-
-              <p style="color:#94a3b8;font-size:14px;line-height:1.6;margin:0 0 24px 0;">
-                Kami menerima permintaan pemulihan kata sandi akun <strong style="color:#f8fafc;">MindHUB</strong> Anda.<br><br>Gunakan kode 6-digit OTP berikut (berlaku selama <strong style="color:#f59e0b;">5 menit</strong>) untuk membuat password baru:
-              </p>
-
-              <!-- OTP Code Display Box -->
-              <div style="background:#020617;border:1px solid #334155;border-radius:16px;padding:22px 16px;text-align:center;margin-bottom:24px;">
-                <span style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;display:block;margin-bottom:8px;">Kode OTP Reset Password (Berlaku 5 Menit)</span>
-                <span style="font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:800;color:#f59e0b;letter-spacing:10px;display:inline-block;padding-left:10px;">${safeCode}</span>
-              </div>
-
-              <p style="color:#64748b;font-size:12px;line-height:1.5;margin:0;">
-                Jika Anda tidak merasa meminta reset password ini, tidak perlu khawatir. Abaikan saja email ini dan kata sandi Anda akan tetap aman.
-              </p>
-            </td>
-          </tr>
-
-          <!-- Divider -->
-          <tr>
-            <td style="padding:0 32px;">
-              <div style="border-top:1px solid #1e293b;"></div>
-            </td>
-          </tr>
-
-          <!-- Footer Section -->
-          <tr>
-            <td style="padding:24px 32px 32px 32px;text-align:center;">
-              <p style="color:#64748b;font-size:11px;line-height:1.6;margin:0 0 6px 0;">
-                Email ini dikirim secara otomatis.<br><strong style="color:#94a3b8;">Mindspace Studio Security Gateway</strong>.
-              </p>
-              <p style="color:#475569;font-size:11px;margin:0;">
-                ©2026 <strong style="color:#64748b;">Mindspace Studio</strong>. All rights reserved.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-  `;
-
-  return await sendSmtpMail({ to, subject, text, html });
-}
-
-// ============================================================
-// AUTHENTICATION HANDLER (LOGIN)
-// ============================================================
-
-async function handleLogin(req, res, body) {
-  const rawIdentifier = String(body.username || body.email || body.identifier || '').trim();
-  const rawPassword = String(body.password || '');
-  const deviceId = String(body.device_id || body.deviceId || '').trim().toUpperCase();
-
-  if (!rawIdentifier || !rawPassword) {
-    return json(res, 400, {
-      success: false,
-      error: 'Username dan password wajib diisi.'
-    });
+  if ((user.email_verified ?? user.is_verified) === false) {
+    throw new ApiError(403, 'EMAIL_NOT_VERIFIED', 'Akun belum diverifikasi. Silakan verifikasi email Anda.', { email: user.email });
   }
 
-  const jwtSecret = process.env.JWT_SECRET || process.env.EMAIL_PASS || process.env.SMTP_PASS || SECRET_SALT;
-  const supabase = getSupabaseAdmin();
-
-  let query = supabase.from('user_accounts').select('*');
-  if (/^\d{6}$/.test(rawIdentifier)) {
-    query = query.eq('uuid', rawIdentifier);
-  } else if (rawIdentifier.includes('@')) {
-    query = query.ilike('email', rawIdentifier.toLowerCase());
-  } else {
-    query = query.ilike('username', rawIdentifier.toLowerCase());
-  }
-
-  const { data: user, error: queryError } = await query.limit(1).maybeSingle();
-
-  if (queryError) {
-    console.error('SUPABASE LOGIN QUERY ERROR:', queryError);
-    return json(res, 500, {
-      success: false,
-      error: 'Gagal memverifikasi akun ke database.'
-    });
-  }
-
-  if (!user) {
-    return json(res, 401, {
-      success: false,
-      error: 'Username atau password salah.'
-    });
-  }
-
-  const isVerified = user.email_verified ?? user.is_verified;
-  if (isVerified === false) {
-    return json(res, 403, {
-      success: false,
-      error: 'Akun belum diverifikasi. Silakan cek email verifikasi Anda.'
-    });
-  }
-
-  const storedHash = String(user.password_hash || user.password || '');
-  const isPasswordValid = await verifyPasswordHash(rawPassword, storedHash);
-
-  if (!isPasswordValid) {
-    return json(res, 401, {
-      success: false,
-      error: 'Username atau password salah.'
-    });
-  }
+  // Upgrade otomatis hash lama (tanpa salt / teks polos) ke format kanonik.
+  const patch = {};
+  if (check.legacy && 'password_hash' in user) patch.password_hash = hashPasswordCanonical(password);
 
   let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id);
-  if (deviceId && !deviceIds.includes(deviceId) && deviceIds.length < MAX_DEVICES_PER_ACCOUNT) {
-    deviceIds = [...deviceIds, deviceId];
+  let newDevice = false;
+  if (deviceId && V.deviceId(deviceId) && !deviceIds.includes(deviceId) && deviceIds.length < MAX_DEVICES_PER_ACCOUNT) {
+    try {
+      const lic = await claimLicense(sb, { deviceId, user, allowCreate: false });
+      if (lic) { deviceIds = [...deviceIds, deviceId]; newDevice = true; }
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'DEVICE_OWNED')) console.warn('login claim:', e.message);
+    }
+  } else if (deviceId && deviceIds.includes(deviceId)) {
+    try { await claimLicense(sb, { deviceId, user }); } catch (e) { console.warn('login sync:', e.message); }
   }
 
   try {
-    const updateFields = { last_active: new Date().toISOString() };
-    if ('device_ids' in user) {
-      updateFields.device_ids = deviceIds;
-    }
-    if ('device_id' in user) {
-      updateFields.device_id = deviceIds[0] || null;
-    }
-    await supabase
-      .from('user_accounts')
-      .update(updateFields)
-      .eq('id', user.id);
+    await sb.from('user_accounts').update({ ...devicePatch(user, deviceIds), ...patch }).eq('id', user.id);
+  } catch (e) { console.warn('login update:', e.message); }
 
-    if (deviceId && deviceIds.includes(deviceId)) {
-      await syncLicenseUserId(supabase, {
-        deviceId,
-        userAccountId: user.id,
-        username: user.username,
-        isUnlink: false
-      });
-    }
-  } catch (updateErr) {
-    console.warn('Non-fatal last_active update warning:', updateErr.message);
+  if (deviceId && deviceIds.includes(deviceId)) await touchDevice(sb, user.id, deviceId);
+  const { sid, refresh } = await createSession(sb, req, user, deviceId);
+  const token = signAccessToken(user, deviceIds, sid);
+  await logActivity(sb, req, user.id, 'login', { device_id: deviceId || null });
+  if (newDevice) await notify(user, 'device_linked', { device_id: deviceId, ip });
+
+  return { status: 200, body: { success: true, message: 'Login berhasil.', token, refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, deviceIds) } };
+}
+
+async function aRefresh(req, body, sb) {
+  const rt = cleanStr(body.refresh_token, 200);
+  if (!rt) throw new ApiError(400, 'VALIDATION', 'refresh_token wajib diisi.');
+  const { session, refresh } = await rotateRefresh(sb, rt);
+  const user = await getUserById(sb, session.user_id);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  return { status: 200, body: { success: true, token: signAccessToken(user, ids, session.id), refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, ids) } };
+}
+
+async function limitOtp(sb, req, email) {
+  await enforceLimit(sb, 'otp_ip', clientIp(req), 15, 3600, 'Terlalu banyak permintaan kode dari jaringan ini. Coba lagi nanti.');
+  await enforceLimit(sb, 'otp_mail', email, 6, 3600, 'Terlalu banyak permintaan kode untuk email ini. Coba lagi dalam 1 jam.');
+  await recordAttempt(sb, 'otp_ip', clientIp(req));
+  await recordAttempt(sb, 'otp_mail', email);
+}
+
+async function aRegister(req, body, sb) {
+  const username = cleanStr(body.username, 40).toLowerCase();
+  const email = cleanStr(body.email, 254).toLowerCase();
+  const password = String(body.password || '');
+  if (!V.username(username)) throw new ApiError(400, 'VALIDATION', 'Username 3-24 karakter (huruf kecil, angka, underscore).');
+  if (!V.email(email)) throw new ApiError(400, 'VALIDATION', 'Format email tidak valid.');
+  if (!V.password(password)) throw new ApiError(400, 'WEAK_PASSWORD', 'Password minimal 8 karakter dan mengandung huruf serta angka.');
+  await limitOtp(sb, req, email);
+
+  const [{ data: byU }, { data: byE }] = await Promise.all([
+    sb.from('user_accounts').select('id').eq('username', username).limit(1),
+    sb.from('user_accounts').select('id,email_verified').eq('email', email).limit(1)
+  ]);
+  if (byU && byU.length) throw new ApiError(409, 'USERNAME_TAKEN', 'Username sudah dipakai.');
+  if (byE && byE.length) throw new ApiError(409, 'EMAIL_TAKEN', 'Email sudah terdaftar.');
+
+  const now = new Date().toISOString();
+  const uuid = String(100000 + Math.floor(Math.random() * 900000));
+  const { data: created, error } = await sb.from('user_accounts').insert({
+    uuid, username, email, password_hash: hashPasswordCanonical(password), role: 'user',
+    email_verified: false, created_at: now, last_active: now
+  }).select('id').maybeSingle();
+  if (error) {
+    console.error('register insert:', error);
+    throw new ApiError(500, 'DB_ERROR', 'Gagal membuat akun.');
   }
+  try {
+    const code = await issueOtp(sb, { purpose: 'verify', email, userId: created?.id });
+    await mailVerification({ to: email, code, username });
+  } catch (e) {
+    if (created?.id) await sb.from('user_accounts').delete().eq('id', created.id);
+    throw e;
+  }
+  return { status: 200, body: { success: true, message: 'Kode verifikasi dikirim ke email Anda.', email } };
+}
 
-  const userUuid = user.uuid || user.uid || null;
-  const tokenPayload = {
-    sub: user.id,
-    uuid: userUuid,
-    uid: userUuid,
-    username: user.username,
-    email: user.email || null,
-    role: String(user.role || 'user').toLowerCase(),
-    device_ids: deviceIds
-  };
+async function aVerifyEmail(req, body, sb) {
+  const email = cleanStr(body.email, 254).toLowerCase();
+  const code = cleanStr(body.code, 6);
+  if (!V.email(email) || !V.otp(code)) throw new ApiError(400, 'VALIDATION', 'Email dan kode 6 digit wajib diisi.');
+  await enforceLimit(sb, 'otp_verify_ip', clientIp(req), 30, 900);
+  await recordAttempt(sb, 'otp_verify_ip', clientIp(req));
+  await checkOtp(sb, { purpose: 'verify', email, code });
+  const { data: u, error } = await sb.from('user_accounts').update({ email_verified: true }).eq('email', email).select('id,username,email').maybeSingle();
+  if (error || !u) throw new ApiError(404, 'USER_NOT_FOUND', 'Akun tidak ditemukan.');
+  await logActivity(sb, req, u.id, 'email_verified');
+  await bestEffort(mailWelcome({ to: u.email, username: u.username }), 5000);
+  return { status: 200, body: { success: true, message: 'Email terverifikasi. Silakan login.' } };
+}
 
-  const token = jwt.sign(tokenPayload, jwtSecret, { expiresIn: '7d' });
+async function aResendVerification(req, body, sb) {
+  const email = cleanStr(body.email, 254).toLowerCase();
+  if (!V.email(email)) throw new ApiError(400, 'VALIDATION', 'Format email tidak valid.');
+  await limitOtp(sb, req, email);
+  const { data: u } = await sb.from('user_accounts').select('id,username,email,email_verified').eq('email', email).maybeSingle();
+  if (u && u.email_verified === false) {
+    const code = await issueOtp(sb, { purpose: 'verify', email, userId: u.id });
+    await mailVerification({ to: email, code, username: u.username });
+  }
+  return { status: 200, body: { success: true, message: GENERIC_SENT } };
+}
 
-  return json(res, 200, {
-    success: true,
-    message: 'Login berhasil.',
-    token,
-    user: {
-      id: user.id,
-      uuid: userUuid,
-      uid: userUuid,
-      username: user.username,
-      email: user.email,
-      role: String(user.role || 'user').toLowerCase(),
-      avatar_url: user.avatar_url || null,
-      device_ids: deviceIds,
-      max_devices: MAX_DEVICES_PER_ACCOUNT,
-      expired_at: user.expired_at || null
+async function aForgotPassword(req, body, sb) {
+  const email = cleanStr(body.email, 254).toLowerCase();
+  if (!V.email(email)) throw new ApiError(400, 'VALIDATION', 'Format email tidak valid.');
+  await limitOtp(sb, req, email);
+  const { data: u } = await sb.from('user_accounts').select('id,username,email').eq('email', email).maybeSingle();
+  if (u) {
+    try {
+      const code = await issueOtp(sb, { purpose: 'reset', email, userId: u.id });
+      await mailReset({ to: email, code, username: u.username });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'OTP_COOLDOWN')) throw e; // cooldown tetap disamarkan
     }
-  });
+  }
+  return { status: 200, body: { success: true, message: GENERIC_SENT } };
+}
+
+async function aResetPassword(req, body, sb) {
+  const email = cleanStr(body.email, 254).toLowerCase();
+  const code = cleanStr(body.code, 6);
+  const np = String(body.new_password || '');
+  if (!V.email(email) || !V.otp(code)) throw new ApiError(400, 'VALIDATION', 'Email dan kode 6 digit wajib diisi.');
+  if (!V.password(np)) throw new ApiError(400, 'WEAK_PASSWORD', 'Password minimal 8 karakter dan mengandung huruf serta angka.');
+  await enforceLimit(sb, 'otp_verify_ip', clientIp(req), 30, 900);
+  await recordAttempt(sb, 'otp_verify_ip', clientIp(req));
+  await checkOtp(sb, { purpose: 'reset', email, code });
+  const { data: u, error } = await sb.from('user_accounts').update({ password_hash: hashPasswordCanonical(np) })
+    .eq('email', email).select('*').maybeSingle();
+  if (error || !u) throw new ApiError(404, 'USER_NOT_FOUND', 'Akun tidak ditemukan.');
+  await clearAttempts(sb, 'login_fail', String(u.username).toLowerCase());
+  await revokeSessions(sb, u.id);
+  await logActivity(sb, req, u.id, 'password_reset');
+  await notify(u, 'password_changed', { ip: clientIp(req) });
+  return { status: 200, body: { success: true, message: 'Password berhasil diperbarui. Silakan login.' } };
 }
 
 // ============================================================
-// MULTI-DEVICE LINK / UNLINK HANDLER (MAX 3 DEVICES)
+// AKSI BERSESI
 // ============================================================
+async function aMe(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  const devices = await buildDevices(sb, user, ids);
+  return { status: 200, body: { success: true, user: publicUser(user, ids), devices } };
+}
 
-async function handleDeviceBinding(req, res, body) {
-  const authHeader = String(req.headers.authorization || '');
-  const token = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : String(body.token || '').trim();
-  const action = String(body.action || '').trim().toLowerCase(); // 'link_device' | 'unlink_device'
-  const deviceId = String(body.device_id || body.deviceId || '').trim().toUpperCase();
+async function buildDevices(sb, user, ids) {
+  if (!ids.length) return [];
+  const [{ data: lics }, { data: labels }] = await Promise.all([
+    sb.from('licenses').select('device_id,status,exp_date').in('device_id', ids),
+    sb.from('user_devices').select('device_id,label,last_seen').eq('user_id', String(user.id)).in('device_id', ids)
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  return ids.map(id => {
+    const l = (lics || []).find(x => x.device_id === id) || {};
+    const d = (labels || []).find(x => x.device_id === id) || {};
+    let status = l.status || 'inactive';
+    if (status === 'active' && l.exp_date && String(l.exp_date).slice(0, 10) < today) status = 'expired';
+    const left = l.exp_date ? Math.ceil((new Date(String(l.exp_date).slice(0, 10)) - new Date(today)) / 86400000) : null;
+    return { device_id: id, label: d.label || null, last_seen: d.last_seen || null, status, exp_date: l.exp_date || null, days_left: left };
+  });
+}
 
-  if (!token) {
-    return json(res, 401, { success: false, error: 'Sesi token tidak ditemukan. Silakan login ulang.' });
-  }
+async function aListDevices(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: MAX_DEVICES_PER_ACCOUNT } };
+}
 
-  const jwtSecret = process.env.JWT_SECRET || process.env.EMAIL_PASS || process.env.SMTP_PASS || SECRET_SALT;
-  let decoded;
-  try {
-    decoded = jwt.verify(token, jwtSecret);
-  } catch (err) {
-    return json(res, 401, { success: false, error: 'Token sesi tidak valid atau sudah kadaluarsa.' });
-  }
+async function aDeviceLabel(req, body, sb, auth) {
+  const deviceId = cleanStr(body.device_id, 64).toUpperCase();
+  const label = cleanStr(body.label, 32);
+  if (!V.label(label)) throw new ApiError(400, 'VALIDATION', 'Nama perangkat 1-32 karakter.');
+  const user = await getUserById(sb, auth.sub);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  if (!ids.includes(deviceId)) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device ID tidak terdaftar pada akun ini.');
+  const { error } = await sb.from('user_devices').upsert({ user_id: String(user.id), device_id: deviceId, label }, { onConflict: 'user_id,device_id' });
+  if (error) throw new ApiError(isMissingTable(error) ? 503 : 500, isMissingTable(error) ? 'MIGRATION_REQUIRED' : 'DB_ERROR', 'Gagal menyimpan nama perangkat.');
+  return { status: 200, body: { success: true, message: 'Nama perangkat disimpan.', device_id: deviceId, label } };
+}
 
-  if (!deviceId) {
-    return json(res, 400, {
-      success: false,
-      error: `Device ID wajib diisi untuk proses ${action === 'unlink_device' ? 'unlink' : 'link'}.`
-    });
-  }
-
-  const supabase = getSupabaseAdmin();
-
-  const { data: currentUser, error: fetchErr } = await supabase
-    .from('user_accounts')
-    .select('*')
-    .eq('id', decoded.sub)
-    .maybeSingle();
-
-  if (fetchErr || !currentUser) {
-    return json(res, 404, { success: false, error: 'Akun pengguna tidak ditemukan.' });
-  }
-
-  let deviceIds = normalizeDeviceIds(currentUser.device_ids ?? currentUser.device_id);
+async function aDeviceBinding(req, body, sb, auth) {
+  const action = String(body.action).toLowerCase();
   const isUnlink = action === 'unlink_device';
+  const deviceId = cleanStr(body.device_id || body.deviceId, 64).toUpperCase();
+  if (!deviceId) throw new ApiError(400, 'VALIDATION', `Device ID wajib diisi untuk proses ${isUnlink ? 'unlink' : 'link'}.`);
+  if (!V.deviceId(deviceId)) throw new ApiError(400, 'VALIDATION', 'Format Device ID tidak valid.');
+
+  const user = await getUserById(sb, auth.sub);
+  let ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
 
   if (isUnlink) {
-    if (!deviceIds.includes(deviceId)) {
-      return json(res, 400, {
-        success: false,
-        error: `Device ID ${deviceId} tidak terdaftar pada akun ini.`,
-        device_ids: deviceIds
-      });
+    if (!ids.includes(deviceId)) throw new ApiError(400, 'DEVICE_NOT_FOUND', `Device ID ${deviceId} tidak terdaftar pada akun ini.`, { device_ids: ids });
+    ids = ids.filter(i => i !== deviceId);
+  } else if (!ids.includes(deviceId)) {
+    if (ids.length >= MAX_DEVICES_PER_ACCOUNT) {
+      throw new ApiError(400, 'DEVICE_LIMIT', `Batas maksimal ${MAX_DEVICES_PER_ACCOUNT} Device ID telah tercapai (${ids.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`, { device_ids: ids, max_devices: MAX_DEVICES_PER_ACCOUNT });
     }
-    deviceIds = deviceIds.filter(id => id !== deviceId);
-  } else {
-    if (!deviceIds.includes(deviceId)) {
-      if (deviceIds.length >= MAX_DEVICES_PER_ACCOUNT) {
-        return json(res, 400, {
-          success: false,
-          error: `Batas maksimal ${MAX_DEVICES_PER_ACCOUNT} Device ID telah tercapai (${deviceIds.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`,
-          device_ids: deviceIds,
-          max_devices: MAX_DEVICES_PER_ACCOUNT
-        });
-      }
-      deviceIds.push(deviceId);
-    }
+    ids.push(deviceId);
   }
 
-  const updatePayload = {
-    last_active: new Date().toISOString()
-  };
-  if ('device_ids' in currentUser) {
-    updatePayload.device_ids = deviceIds;
-  }
-  if ('device_id' in currentUser) {
-    updatePayload.device_id = deviceIds[0] || null;
-  }
+  // Cek kepemilikan lisensi SEBELUM mengubah akun.
+  const license = await claimLicense(sb, { deviceId, user, isUnlink, allowCreate: !isUnlink });
+  const { data: updated, error } = await sb.from('user_accounts').update(devicePatch(user, ids)).eq('id', user.id)
+    .select('id, uid, uuid, username, email, role, device_ids').maybeSingle();
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memperbarui daftar perangkat.');
 
-  const { data: updatedUser, error: updateErr } = await supabase
-    .from('user_accounts')
-    .update(updatePayload)
-    .eq('id', decoded.sub)
-    .select('id, uid, uuid, username, email, role, device_ids')
-    .maybeSingle();
+  if (isUnlink) { try { await sb.from('user_devices').delete().eq('user_id', String(user.id)).eq('device_id', deviceId); } catch { /* opsional */ } }
+  else await touchDevice(sb, user.id, deviceId, cleanStr(body.label, 32) || null);
+  await logActivity(sb, req, user.id, isUnlink ? 'device_unlinked' : 'device_linked', { device_id: deviceId });
+  await notify(user, isUnlink ? 'device_unlinked' : 'device_linked', { device_id: deviceId, ip: clientIp(req) });
 
-  if (updateErr) {
-    return json(res, 500, {
-      success: false,
-      error: 'Gagal memperbarui daftar perangkat: ' + updateErr.message
-    });
-  }
-
-  // Sinkronkan kepemilikan pada tabel licenses (licenses.user_id -> user_accounts.id)
-  let syncedLicense = null;
-  try {
-    syncedLicense = await syncLicenseUserId(supabase, {
-      deviceId,
-      userAccountId: currentUser.id,
-      username: currentUser.username,
-      isUnlink
-    });
-  } catch (licErr) {
-    return json(res, 500, {
-      success: false,
-      error: licErr.message
-    });
-  }
-
-  return json(res, 200, {
+  return { status: 200, body: {
     success: true,
-    message: isUnlink
-      ? `Device ID ${deviceId} berhasil dilepas (${deviceIds.length}/${MAX_DEVICES_PER_ACCOUNT} slot terpakai).`
-      : `Device ID ${deviceId} berhasil ditautkan (${deviceIds.length}/${MAX_DEVICES_PER_ACCOUNT} slot terpakai).`,
-    device_id: deviceId,
-    device_ids: deviceIds,
-    is_linked: !isUnlink,
-    user_id: isUnlink ? null : currentUser.id,
-    max_devices: MAX_DEVICES_PER_ACCOUNT,
-    user: updatedUser,
-    license: syncedLicense
-  });
+    message: `Device ID ${deviceId} berhasil ${isUnlink ? 'dilepas' : 'ditautkan'} (${ids.length}/${MAX_DEVICES_PER_ACCOUNT} slot terpakai).`,
+    device_id: deviceId, device_ids: ids, is_linked: !isUnlink, user_id: isUnlink ? null : user.id,
+    max_devices: MAX_DEVICES_PER_ACCOUNT, user: updated, license
+  } };
+}
+
+async function aChangePasswordOtp(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const oldPw = String(body.old_password || ''), np = String(body.new_password || '');
+  if (!V.password(np)) throw new ApiError(400, 'WEAK_PASSWORD', 'Password baru minimal 8 karakter dan mengandung huruf serta angka.');
+  await enforceLimit(sb, 'chpw_fail', String(user.id), 5, 900, 'Terlalu banyak salah password lama. Coba lagi dalam 15 menit.');
+  const chk = await verifyPassword(oldPw, user.password_hash || user.password);
+  if (!chk.ok) { await recordAttempt(sb, 'chpw_fail', String(user.id)); throw new ApiError(400, 'AUTH_INVALID', 'Password lama salah.'); }
+  const code = await issueOtp(sb, { purpose: 'change_password', email: user.email.toLowerCase(), userId: user.id });
+  await mailReset({ to: user.email, code, username: user.username });
+  return { status: 200, body: { success: true, message: 'Kode OTP dikirim ke email Anda.' } };
+}
+
+async function aChangePassword(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const code = cleanStr(body.code, 6), np = String(body.new_password || '');
+  if (!V.otp(code)) throw new ApiError(400, 'VALIDATION', 'Kode OTP 6 digit wajib diisi.');
+  if (!V.password(np)) throw new ApiError(400, 'WEAK_PASSWORD', 'Password baru minimal 8 karakter dan mengandung huruf serta angka.');
+  await checkOtp(sb, { purpose: 'change_password', email: user.email.toLowerCase(), code });
+  await sb.from('user_accounts').update({ password_hash: hashPasswordCanonical(np) }).eq('id', user.id);
+  await revokeSessions(sb, user.id, auth.sid || null);
+  await logActivity(sb, req, user.id, 'password_changed');
+  await notify(user, 'password_changed', { ip: clientIp(req) });
+  return { status: 200, body: { success: true, message: 'Password berhasil diubah. Sesi lain telah dikeluarkan.' } };
+}
+
+async function aChangeEmailOtp(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const ne = cleanStr(body.new_email, 254).toLowerCase();
+  if (!V.email(ne)) throw new ApiError(400, 'VALIDATION', 'Format email tidak valid.');
+  await limitOtp(sb, req, ne);
+  const { data: taken } = await sb.from('user_accounts').select('id').eq('email', ne).limit(1);
+  if (taken && taken.length) throw new ApiError(409, 'EMAIL_TAKEN', 'Email sudah dipakai akun lain.');
+  const code = await issueOtp(sb, { purpose: 'change_email', email: ne, userId: user.id });
+  await mailChangeEmail({ to: ne, code, username: user.username });
+  return { status: 200, body: { success: true, message: 'Kode OTP dikirim ke email baru.' } };
+}
+
+async function aChangeEmail(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const ne = cleanStr(body.new_email, 254).toLowerCase(), code = cleanStr(body.code, 6);
+  if (!V.email(ne) || !V.otp(code)) throw new ApiError(400, 'VALIDATION', 'Email baru dan kode 6 digit wajib diisi.');
+  const row = await checkOtp(sb, { purpose: 'change_email', email: ne, code });
+  if (row.user_id && String(row.user_id) !== String(user.id)) throw new ApiError(400, 'OTP_INVALID', 'Kode salah atau sudah kedaluwarsa.');
+  const oldMail = user.email;
+  const { error } = await sb.from('user_accounts').update({ email: ne }).eq('id', user.id);
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal mengganti email.');
+  await logActivity(sb, req, user.id, 'email_changed', { from: oldMail, to: ne });
+  await notify({ ...user, email: oldMail }, 'email_changed', { ip: clientIp(req) });
+  return { status: 200, body: { success: true, message: 'Email berhasil diganti.', email: ne } };
+}
+
+async function aLogout(req, body, sb, auth) {
+  if (auth.sid) await sb.from('auth_sessions').update({ revoked_at: new Date().toISOString() }).eq('id', auth.sid);
+  await logActivity(sb, req, auth.sub, 'logout');
+  return { status: 200, body: { success: true, message: 'Berhasil keluar.' } };
+}
+
+async function aLogoutAll(req, body, sb, auth) {
+  await revokeSessions(sb, auth.sub, body.keep_current ? auth.sid || null : null);
+  await logActivity(sb, req, auth.sub, 'logout_all');
+  return { status: 200, body: { success: true, message: 'Semua sesi dikeluarkan.' } };
+}
+
+async function aSessions(req, body, sb, auth) {
+  const { data, error } = await sb.from('auth_sessions').select('id,device_id,ip,user_agent,created_at,last_used_at,expires_at')
+    .eq('user_id', String(auth.sub)).is('revoked_at', null).gt('expires_at', new Date().toISOString())
+    .order('last_used_at', { ascending: false }).limit(20);
+  if (error) {
+    if (isMissingTable(error)) return { status: 200, body: { success: true, sessions: [] } };
+    throw new ApiError(500, 'DB_ERROR', 'Gagal memuat sesi.');
+  }
+  return { status: 200, body: { success: true, current: auth.sid || null, sessions: data || [] } };
+}
+
+async function aActivity(req, body, sb, auth) {
+  const { data, error } = await sb.from('auth_activity').select('event,ip,user_agent,meta,created_at')
+    .eq('user_id', String(auth.sub)).order('created_at', { ascending: false }).limit(25);
+  if (error) {
+    if (isMissingTable(error)) return { status: 200, body: { success: true, activity: [] } };
+    throw new ApiError(500, 'DB_ERROR', 'Gagal memuat aktivitas.');
+  }
+  return { status: 200, body: { success: true, activity: data || [] } };
 }
 
 // ============================================================
-// VERCEL SERVERLESS HANDLER
+// ROUTER
 // ============================================================
+const PUBLIC_ACTIONS = {
+  login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
+  resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword
+};
+const AUTH_ACTIONS = {
+  me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity,
+  change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
+  change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,
+  link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel
+};
+const REMOVED = ['send_verification_email', 'send_reset_password_email'];
+
+async function health(res, deep) {
+  const out = { success: true, version: API_VERSION, time: new Date().toISOString(), checks: {} };
+  try { getJwtSecret(); out.checks.jwt = 'ok'; } catch { out.checks.jwt = 'missing'; }
+  out.checks.smtp_config = (process.env.EMAIL_ID || process.env.SMTP_USER) && (process.env.EMAIL_PASS || process.env.SMTP_PASS) ? 'ok' : 'missing';
+  try {
+    const sb = getSupabaseAdmin();
+    const t0 = Date.now();
+    const { error } = await sb.from('user_accounts').select('id', { count: 'exact', head: true }).limit(1);
+    out.checks.database = error ? 'error' : 'ok';
+    out.checks.database_ms = Date.now() - t0;
+    if (deep) {
+      for (const t of ['auth_attempts', 'auth_otps', 'auth_sessions', 'auth_activity', 'user_devices']) {
+        const r = await sb.from(t).select('*', { count: 'exact', head: true }).limit(1);
+        out.checks['table_' + t] = r.error ? 'missing' : 'ok';
+      }
+    }
+  } catch { out.checks.database = 'unconfigured'; }
+  out.success = Object.values(out.checks).every(v => typeof v !== 'string' || ['ok'].includes(v) || v.endsWith('ms'));
+  return sendJson(res, out.success ? 200 : 503, out);
+}
 
 export default async function handler(req, res) {
-  // CORS
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
-  res.setHeader('Cache-Control', 'no-store');
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') return res.status(204).end();
 
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
-
-  // GET: SUPABASE CONFIGURATION
   if (req.method === 'GET') {
-    const supabaseUrl =
-      process.env.SUPABASE_URL ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      'https://wzfqcuyxowhmyghpylvq.supabase.co';
-    const supabaseAnonKey =
-      process.env.SUPABASE_ANON_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    if (req.query?.health) return health(res, req.query.health === 'deep');
+    const anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind6ZnFjdXl4b3dobXlnaHB5bHZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3MTA4NzksImV4cCI6MjA5MTI4Njg3OX0.8V7n_y5_J_J4z_e_J2A569959p_13y1X2_58711334c';
-
-    return json(res, 200, {
-      success: true,
-      supabaseUrl,
-      supabaseAnonKey,
-      SUPABASE_URL: supabaseUrl,
-      SUPABASE_ANON_KEY: supabaseAnonKey,
-      smtp: {
-        host: process.env.SMTP_HOST || 'login.masuk.email',
-        port: Number(process.env.SMTP_PORT || 465),
-        secure: Number(process.env.SMTP_PORT || 465) === 465
-      }
-    });
+    const url = getSupabaseUrl();
+    return sendJson(res, 200, { success: true, version: API_VERSION, supabaseUrl: url, supabaseAnonKey: anon, SUPABASE_URL: url, SUPABASE_ANON_KEY: anon });
   }
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST, OPTIONS');
-    return json(res, 405, {
-      success: false,
-      error: 'Method not allowed.'
-    });
+    return sendError(res, new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
   }
 
-  // POST HANDLER (LOGIN, DEVICE BINDING & SEND EMAILS)
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const { action, to, code, username } = body;
+    let body;
+    try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
+    catch { throw new ApiError(400, 'BAD_JSON', 'Body request bukan JSON yang valid.'); }
+    const action = String(body.action || '').trim().toLowerCase();
 
-    if (action === 'login') {
-      return await handleLogin(req, res, body);
+    if (REMOVED.includes(action)) {
+      throw new ApiError(410, 'ACTION_REMOVED', 'Action ini sudah dihapus demi keamanan. Gunakan "register", "forgot_password", atau "resend_verification".');
     }
-
-    if (action === 'link_device' || action === 'unlink_device') {
-      return await handleDeviceBinding(req, res, body);
-    }
-
-    const validActions = ['send_verification_email', 'send_reset_password_email', 'login', 'link_device', 'unlink_device'];
-
-    if (!validActions.includes(action)) {
-      return json(res, 400, {
-        success: false,
-        error: 'Action API tidak dikenal. Gunakan "login", "link_device", "unlink_device", "send_verification_email", atau "send_reset_password_email".'
-      });
-    }
-
-    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to).trim())) {
-      return json(res, 400, {
-        success: false,
-        error: 'Alamat email tidak valid.'
-      });
-    }
-
-    if (!/^\d{6}$/.test(String(code || ''))) {
-      return json(res, 400, {
-        success: false,
-        error: 'Kode verifikasi harus terdiri dari 6 digit.'
-      });
-    }
-
+    const sb = getSupabaseAdmin();
     let result;
-    if (action === 'send_reset_password_email') {
-      result = await sendResetPasswordEmail({ to, code, username });
+    if (PUBLIC_ACTIONS[action]) {
+      result = await PUBLIC_ACTIONS[action](req, body, sb);
+    } else if (AUTH_ACTIONS[action]) {
+      body.action = action;
+      const auth = await authenticate(req, body, sb);
+      result = await AUTH_ACTIONS[action](req, body, sb, auth);
     } else {
-      result = await sendVerificationEmail({ to, code, username });
+      throw new ApiError(400, 'UNKNOWN_ACTION', `Action API tidak dikenal. Gunakan: ${[...Object.keys(PUBLIC_ACTIONS), ...Object.keys(AUTH_ACTIONS)].join(', ')}.`);
     }
-
-    return json(res, 200, {
-      success: true,
-      message: 'SMTP server accepted the email.',
-      messageId: result.messageId,
-      accepted: result.accepted,
-      rejected: result.rejected,
-      response: result.response,
-      envelope: result.envelope
-    });
-
-  } catch (error) {
-    console.error('API ERROR:', {
-      message: error.message,
-      code: error.code,
-      command: error.command,
-      response: error.response,
-      responseCode: error.responseCode
-    });
-
-    return json(res, 500, {
-      success: false,
-      error: error.message || 'Terjadi kesalahan pada server.',
-      smtpCode: error.code || null,
-      smtpResponse: error.response || null,
-      smtpResponseCode: error.responseCode || null
-    });
+    return sendJson(res, result.status, result.body);
+  } catch (err) {
+    if (err instanceof ApiError) return sendError(res, err);
+    console.error('API ERROR:', { message: err.message, code: err.code, stack: err.stack });
+    return sendError(res, new ApiError(500, 'SERVER_ERROR', 'Terjadi kesalahan pada server.'));
   }
 }

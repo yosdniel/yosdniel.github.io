@@ -1,109 +1,89 @@
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="id" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mindspace Universe</title>
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon.ico">
-
-    <!-- Google Font: Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
-
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Plus Jakarta Sans', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
-
-    <style>
-        /* Animasi Text Gradient Flow */
-        .animated-gradient-text {
-            background: linear-gradient(
-                -45deg, 
-                #ffffff 0%, 
-                #38bdf8 25%, 
-                #818cf8 50%, 
-                #c084fc 75%, 
-                #ffffff 100%
-            );
-            background-size: 300% 300%;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            animation: gradientShift 6s ease infinite;
-        }
-
-        @keyframes gradientShift {
-            0% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-            100% { background-position: 0% 50%; }
-        }
-
-        /* Animasi Pop-up halus saat pertama muat */
-        .fade-in-up {
-            animation: fadeInUp 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px) scale(0.96);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mindspace Universe</title>
+  <meta name="description" content="Mindspace Universe: rumah produk digital Mindspace Studio. MindHUB SIPGN Autofill, portal pengguna, dan layanan perpanjangan.">
+  <meta name="theme-color" content="#07060f">
+  <link rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>(function(){var d=document.documentElement;d.classList.add('js');try{var t=localStorage.getItem('ms-theme');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})()</script>
+  <link rel="stylesheet" href="/assets/aurora.css">
+  <style>
+    body{-webkit-user-select:none;-moz-user-select:none;user-select:none}
+    .shell{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:110px 0 40px}
+    .hero{text-align:center;display:flex;flex-direction:column;align-items:center}
+    .orb{position:relative;width:clamp(120px,18vw,176px);aspect-ratio:1;display:grid;place-items:center;margin-bottom:22px}
+    .orb::before,.orb::after{content:"";position:absolute;inset:-14%;border-radius:50%;border:1px solid var(--line-2);animation:ring 6s linear infinite}
+    .orb::after{inset:-30%;border-style:dashed;opacity:.55;animation-duration:14s;animation-direction:reverse}
+    .orb i{position:absolute;inset:6%;border-radius:50%;background:var(--grad);filter:blur(34px);opacity:.55}
+    .orb img{position:relative;width:78%;filter:drop-shadow(0 16px 40px rgba(139,109,255,.45));pointer-events:none}
+    @keyframes ring{to{transform:rotate(360deg)}}
+    h1{font:800 clamp(40px,9vw,112px)/.98 var(--display);letter-spacing:-.045em;margin:16px 0 14px}
+    .sub{color:var(--muted);font-size:clamp(15px,2.2vw,20px);max-width:640px}
+    .url{margin-top:20px;font:600 clamp(13px,1.8vw,16px) var(--mono);letter-spacing:.08em;color:var(--faint)}
+    .products{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:clamp(40px,7vw,72px)}
+    .p{display:flex;flex-direction:column;gap:12px;padding:clamp(22px,3vw,30px);min-height:210px;transition:transform .3s,border-color .3s}
+    .p:hover{transform:translateY(-6px);border-color:var(--line-2)}
+    .p .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;border:1px solid var(--line-2);background:color-mix(in srgb,var(--c) 16%,transparent)}
+    .p h2{font:800 21px var(--display);letter-spacing:-.02em}.p p{color:var(--muted);font-size:14px;flex:1}
+    .p .go{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:13px;color:var(--text)}
+    .p .go span{transition:transform .25s}.p:hover .go span{transform:translateX(5px)}
+    .p.feat{background:linear-gradient(150deg,color-mix(in srgb,var(--a2) 26%,var(--surface)),color-mix(in srgb,var(--a1) 14%,var(--surface)))}
+    .tag{align-self:flex-start;font:800 10px var(--font);letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:99px;background:var(--grad);color:#fff}
+    footer{margin-top:auto;padding:36px 0 8px;text-align:center;color:var(--faint);font-size:13px}
+    @media (max-width:860px){.products{grid-template-columns:1fr}.p{min-height:0}}
+  </style>
 </head>
-<body class="bg-slate-950 font-sans text-white min-h-full flex items-center justify-center p-4 selection:bg-sky-500 selection:text-white relative overflow-hidden" 
-      style="-webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;"
-      oncontextmenu="return false;">
+<body oncontextmenu="return false;">
+  <div class="ms-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="ms-progress" aria-hidden="true"></div>
 
-    <!-- Ambient Dark Blue & Sky Glassmorphism Glows -->
-    <div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
-        <div class="absolute -top-32 -left-32 w-[600px] h-[600px] bg-sky-600/20 rounded-full blur-[140px]"></div>
-        <div class="absolute top-1/2 -right-32 w-[600px] h-[600px] bg-indigo-600/15 rounded-full blur-[140px]"></div>
-        <div class="absolute -bottom-32 left-1/3 w-[600px] h-[600px] bg-blue-700/20 rounded-full blur-[140px]"></div>
+  <header class="nav"><div class="nav-in">
+    <a href="/" class="brand" aria-label="Mindspace Universe">
+      <img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" alt="Logo Mindspace Universe" draggable="false">
+      <span><b>Mindspace</b><small>Universe</small></span>
+    </a>
+    <div class="nav-act">
+      <button class="btn icon-btn" data-open-palette aria-label="Buka palet perintah" title="Ctrl + K">⌘</button>
+      <button class="btn icon-btn" data-theme-toggle aria-label="Ganti tema">☀️</button>
     </div>
+  </div></header>
 
-    <!-- Main Content Container (Tanpa Frame + Animasi) -->
-    <main class="relative z-10 max-w-6xl w-full text-center flex flex-col items-center justify-center fade-in-up">
-        <!-- Logo (Margin bottom diperkecil jadi mb-2 sm:mb-4 agar rapat ke teks) -->
-        <img class="w-32 h-32 sm:w-48 sm:h-48 md:w-56 md:h-56 mb-2 sm:mb-4 object-contain pointer-events-none select-none drop-shadow-[0_10px_35px_rgba(56,189,248,0.2)]" 
-             src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" 
-             alt="Mindspace Universe Logo"
-             draggable="false">
-        
-        <!-- Judul Utama -->
-        <h1 class="text-[7.5vw] sm:text-6xl md:text-7xl lg:text-8xl font-black tracking-tight leading-none mb-3 sm:mb-6 whitespace-nowrap animated-gradient-text">
-            Mindspace Universe
-        </h1>
+  <main class="shell"><div class="wrap">
+    <section class="hero">
+      <div class="orb reveal"><i></i><img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" alt="" draggable="false"></div>
+      <span class="chip reveal" style="--d:.05s"><span class="dot"></span> Mindspace Studio</span>
+      <h1 class="reveal grad-text" style="--d:.1s">Mindspace Universe</h1>
+      <p class="sub reveal" style="--d:.16s">Rumah produk digital Mindspace Studio: otomasi kerja yang cepat, rapi, dan nyaman dipakai di desktop maupun handphone.</p>
+      <p class="url reveal" style="--d:.2s">www.mindspace.id</p>
+    </section>
 
-        <!-- Subtitle / URL -->
-        <p class="text-base sm:text-2xl md:text-3xl font-semibold text-slate-400 tracking-wider">
-            www.mindspace.id
-        </p>
-    </main>
+    <section class="products" aria-label="Produk dan layanan">
+      <a href="/autofill" class="card p feat reveal"><span class="tag">Unggulan</span><div class="ic" style="--c:var(--a2)">⚡</div><h2>MindHUB SIPGN Autofill</h2><p>Userscript otomasi tugas pengiriman POP dengan Fake Camera, tombol aksi per tahap, dan backup cloud.</p><span class="go">Jelajahi <span>→</span></span></a>
+      <a href="/user" class="card p reveal" style="--d:.07s"><div class="ic" style="--c:var(--a3)">👤</div><h2>Portal Pengguna</h2><p>Kelola akun, perangkat, voucher, backup cloud, dan keamanan akun Anda di satu tempat.</p><span class="go">Masuk portal <span>→</span></span></a>
+      <a href="/payment" class="card p reveal" style="--d:.14s"><div class="ic" style="--c:var(--ok)">💳</div><h2>Perpanjang Masa Aktif</h2><p>Perpanjang lisensi lewat QRIS, masa aktif bertambah otomatis setelah pembayaran.</p><span class="go">Perpanjang <span>→</span></span></a>
+    </section>
+  </div>
+  <footer><div class="wrap">&copy; 2026 Mindspace Studio &middot; Tekan <span class="kbd">/</span> atau <span class="kbd">Ctrl</span> <span class="kbd">K</span> untuk navigasi cepat</div></footer>
+  </main>
 
-    <!-- Script Proteksi Anti-Shortcut Keyboard -->
-    <script>
-        document.addEventListener('keydown', function(e) {
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'c' || e.key === 'u' || e.key === 's')) {
-                e.preventDefault();
-            }
-        });
-    </script>
+  <script>
+    window.MS_PALETTE=[
+      {icon:'⚡',label:'MindHUB SIPGN Autofill',hint:'Produk',href:'/autofill'},
+      {icon:'📥',label:'Download script Autofill',hint:'Unduh',href:'/autofill/download'},
+      {icon:'👤',label:'Portal pengguna',hint:'Masuk',href:'/user'},
+      {icon:'💳',label:'Perpanjang masa aktif (QRIS)',hint:'Bayar',href:'/payment'}
+    ];
+  </script>
+  <script src="/assets/aurora.js"></script>
+  <!-- Proteksi anti-shortcut keyboard (dipertahankan) -->
+  <script>
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'c' || e.key === 'u' || e.key === 's')) { e.preventDefault(); }
+    });
+  </script>
 </body>
 </html>

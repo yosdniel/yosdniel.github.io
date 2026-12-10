@@ -1204,6 +1204,14 @@ export default async function handler(req, res) {
     const cleanDevId = stripDeviceId(body.device_id || device_id || 'UNKNOWN');
     const paketHariFix = Number(body.paket_hari || paket_hari || 7);
 
+    // Hanya Device ID terdaftar yang boleh membuat pembayaran
+    try {
+      const licExist = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, normalizeDeviceId(cleanDevId));
+      if (!licExist) return res.status(404).json({ success: false, error: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Gagal memverifikasi Device ID.' });
+    }
+
     let nominal = Number(body.nominal || 0);
     if (!nominal || nominal <= 0) {
       try {

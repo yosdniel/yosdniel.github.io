@@ -285,6 +285,19 @@ async function checkDevice() {
     return;
   }
 
+  // Device ID harus sudah terdaftar. Tidak ditemukan -> pembayaran tidak dapat dilanjutkan.
+  if (!lc) {
+    resetSelectionState(btnCheck);
+    toast('Gagal terhubung ke server. Coba lagi beberapa saat.', false);
+    return;
+  }
+  if (!['active','aktif','success','expired','kadaluarsa'].includes(rawStatus) && lc.valid !== true) {
+    resetSelectionState(btnCheck);
+    toast('Device ID tidak ditemukan.', false);
+    inputEl.focus();
+    return;
+  }
+
   document.getElementById('info-sppg-name').textContent = lc?.sppg_name || lc?.nama || lc?.device_name || 'Perangkat Baru / Belum Ada Lisensi';
   
   let formattedExp = '-';
@@ -555,6 +568,19 @@ async function checkDevice() {
   if (rawStatus === 'revoked' || rawStatus === 'revoke') {
     resetSelectionState(btnCheck);
     toast('Device ID telah dicabut (Revoke). Perangkat diblokir.', false);
+    inputEl.focus();
+    return;
+  }
+
+  // Device ID harus sudah terdaftar. Tidak ditemukan -> pembayaran tidak dapat dilanjutkan.
+  if (!lc) {
+    resetSelectionState(btnCheck);
+    toast('Gagal terhubung ke server. Coba lagi beberapa saat.', false);
+    return;
+  }
+  if (!['active','aktif','success','expired','kadaluarsa'].includes(rawStatus) && lc.valid !== true) {
+    resetSelectionState(btnCheck);
+    toast('Device ID tidak ditemukan.', false);
     inputEl.focus();
     return;
   }

@@ -5,21 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
 <title>Perpanjang Lisensi SIPGN Autofill &bull; Mindspace Studio</title>
 <link rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon.ico">
-<meta name="theme-color" content="#020617">
+<meta name="theme-color" content="#07060f">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
   tailwind.config = {
     darkMode: 'class',
     theme: {
       extend: {
         fontFamily: { sans: ['"Plus Jakarta Sans"', "sans-serif"] },
-        colors: { brand: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' } }
+        colors: { slate: { 50:'#f8f7ff',100:'#f1effc',200:'#e3e0f5',300:'#cbc7e6',400:'#a9a4c9',500:'#75709a',600:'#463f7a',700:'#2a2552',800:'#191634',900:'#0d0b1c',950:'#07060f' }, brand: { 50:'#f3efff',100:'#e6dfff',400: '#b49cff', 500: '#8b6dff', 600: '#7452f0', 700: '#5f3fd4' } }
       }
     }
   }
 </script>
+<link rel="stylesheet" href="/assets/aurora.css">
+<link rel="stylesheet" href="/assets/aurora-tw.css">
 <style>
   body { font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -27,6 +29,15 @@
   ::-webkit-scrollbar-thumb { background: rgba(99,102,241,.25); border-radius: 4px; }
   ::-webkit-scrollbar-thumb:hover { background: rgba(99,102,241,.5); }
   .glass-card { background: rgba(15,23,42,.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.08); }
+  .pst{display:flex;flex-direction:column;align-items:center;gap:6px;font:700 10.5px var(--font);color:var(--faint);position:relative}
+  .pst i{font-style:normal;width:30px;height:30px;border-radius:11px;display:grid;place-items:center;background:var(--surface-2);border:1px solid var(--line);font:800 12px var(--display);transition:.3s}
+  .pst::after{content:"";position:absolute;top:15px;left:calc(50% + 22px);right:calc(-50% + 22px);height:2px;background:var(--line);border-radius:2px}
+  .pst:last-child::after{display:none}
+  .pst.on{color:var(--text)}.pst.on i{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 10px 20px -10px var(--a2)}
+  .pst.done{color:var(--text)}.pst.done i{background:var(--ok);color:#fff;border-color:transparent}.pst.done i{font-size:0}.pst.done i::before{content:"✓";font-size:13px}
+  .pst.done::after{background:var(--ok)}
+  .chip-dev{padding:5px 11px;border-radius:99px;border:1px solid var(--line-2);background:var(--surface);font:700 11px var(--mono);color:var(--muted);cursor:pointer;transition:.2s}
+  .chip-dev:hover{color:var(--text);border-color:var(--a2)}
   .package-card { transition: all .2s ease; cursor: pointer; position: relative; }
   .package-card.selected { border-color: #6366f1 !important; background: rgba(99,102,241,.12) !important; box-shadow: 0 10px 25px -5px rgba(99,102,241,.25); }
   .package-card.recommended-card { border-color: rgba(245, 158, 11, 0.4); }
@@ -35,7 +46,8 @@
 </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-10 selection:bg-brand-500 selection:text-white relative">
-<div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-900/30 via-slate-950 to-slate-950 pointer-events-none"></div>
+<div class="ms-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="ms-progress" aria-hidden="true"></div>
 
 <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100000] max-w-[90vw] w-auto px-5 py-3 rounded-2xl shadow-2xl border text-white font-bold text-xs sm:text-sm transition-all duration-300 -translate-y-20 opacity-0 pointer-events-none flex items-center gap-2"></div>
 
@@ -48,6 +60,7 @@
     </div>
   </div>
   <div class="flex items-center gap-2">
+    <button type="button" onclick="msPalette()" class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800 text-slate-400 hover:text-white text-xs font-semibold transition" aria-label="Buka palet perintah">⌘ <span class="kbd">Ctrl K</span></button>
     <div id="gateway-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold shadow-sm transition-all duration-300">
       <span id="gateway-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
       <span id="gateway-text">Gateway Online</span>
@@ -57,6 +70,13 @@
 
 <main class="w-full max-w-2xl mx-auto flex-1 flex flex-col justify-center relative z-10 my-auto">
   <div class="glass-card rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-2xl relative overflow-hidden">
+    <!-- STEPPER PROGRES (fitur baru) -->
+    <div id="pay-stepper" class="grid grid-cols-4 gap-2 mb-6" aria-label="Progres pembayaran">
+      <div class="pst on" data-p="1"><i>1</i><span>Device</span></div>
+      <div class="pst" data-p="2"><i>2</i><span>Paket</span></div>
+      <div class="pst" data-p="3"><i>3</i><span>Bayar</span></div>
+      <div class="pst" data-p="4"><i>4</i><span>Selesai</span></div>
+    </div>
     <!-- STEP SELECTION -->
     <div id="step-selection" class="space-y-6">
       <div>
@@ -73,6 +93,8 @@
             <button type="button" id="btn-check-device" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold px-5 rounded-2xl text-xs sm:text-sm transition border border-slate-700 shrink-0">🔍 Cek Device</button>
           </div>
         </div>
+
+        <div id="recent-devices" class="hidden flex flex-wrap items-center gap-2 -mt-1"><span class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Terakhir dipakai</span></div>
 
         <div id="device-info-box" class="hidden bg-slate-900/90 p-4 rounded-2xl border border-slate-800 space-y-2 text-xs">
           <div class="flex justify-between items-center text-slate-300"><span class="font-medium text-slate-400">Nama SPPG:</span><span id="info-sppg-name" class="font-bold text-brand-400">-</span></div>
@@ -119,6 +141,11 @@
         <span class="text-[10px] text-slate-400 block pt-1 border-t border-slate-800/80 mt-2">Scan menggunakan BCA, Mandiri, QRIS, GoPay, OVO, Dana, ShopeePay, dll.</span>
       </div>
 
+      <div class="flex items-center justify-center gap-2 max-w-sm mx-auto">
+        <button type="button" id="btn-copy-amount" class="flex-1 bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-700">📋 Salin nominal</button>
+        <button type="button" id="btn-save-qr" class="flex-1 bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-700">💾 Simpan QR</button>
+      </div>
+
       <div class="flex items-center justify-center gap-2 text-xs text-brand-400 font-bold bg-brand-500/10 py-2.5 px-4 rounded-xl border border-brand-500/20 max-w-sm mx-auto">
         <span class="w-2.5 h-2.5 rounded-full bg-brand-400 animate-ping"></span>
         <span id="polling-status-text">Mengecek status pembayaran otomatis...</span>
@@ -138,6 +165,7 @@
         <div class="flex justify-between items-center text-xs border-b border-slate-800 pb-2"><span class="text-slate-400 font-medium">Device ID:</span><span id="success-device-id" class="font-mono text-brand-400 font-bold">-</span></div>
         <div class="flex justify-between items-center text-xs"><span class="text-slate-400 font-medium">Masa Aktif Baru:</span><span id="success-exp-date" class="font-mono text-emerald-400 font-bold">-</span></div>
       </div>
+      <div class="flex flex-wrap items-center justify-center gap-2 mb-1"><a href="/user" class="px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 transition">👤 Buka Portal</a><a href="/autofill/download" class="px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 transition">⬇️ Download Script</a></div>
       <button onclick="location.reload()" class="bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-bold py-3.5 px-8 rounded-2xl text-xs sm:text-sm transition shadow-lg shadow-brand-500/25">Selesai / Perpanjang Lagi</button>
     </div>
   </div>
@@ -907,6 +935,54 @@ window.addEventListener('DOMContentLoaded', () => {
     setTimeout(checkDevice, 300);
   }
 });
+</script>
+<script>
+window.MS_PALETTE=[
+  {icon:'🏠',label:'Beranda Mindspace',hint:'Buka',href:'/'},
+  {icon:'⚡',label:'MindHUB SIPGN Autofill',hint:'Buka',href:'/autofill'},
+  {icon:'⬇️',label:'Download script Autofill',hint:'Buka',href:'/autofill/download'},
+  {icon:'👤',label:'Portal pengguna',hint:'Buka',href:'/user'}
+];
+</script>
+<script src="/assets/aurora.js"></script>
+<script>
+/* Fitur tambahan UI (tidak mengubah logika pembayaran di atas) */
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function vis(id){var e=$(id);return e&&!e.classList.contains('hidden')}
+  function syncStepper(){
+    var cur=vis('step-success')?4:vis('step-qris')?3:vis('packages-section')?2:1;
+    document.querySelectorAll('#pay-stepper .pst').forEach(function(el){var n=+el.dataset.p;el.className='pst'+(n<cur?' done':n===cur?' on':'')});
+  }
+  var obs=new MutationObserver(function(){syncStepper();saveRecent()});
+  ['step-selection','step-qris','step-success','packages-section','device-info-box'].forEach(function(id){var e=$(id);if(e)obs.observe(e,{attributes:true,attributeFilter:['class']})});
+  syncStepper();
+  // riwayat Device ID
+  var KEY='ms-recent-devices';
+  function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(function(x){return typeof x==='string'}).slice(0,3)}catch(e){return[]}}
+  function saveRecent(){
+    if(!vis('device-info-box'))return;var v=($('input-device-id')||{}).value;v=(v||'').trim().toUpperCase();if(!v)return;
+    var l=load().filter(function(x){return x!==v});l.unshift(v);try{localStorage.setItem(KEY,JSON.stringify(l.slice(0,3)))}catch(e){}
+  }
+  function drawRecent(){
+    var box=$('recent-devices');if(!box)return;var l=load();if(!l.length)return;
+    box.classList.remove('hidden');box.classList.add('flex');
+    l.forEach(function(id){var b=document.createElement('button');b.type='button';b.className='chip-dev';b.textContent=id;
+      b.addEventListener('click',function(){var i=$('input-device-id');i.value=id;i.dispatchEvent(new Event('input',{bubbles:true}));var c=$('btn-check-device');if(c)c.click()});box.appendChild(b)});
+  }
+  drawRecent();
+  // salin nominal & simpan QR
+  var ca=$('btn-copy-amount');if(ca)ca.addEventListener('click',function(){
+    var t=($('qris-total-amount')||{}).textContent||'';var num=t.replace(/[^0-9]/g,'');
+    if(!num)return;try{navigator.clipboard.writeText(num).then(function(){toast('Nominal disalin: '+t)})}catch(e){toast('Gagal menyalin nominal.',false)}
+  });
+  var sq=$('btn-save-qr');if(sq)sq.addEventListener('click',function(){
+    var box=$('qrcode-box');if(!box)return;var el=box.querySelector('canvas'),url=null;
+    try{if(el)url=el.toDataURL('image/png');else{var im=box.querySelector('img');if(im)url=im.src}}catch(e){}
+    if(!url){toast('QR belum siap disimpan.',false);return}
+    var a=document.createElement('a');a.href=url;a.download='qris-mindspace.png';document.body.appendChild(a);a.click();a.remove();
+  });
+})();
 </script>
 </body>
 </html>

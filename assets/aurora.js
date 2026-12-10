@@ -24,7 +24,7 @@
     var pal=document.createElement('div');pal.className='pal';pal.innerHTML='<div class="pal-box" role="dialog" aria-modal="true" aria-label="Palet perintah"><input placeholder="Cari halaman atau perintah…" aria-label="Cari" autocomplete="off"><div class="pal-list" role="listbox"></div><div class="pal-foot"><span>↑↓ pilih</span><span>↵ buka</span><span>esc tutup</span></div></div>';
     document.body.appendChild(pal);var inp=pal.querySelector('input'),list=pal.querySelector('.pal-list'),sel=0,shown=[];
     function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-    function draw(){var q=inp.value.trim().toLowerCase();shown=items.filter(function(i){return !q||(i.label+' '+(i.hint||'')).toLowerCase().indexOf(q)>-1});sel=Math.min(sel,Math.max(shown.length-1,0));
+    function draw(){var q=inp.value.trim().toLowerCase();shown=items.filter(function(i){if(i.when&&!i.when())return false;return !q||(i.label+' '+(i.hint||'')).toLowerCase().indexOf(q)>-1});sel=Math.min(sel,Math.max(shown.length-1,0));
       list.innerHTML=shown.length?shown.map(function(i,n){return '<button class="pal-item'+(n===sel?' sel':'')+'" role="option" data-n="'+n+'"><span>'+i.icon+'</span>'+esc(i.label)+'<small>'+esc(i.hint||'')+'</small></button>'}).join(''):'<div class="pal-empty">Tidak ada hasil.</div>'}
     function open(){pal.classList.add('open');inp.value='';sel=0;draw();setTimeout(function(){inp.focus()},20)}
     function close(){pal.classList.remove('open')}

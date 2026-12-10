@@ -1,0 +1,36 @@
+/* Aurora Obsidian - lapisan kompatibilitas untuk halaman berbasis Tailwind (user/index.html, payment.html).
+   Dipakai bersama assets/aurora.css dan konfigurasi warna Tailwind (slate & brand) di tiap halaman. */
+html .glass-card{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03))!important;border:1px solid var(--line)!important;-webkit-backdrop-filter:blur(20px) saturate(1.35);backdrop-filter:blur(20px) saturate(1.35);box-shadow:0 1px 0 rgba(255,255,255,.07) inset,0 24px 60px -34px rgba(0,0,0,.85)!important}
+html h1,html h2,html h3{font-family:var(--display);letter-spacing:-.02em}
+html button.bg-brand-500,html a.bg-brand-500{background-image:var(--grad);background-size:140% 140%;border-color:transparent}
+html button.bg-brand-500:hover,html a.bg-brand-500:hover{animation:shift 3s ease infinite;filter:brightness(1.06)}
+html .bg-brand-500\/15{background-color:color-mix(in srgb,var(--a2) 18%,transparent)}
+html .package-card.selected{border-color:var(--a2)!important;background:color-mix(in srgb,var(--a2) 16%,transparent)!important;box-shadow:0 14px 34px -14px color-mix(in srgb,var(--a2) 55%,transparent)!important}
+html #viewLandingPage{background:transparent!important}
+html #sidebar{background:linear-gradient(180deg,rgba(13,11,28,.92),rgba(7,6,15,.94))!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+html .nav-item{transition:background .2s,color .2s,transform .2s}
+html .nav-item:hover{transform:translateX(3px)}
+html input:focus,html select:focus,html textarea:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--a2) 22%,transparent)}
+@keyframes msIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.subview-section.active>*,.auth-tab-content.active{animation:msIn .5s cubic-bezier(.16,1,.3,1) backwards}
+.subview-section.active>*:nth-child(2){animation-delay:.05s}.subview-section.active>*:nth-child(3){animation-delay:.1s}.subview-section.active>*:nth-child(n+4){animation-delay:.15s}
+/* komponen baru portal */
+.ring{--p:0;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--rc,var(--ok)) calc(var(--p)*1%),rgba(255,255,255,.09) 0);position:relative;flex:none}
+.ring::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--bg2)}
+.ring b{position:relative;font:800 22px var(--display)}
+.qa{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--surface);text-align:left;cursor:pointer;transition:transform .25s,border-color .25s,background .25s;color:var(--text)}
+.qa:hover{transform:translateY(-3px);border-color:var(--line-2);background:var(--surface-2)}
+.qa i{font-style:normal;font-size:20px}.qa b{font-size:12.5px}.qa span{font-size:11px;color:var(--faint)}
+.stat{padding:14px 16px;border-radius:18px;border:1px solid var(--line);background:var(--surface)}
+.stat small{display:block;font:800 9.5px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.stat b{display:block;font:700 20px var(--display);margin-top:2px}
+.skel{border-radius:18px;background:linear-gradient(90deg,var(--surface),var(--surface-2),var(--surface));background-size:200% 100%;animation:skel 1.4s infinite;min-height:84px}
+@keyframes skel{to{background-position:-200% 0}}
+#mobileTab{display:none}
+@media (max-width:1023px){
+ body[data-role=user] #mobileTab{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:12px;right:12px;bottom:12px;z-index:60;padding:6px;border-radius:22px;border:1px solid var(--line-2);background:rgba(13,11,28,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 20px 50px -10px #000}
+ body[data-role=user] main{padding-bottom:104px!important}
+ #mobileTab button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:16px;border:0;background:transparent;color:var(--faint);font:700 10px var(--font);cursor:pointer}
+ #mobileTab button span{font-size:17px}
+ #mobileTab button.on{background:var(--grad);color:#fff;box-shadow:0 10px 20px -10px var(--a2)}
+}

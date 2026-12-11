@@ -303,8 +303,11 @@ async function checkDevice() {
   let formattedExp = '-';
   const rawExp = lc?.exp_date || lc?.expired_date || lc?.expired;
   if (rawExp && rawExp !== '-') {
-    const d = new Date(rawExp);
-    formattedExp = !isNaN(d.getTime()) ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : rawExp;
+    if (String(rawExp).slice(0, 4) === '2099') formattedExp = 'Lifetime';
+    else {
+      const d = new Date(rawExp);
+      formattedExp = !isNaN(d.getTime()) ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : rawExp;
+    }
   }
   document.getElementById('info-exp-date').textContent = formattedExp;
 
@@ -591,8 +594,11 @@ async function checkDevice() {
   let formattedExp = '-';
   const rawExp = lc?.exp_date || lc?.expired_date || lc?.expired;
   if (rawExp && rawExp !== '-') {
-    const d = new Date(rawExp);
-    formattedExp = !isNaN(d.getTime()) ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : rawExp;
+    if (String(rawExp).slice(0, 4) === '2099') formattedExp = 'Lifetime';
+    else {
+      const d = new Date(rawExp);
+      formattedExp = !isNaN(d.getTime()) ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : rawExp;
+    }
   }
   document.getElementById('info-exp-date').textContent = formattedExp;
 

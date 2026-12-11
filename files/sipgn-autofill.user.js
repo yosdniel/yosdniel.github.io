@@ -1164,6 +1164,7 @@
 
   function formatTanggalIndo(tanggalStr) {
     if (!tanggalStr || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalStr)) return tanggalStr || '-';
+    if (/^2099-/.test(tanggalStr)) return 'Lifetime';
     const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     const [yyyy, mm, dd] = tanggalStr.split('-');
     return `${dd} ${bulan[parseInt(mm, 10) - 1]} ${yyyy}`;

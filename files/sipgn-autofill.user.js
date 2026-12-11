@@ -5376,6 +5376,7 @@
     const devId = dapatkanDeviceID();
     const expStr = currentDatabaseExpDate ? formatTanggalIndo(currentDatabaseExpDate) : '-';
     const sisaHari = currentDatabaseExpDate ? hitungSisaHari(currentDatabaseExpDate) : null;
+    const isLifetime = /^2099-/.test(String(currentDatabaseExpDate || ''));
     const authUser = dapatkanAuthUser();
     const isLinked = Boolean(cachedServerStatus?.is_linked || cachedServerStatus?.linked || cekStatusTautanLokal(dapatkanUserIdAktif()));
 
@@ -5441,7 +5442,7 @@
       </div>
       <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:9px;">
         <span style="color:var(--ms-text-muted);">Masa Aktif:</span>
-        <b style="color:var(--ms-emerald);">${expStr}${sisaHari !== null ? ` (${sisaHari} hari)` : ''}</b>
+        <b style="color:var(--ms-emerald);">${expStr}${sisaHari !== null && !isLifetime ? ` (${sisaHari} hari)` : ''}</b>
       </div>
       <div id="ms-link-slot"></div>
     `;
@@ -5477,8 +5478,8 @@
     akunHero.style.cssText = 'padding:18px; margin-bottom:10px; border:0; color:#fff; background:var(--ms-hero); background-size:180% 180%; animation:msBreath 14s ease-in-out infinite; box-shadow:0 24px 40px -22px var(--ms-cyan);';
     akunHero.innerHTML = `
       <div style="font-size:11px; opacity:.8;">Masa aktif lisensi</div>
-      <div style="font-size:34px; font-weight:800; letter-spacing:-1px;">${hariAktif === null ? '-' : `${hariAktif} hari`}</div>
-      <div style="font-size:11.5px; opacity:.88;">Berakhir ${expStr} • v${escapeHtml(CURRENT_VERSION)}</div>`;
+      <div style="font-size:34px; font-weight:800; letter-spacing:-1px;">${isLifetime ? 'Lifetime' : hariAktif === null ? '-' : `${hariAktif} hari`}</div>
+      <div style="font-size:11.5px; opacity:.88;">${isLifetime ? 'Tanpa batas waktu' : `Berakhir ${expStr}`} • v${escapeHtml(CURRENT_VERSION)}</div>`;
     const voucherRow = document.createElement('div');
     voucherRow.style.cssText = 'display:flex; gap:6px; margin-top:8px;';
     voucherRow.innerHTML = `<input class="ms-input" placeholder="KODE VOUCHER" aria-label="Kode voucher"><button class="ms-btn ms-btn-aurora" style="padding:0 16px;">Klaim</button>`;

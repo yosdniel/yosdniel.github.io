@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.0.0
+// @version      3.1.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -147,7 +147,7 @@
    * ============================================================================ */
   const CURRENT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script)
     ? GM_info.script.version
-    : '3.0.0';
+    : '3.1.0';
 
   const LICENSE_STORAGE_KEY = 'sipgn_license_key';
   const DEVICE_STORAGE_KEY = 'sipgn_device_id';
@@ -1714,9 +1714,9 @@
     const namaSppgLama = dapatkanNamaSPPG();
     const devId = dapatkanDeviceID();
     const authUser = dapatkanAuthUser();
-    const totalKpm = Array.isArray(dataPenugasan) ? dataPenugasan.length : 0;
+    const totalKpm = Array.isArray(dataPenugasan) ? kpmAktifList().length : 0;
     const totalPorsi = Array.isArray(dataPenugasan)
-      ? dataPenugasan.reduce((acc, item) => acc + hitungTotalPorsi(item), 0)
+      ? kpmAktifList().reduce((acc, item) => acc + hitungTotalPorsi(item), 0)
       : 0;
     const sapaan = namaSppgLama ? `Halo, ${namaSppgLama} 👋` : 'Selamat Datang di Workspace Otomatisasi';
 
@@ -2246,6 +2246,196 @@
     }
   }
 
+  /* ============================================================================
+   * v3.1.0 — Libur sekolah, catatan harian, deteksi perubahan halaman SIPGN, cek kesehatan
+   * (tidak menyentuh Fake Camera / Jitter)
+   * ============================================================================ */
+  const CATATAN_KEY = 'sipgn_catatan_harian';
+  const HEALTH_KEY = 'sipgn_health_baseline';
+  let alertHalamanSIPGN = null;
+
+  function hariIniWIB() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
+  function sedangLibur(k, hari) {
+    const h = hari || hariIniWIB(), d = String((k && k.liburDari) || ''), s = String((k && k.liburSampai) || '');
+    return Boolean(d && s && h >= d && h <= s);
+  }
+  function kpmAktifList() { return (Array.isArray(dataPenugasan) ? dataPenugasan : []).filter((d) => !sedangLibur(d)); }
+  function geserKPMAktif(arah) {
+    const n = dataPenugasan.length;
+    if (!n) return -1;
+    let idx = indexTerpilih;
+    for (let i = 0; i < n; i++) {
+      idx = (idx + arah + n) % n;
+      if (!sedangLibur(dataPenugasan[idx])) return idx;
+    }
+    return indexTerpilih;
+  }
+  function muatCatatanHarian() {
+    try { const o = JSON.parse(localStorage.getItem(CATATAN_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+  }
+  function simpanCatatanHari(tgl, teks) {
+    const o = muatCatatanHarian();
+    if (teks) o[tgl] = String(teks).slice(0, 600); else delete o[tgl];
+    const batas = new Date(Date.now() - 60 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    Object.keys(o).forEach((k) => { if (k < batas) delete o[k]; });
+    try { localStorage.setItem(CATATAN_KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  function ambilCatatanHari(tgl) { return muatCatatanHarian()[tgl || hariIniWIB()] || ''; }
+
+  function renderPanelLibur(container, daftar) {
+    if (!daftar.length) return;
+    const box = document.createElement('div');
+    box.className = 'ms-bento';
+    box.style.cssText = 'padding:10px 12px; margin-top:8px; font-size:11px;';
+    box.innerHTML = `<div style="font-weight:800; margin-bottom:6px;">🏖️ Sedang libur (${daftar.length}) — tidak masuk hitungan</div>` +
+      daftar.map((d) => `<div style="display:flex; justify-content:space-between; gap:8px; color:var(--ms-text-muted); padding:2px 0;"><span>${escapeHtml(d.sekolah)}</span><span>${escapeHtml(formatTanggalIndo(d.liburDari))} – ${escapeHtml(formatTanggalIndo(d.liburSampai))}</span></div>`).join('');
+    container.appendChild(box);
+  }
+
+  function tampilkanModalCatatanHarian() {
+    const overlay = buatOverlayModal('sipgn-catatan-modal');
+    const hari = hariIniWIB();
+    overlay.innerHTML = `
+      <div class="ms-aurora-shell ms-modal-box ms-scroll" style="padding:20px; border-radius:22px; width:460px; max-width:94vw; max-height:88vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-size:15px; font-weight:800;">📝 Catatan Cepat Harian</h3>
+          <button id="ms-note-close" class="ms-btn ms-btn-ghost" style="width:28px; height:28px; border-radius:50%; padding:0;">✕</button>
+        </div>
+        <input id="ms-note-date" type="date" class="ms-input" value="${hari}" style="margin-bottom:8px;" />
+        <textarea id="ms-note-text" class="ms-input" rows="4" maxlength="600" placeholder="Kendala, cuaca, keterlambatan, dll." style="resize:vertical;"></textarea>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button id="ms-note-save" class="ms-btn ms-btn-emerald" style="flex:1; padding:9px;">💾 Simpan</button>
+        </div>
+        <div id="ms-note-list" style="margin-top:14px; font-size:11px;"></div>
+      </div>`;
+    bantuAppendKeBody(overlay);
+    const dEl = overlay.querySelector('#ms-note-date'), tEl = overlay.querySelector('#ms-note-text'), lEl = overlay.querySelector('#ms-note-list');
+    const muat = () => { tEl.value = ambilCatatanHari(dEl.value); };
+    const daftar = () => {
+      const o = muatCatatanHarian(), ks = Object.keys(o).sort().reverse().slice(0, 7);
+      lEl.innerHTML = ks.length ? '<div style="font-weight:800; margin-bottom:4px;">7 catatan terakhir</div>' + ks.map((k) => `<div style="padding:4px 0; border-top:1px solid var(--ms-border);"><b>${escapeHtml(formatTanggalIndo(k))}</b><div style="color:var(--ms-text-muted);">${escapeHtml(o[k])}</div></div>`).join('') : '';
+    };
+    dEl.onchange = muat; muat(); daftar();
+    overlay.querySelector('#ms-note-close').onclick = () => overlay.remove();
+    overlay.querySelector('#ms-note-save').onclick = () => {
+      simpanCatatanHari(dEl.value || hari, tEl.value.trim());
+      tampilkanToast('Catatan tersimpan (ikut backup cloud).', 'success', 2200);
+      catatAktivitas('Catatan harian disimpan', 'info');
+      daftar();
+    };
+  }
+
+  /* ---- Deteksi perubahan halaman SIPGN ---- */
+  function kunciHalamanSIPGN() {
+    const p = location.pathname;
+    if (p.includes('/distribution/new')) return 'distribusi-baru';
+    if (p.includes('/cooking/new')) return /(?:^|[?&])step=2(?:&|$)/.test(location.search) ? 'masak-langkah2' : 'masak-langkah1';
+    return null;
+  }
+  function sidikJariHalaman() {
+    const set = new Set();
+    document.querySelectorAll('label, th, legend, h1, h2, h3').forEach((el) => {
+      if (el.closest('#sipgn-autofill-panel') || el.closest('.ms-ui-root') || el.closest('[id^="sipgn-"]')) return;
+      const t = (el.textContent || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (t.length >= 3 && t.length <= 40 && !/\d{3,}/.test(t)) set.add(t);
+    });
+    return [...set].sort().slice(0, 80);
+  }
+  function bacaBaseline() { try { return JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function jadikanAcuanHalaman(kunci, labels) {
+    const b = bacaBaseline(); b[kunci] = labels; try { localStorage.setItem(HEALTH_KEY, JSON.stringify(b)); } catch (e) {}
+    if (alertHalamanSIPGN && alertHalamanSIPGN.kunci === kunci) alertHalamanSIPGN = null;
+  }
+  function bandingkanHalaman(kunci, now) {
+    const base = bacaBaseline()[kunci];
+    if (!Array.isArray(base) || base.length < 6) { if (now.length >= 6) jadikanAcuanHalaman(kunci, now); return null; }
+    const a = new Set(base), b = new Set(now);
+    const irisan = [...a].filter((x) => b.has(x)).length, gabung = new Set([...a, ...b]).size;
+    const skor = gabung ? irisan / gabung : 1;
+    return { kunci, skor, hilang: base.filter((x) => !b.has(x)).slice(0, 8), baru: now.filter((x) => !a.has(x)).slice(0, 8), now };
+  }
+  let _kunciTerakhir = null, _sidikTerakhir = '', _sudahPeringatan = {};
+  function mulaiPemantauHalamanSIPGN() {
+    setInterval(() => {
+      const k = kunciHalamanSIPGN();
+      if (!k) { _kunciTerakhir = null; return; }
+      const labels = sidikJariHalaman(), sig = labels.join('|');
+      if (k !== _kunciTerakhir) { _kunciTerakhir = k; _sidikTerakhir = sig; return; }  // tunggu stabil satu siklus
+      if (sig !== _sidikTerakhir) { _sidikTerakhir = sig; return; }
+      const hasil = bandingkanHalaman(k, labels);
+      if (hasil && hasil.skor < 0.6) {
+        alertHalamanSIPGN = hasil;
+        if (!_sudahPeringatan[k]) {
+          _sudahPeringatan[k] = true;
+          tampilkanToast('⚠️ Tampilan halaman SIPGN tampak berubah. Autofill bisa kurang akurat — cek Kesehatan Skrip di tab Sistem.', 'warning', 6500);
+          catatAktivitas(`Halaman SIPGN berubah (${k}, kemiripan ${Math.round(hasil.skor * 100)}%)`, 'warning');
+        }
+      } else if (hasil && alertHalamanSIPGN && alertHalamanSIPGN.kunci === k) { alertHalamanSIPGN = null; }
+    }, 2500);
+  }
+
+  /* ---- Cek kesehatan skrip ---- */
+  function tampilkanModalKesehatan() {
+    const overlay = buatOverlayModal('sipgn-health-modal');
+    overlay.innerHTML = `
+      <div class="ms-aurora-shell ms-modal-box ms-scroll" style="padding:20px; border-radius:22px; width:480px; max-width:94vw; max-height:88vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-size:15px; font-weight:800;">🩺 Kesehatan Skrip</h3>
+          <button id="ms-health-close" class="ms-btn ms-btn-ghost" style="width:28px; height:28px; border-radius:50%; padding:0;">✕</button>
+        </div>
+        <div id="ms-health-body" style="font-size:11.5px;">Memeriksa...</div>
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button id="ms-health-copy" class="ms-btn ms-btn-ghost" style="flex:1; padding:8px;">📋 Salin Laporan</button>
+          <button id="ms-health-rebase" class="ms-btn ms-btn-ghost" style="flex:1; padding:8px;">✔ Jadikan Acuan Halaman Ini</button>
+        </div>
+      </div>`;
+    bantuAppendKeBody(overlay);
+    overlay.querySelector('#ms-health-close').onclick = () => overlay.remove();
+    const rows = [];
+    const add = (st, nama, ket) => rows.push({ st, nama, ket });
+    const render = () => {
+      const ic = { ok: '✅', warn: '⚠️', bad: '❌' };
+      overlay.querySelector('#ms-health-body').innerHTML = rows.map((r) => `<div style="display:flex; gap:8px; padding:7px 0; border-bottom:1px solid var(--ms-border);"><span>${ic[r.st]}</span><div style="flex:1;"><b>${escapeHtml(r.nama)}</b><div style="color:var(--ms-text-muted);">${escapeHtml(r.ket)}</div></div></div>`).join('');
+    };
+    overlay.querySelector('#ms-health-copy').onclick = () => {
+      const t = ['Laporan Kesehatan Skrip v' + CURRENT_VERSION, ...rows.map((r) => `[${r.st.toUpperCase()}] ${r.nama}: ${r.ket}`)].join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => tampilkanToast('Laporan disalin.', 'success', 1800)).catch(() => tampilkanToast('Gagal menyalin.', 'warning'));
+    };
+    overlay.querySelector('#ms-health-rebase').onclick = () => {
+      const k = kunciHalamanSIPGN();
+      if (!k) { tampilkanToast('Buka halaman Tambah Distribusi / Produksi dahulu.', 'warning'); return; }
+      jadikanAcuanHalaman(k, sidikJariHalaman()); tampilkanToast('Halaman ini dijadikan acuan baru.', 'success', 2000);
+    };
+    // 1. versi
+    add(availableUpdateRelease ? 'warn' : 'ok', 'Versi skrip', availableUpdateRelease ? `v${CURRENT_VERSION} — tersedia v${availableUpdateRelease.version}` : `v${CURRENT_VERSION} (terbaru)`);
+    // 2. lisensi
+    const sisa = currentDatabaseExpDate ? hitungSisaHari(currentDatabaseExpDate) : null;
+    if (currentDatabaseExpDate && String(currentDatabaseExpDate).startsWith('2099')) add('ok', 'Lisensi', 'Lifetime');
+    else if (sisa == null) add('warn', 'Lisensi', 'Masa aktif belum terbaca.');
+    else add(sisa < 0 ? 'bad' : sisa <= 3 ? 'warn' : 'ok', 'Lisensi', sisa < 0 ? 'Kedaluwarsa' : `${sisa} hari lagi (${formatTanggalIndo(currentDatabaseExpDate)})`);
+    // 3. penyimpanan
+    try { localStorage.setItem('__ms_t', '1'); localStorage.removeItem('__ms_t'); add('ok', 'Penyimpanan lokal', `${dataPenugasan.length} KPM tersimpan`); } catch (e) { add('bad', 'Penyimpanan lokal', 'Tidak dapat menulis ke browser.'); }
+    // 4. sinkron cloud
+    add(cloudSyncState === 'error' ? 'bad' : cloudSyncState === 'synced' ? 'ok' : 'warn', 'Sinkron cloud', cloudSyncState === 'synced' ? 'Tersinkron' : cloudSyncState === 'error' ? 'Gagal — coba backup ulang' : 'Belum ada sinkron pada sesi ini');
+    // 5. halaman SIPGN
+    const k = kunciHalamanSIPGN();
+    if (!k) add('warn', 'Halaman SIPGN', 'Buka halaman Tambah Distribusi atau Produksi untuk diperiksa.');
+    else {
+      const h = bandingkanHalaman(k, sidikJariHalaman());
+      if (!h) add('ok', 'Halaman SIPGN', 'Acuan awal tersimpan.');
+      else add(h.skor < 0.6 ? 'bad' : h.skor < 0.85 ? 'warn' : 'ok', 'Halaman SIPGN', `Kemiripan ${Math.round(h.skor * 100)}%` + (h.hilang.length ? ` • hilang: ${h.hilang.join(', ')}` : '') + (h.baru.length ? ` • baru: ${h.baru.join(', ')}` : ''));
+    }
+    render();
+    // 6. server (asinkron)
+    const t0 = performance.now();
+    try {
+      GM_xmlhttpRequest({ method: 'GET', url: `${getVercelApiUrl()}?action=get_release&_t=${Date.now()}`, timeout: 8000,
+        onload: (r) => { add(r.status === 200 ? 'ok' : 'bad', 'Server', r.status === 200 ? `Terhubung (${Math.round(performance.now() - t0)} ms)` : `HTTP ${r.status}`); render(); },
+        onerror: () => { add('bad', 'Server', 'Tidak dapat dihubungi.'); render(); },
+        ontimeout: () => { add('bad', 'Server', 'Waktu habis.'); render(); } });
+    } catch (e) { add('bad', 'Server', 'Permintaan gagal dibuat.'); render(); }
+  }
+
   let dataPenugasan = muatData();
   let indexTerpilih = dataPenugasan.length > 0 ? 0 : -1;
 
@@ -2254,7 +2444,7 @@
     const startIdx = indexTerpilih >= 0 ? indexTerpilih : -1;
     for (let offset = 1; offset <= dataPenugasan.length; offset++) {
       const idx = (startIdx + offset) % dataPenugasan.length;
-      if (dataPenugasan[idx].statusProses === 'belum') {
+      if (dataPenugasan[idx].statusProses === 'belum' && !sedangLibur(dataPenugasan[idx])) {
         indexTerpilih = idx;
         renderPanel();
         if (tampilkanNotif) {
@@ -2409,6 +2599,7 @@
   }
 
   function syncBackupToDatabase(dataBackup) {
+    try { if (dataBackup && typeof dataBackup === 'object' && !dataBackup.catatanHarian) dataBackup.catatanHarian = muatCatatanHarian(); } catch (e) {}
     const token = dapatkanAuthToken();
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -2647,6 +2838,14 @@
           ${field('Jam Mulai Pencucian', 'sipgn-in-jamMulaiCuci', '12:30', dataEdit?.jamMulaiCuci)}
         </div>
 
+        <div class="ms-bento" style="padding:12px; margin-top:12px;">
+          <div style="font-size:10.5px; font-weight:800; color:var(--ms-amber, #f59e0b); text-transform:uppercase; margin-bottom:8px;">🏖️ Libur Sekolah (tidak masuk daftar KPM selama libur)</div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
+            <div><label style="display:block; font-size:10px; font-weight:700; color:var(--ms-text-muted); margin-bottom:4px; text-transform:uppercase;">Libur Dari</label><input id="sipgn-in-liburDari" type="date" class="ms-input" value="${escapeHtml(dataEdit?.liburDari || '')}" /></div>
+            <div><label style="display:block; font-size:10px; font-weight:700; color:var(--ms-text-muted); margin-bottom:4px; text-transform:uppercase;">Libur Sampai</label><input id="sipgn-in-liburSampai" type="date" class="ms-input" value="${escapeHtml(dataEdit?.liburSampai || '')}" /></div>
+          </div>
+        </div>
+
         <div class="ms-bento" style="padding:12px; margin-top:12px; border-color:color-mix(in srgb, var(--ms-violet) 28%, transparent);">
           <div style="font-size:10.5px; font-weight:800; color:var(--ms-violet); text-transform:uppercase; margin-bottom:8px;">📊 Pelacak Selisih Ompreng (Kembali vs Dicuci)</div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
@@ -2701,6 +2900,7 @@
       const ambil = (id) => document.getElementById(id)?.value.trim() || '';
       const sekolah = ambil('sipgn-in-sekolah');
       if (!sekolah) { tampilkanToast('Nama Sekolah / KPM wajib diisi!', 'warning'); return; }
+      { const ld = ambil('sipgn-in-liburDari'), ls = ambil('sipgn-in-liburSampai'); if ((ld && !ls) || (!ld && ls) || (ld && ls && ld > ls)) { tampilkanToast('Isi tanggal libur dari dan sampai dengan benar (dari ≤ sampai).', 'warning'); return; } }
 
       const namaKurir = ambil('sipgn-in-namaKurir');
       const platNomor = ambil('sipgn-in-platNomor');
@@ -2725,6 +2925,8 @@
         omprengKembaliAktual: ambil('sipgn-in-omprengKembaliAktual'),
         omprengDicuciAktual: ambil('sipgn-in-omprengDicuciAktual'),
         catatanSelisih: ambil('sipgn-in-catatanSelisih'),
+        liburDari: ambil('sipgn-in-liburDari'),
+        liburSampai: ambil('sipgn-in-liburSampai'),
         terpakai: isEdit ? dataPenugasan[indexTarget].terpakai : false,
         statusProses: isEdit ? (dataPenugasan[indexTarget].statusProses || 'belum') : 'belum'
       };
@@ -3291,9 +3493,9 @@
     const tanpaPorsi = [];
 
     try {
-      tampilkanToast(`Mengisi porsi untuk <b>${dataPenugasan.length}</b> KPM...`, 'info', 2400);
+      tampilkanToast(`Mengisi porsi untuk <b>${kpmAktifList().length}</b> KPM...`, 'info', 2400);
 
-      for (const kpm of dataPenugasan) {
+      for (const kpm of kpmAktifList()) {
         // Beberapa kartu mungkin baru muncul saat di-scroll (lazy render): coba lagi sambil scroll
         let kartu = cariKartuKPM(kpm.sekolah);
         for (let t = 0; t < 3 && !kartu; t++) {
@@ -3888,8 +4090,8 @@
   }
 
   function hitungRingkasan() {
-    const jumlah = (k) => dataPenugasan.reduce((a, d) => a + Number(d[k] || 0), 0);
-    const total = dataPenugasan.reduce((a, d) => a + hitungTotalPorsi(d), 0);
+    const jumlah = (k) => kpmAktifList().reduce((a, d) => a + Number(d[k] || 0), 0);
+    const total = kpmAktifList().reduce((a, d) => a + hitungTotalPorsi(d), 0);
     const besar = jumlah('porsiBesar');
     const kecil = jumlah('porsiKecil');
     return { total, besar, kecil, lain: total - besar - kecil };
@@ -3987,13 +4189,15 @@
   function susunLaporanHarian() {
     const r = hitungRingkasan();
     const tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const baris = dataPenugasan.map((d) => `• ${d.sekolah}: ${hitungTotalPorsi(d)} porsi - ${LABEL_STATUS[d.statusProses || 'belum']}`);
-    const selisih = dataPenugasan.filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
+    const baris = kpmAktifList().map((d) => `• ${d.sekolah}: ${hitungTotalPorsi(d)} porsi - ${LABEL_STATUS[d.statusProses || 'belum']}`);
+    const selisih = kpmAktifList().filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
+    const catHariIni = ambilCatatanHari();
     return [
       `*Rekap ${dapatkanNamaSPPG() || 'SPPG'}*`, tgl, '', ...baris, '',
       `Total porsi: ${r.total}`, `Porsi besar: ${r.besar}`, `Porsi kecil: ${r.kecil}`,
       ...(r.lain ? [`Balita/Bumil/Busui: ${r.lain}`] : []),
-      `Total KPM: ${dataPenugasan.length}`, `KPM dengan selisih ompreng: ${selisih}`
+      `Total KPM: ${kpmAktifList().length}`, `KPM dengan selisih ompreng: ${selisih}`,
+      ...(catHariIni ? ['', `Catatan: ${catHariIni}`] : [])
     ].join('\n');
   }
   function tampilkanModalLaporanHarian() {
@@ -4327,10 +4531,10 @@
       }
 
       const namaSPPG = dapatkanNamaSPPG() || 'SPPG TERDAFTAR';
-      const totalPorsiSemua = dataPenugasan.reduce((a, c) => a + hitungTotalPorsi(c), 0);
-      const selesaiCount = dataPenugasan.filter((d) => d.statusProses !== 'belum').length;
-      const progressPersen = dataPenugasan.length > 0 ? Math.round((selesaiCount / dataPenugasan.length) * 100) : 0;
-      const totalSelisihCount = dataPenugasan.filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
+      const totalPorsiSemua = kpmAktifList().reduce((a, c) => a + hitungTotalPorsi(c), 0);
+      const selesaiCount = kpmAktifList().filter((d) => d.statusProses !== 'belum').length;
+      const progressPersen = kpmAktifList().length > 0 ? Math.round((selesaiCount / kpmAktifList().length) * 100) : 0;
+      const totalSelisihCount = kpmAktifList().filter((d) => hitungSelisihOmpreng(d).adaSelisih).length;
 
       const ring = hitungRingkasan();
       const bentoHero = document.createElement('div');
@@ -4356,7 +4560,7 @@
       dockBar.className = 'ms-dock-bar';
       dockBar.innerHTML = `
         <button class="ms-dock-btn ${activeTab === 'aksi' ? 'active' : ''}" data-tab="aksi">${ikonSVG('bolt', 18)}<span>Kerja</span></button>
-        <button class="ms-dock-btn ${activeTab === 'daftar' ? 'active' : ''}" data-tab="daftar">${ikonSVG('list', 18)}<span>KPM (${dataPenugasan.length})</span></button>
+        <button class="ms-dock-btn ${activeTab === 'daftar' ? 'active' : ''}" data-tab="daftar">${ikonSVG('list', 18)}<span>KPM (${kpmAktifList().length})</span></button>
         <button class="ms-dock-btn ${activeTab === 'ai' ? 'active' : ''}" data-tab="ai">${ikonSVG('spark', 18)}<span>AI</span></button>
         <button class="ms-dock-btn ${activeTab === 'pengaturan' ? 'active' : ''}" data-tab="pengaturan">${ikonSVG('gear', 18)}<span>Sistem</span></button>
       `;
@@ -4414,6 +4618,7 @@
         <button id="ms-next-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px;" title="KPM Berikutnya" ${dataPenugasan.length <= 1 ? 'disabled' : ''}>▶</button>
         <button id="ms-next-pending-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:var(--ms-emerald);" title="Lompat ke KPM Belum Diproses" ${dataPenugasan.length === 0 ? 'disabled' : ''}>⏭️</button>
         <button id="ms-quick-wa-ai" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px; color:var(--ms-violet);" title="Import Jadwal WhatsApp via AI">💬 WA</button>
+        <button id="ms-quick-note" class="ms-btn ms-btn-ghost" style="padding:2px 7px; font-size:10px;" title="Catatan Hari Ini">📝</button>
         <button id="ms-quick-add-kpm" class="ms-btn ms-btn-ghost" style="padding:2px 8px; font-size:10px; color:var(--ms-cyan);">+ Baru</button>
       </div>
     `;
@@ -4421,21 +4626,23 @@
 
     topRow.querySelector('#ms-prev-kpm').onclick = () => {
       if (dataPenugasan.length === 0) return;
-      indexTerpilih = (indexTerpilih - 1 + dataPenugasan.length) % dataPenugasan.length;
+      indexTerpilih = geserKPMAktif(-1);
       renderPanel();
     };
     topRow.querySelector('#ms-next-kpm').onclick = () => {
       if (dataPenugasan.length === 0) return;
-      indexTerpilih = (indexTerpilih + 1) % dataPenugasan.length;
+      indexTerpilih = geserKPMAktif(1);
       renderPanel();
     };
     topRow.querySelector('#ms-next-pending-kpm').onclick = () => pilihKPMBelumBerikutnya(true);
     topRow.querySelector('#ms-quick-wa-ai').onclick = tampilkanModalAiWaParser;
+    topRow.querySelector('#ms-quick-note').onclick = tampilkanModalCatatanHarian;
     topRow.querySelector('#ms-quick-add-kpm').onclick = () => tampilkanModalFormKPM(null, null);
 
     const sel = document.createElement('select');
     sel.className = 'ms-select';
     dataPenugasan.forEach((d, idx) => {
+      if (sedangLibur(d) && idx !== indexTerpilih) return;
       const opt = document.createElement('option');
       opt.value = idx;
       const badge = d.statusProses === 'pengantaran' ? '🚚' : d.statusProses === 'pengembalian' ? '📦' : d.statusProses === 'pencucian' ? '🧼' : '⚪';
@@ -4575,14 +4782,14 @@
 
     // [FITUR BARU] Tombol Isi Porsi Semua KPM (cooking/new?step=2)
     if (halamanPorsiMasal) {
-      const jumlahKpmBerporsi = dataPenugasan.filter((d) => hitungTotalPorsi(d) > 0).length;
+      const jumlahKpmBerporsi = kpmAktifList().filter((d) => hitungTotalPorsi(d) > 0).length;
       const autoPorsiOn = dapatkanAutoPorsiStep2();
 
       const btnPorsi = document.createElement('button');
       btnPorsi.className = 'ms-btn ms-btn-aurora';
       btnPorsi.style.cssText = 'width:100%; padding:11.5px; font-size:12.5px;';
       btnPorsi.disabled = dataPenugasan.length === 0 || isAutomating;
-      btnPorsi.innerHTML = `🍱 Isi Porsi Semua KPM (${jumlahKpmBerporsi}/${dataPenugasan.length})`;
+      btnPorsi.innerHTML = `🍱 Isi Porsi Semua KPM (${jumlahKpmBerporsi}/${kpmAktifList().length})`;
       btnPorsi.onclick = () => isiPorsiMasalStep2();
       actionBox.appendChild(btnPorsi);
 
@@ -4893,7 +5100,7 @@
       .filter(({ item }) => {
         const matchSearch = !searchQuery || String(item.sekolah || '').toLowerCase().includes(searchQuery.toLowerCase()) || (item.namaKurir || '').toLowerCase().includes(searchQuery.toLowerCase());
         const matchFilter = filterStatus === 'semua' || (filterStatus === 'diproses' ? (item.statusProses || 'belum') !== 'belum' : (item.statusProses || 'belum') === filterStatus);
-        return matchSearch && matchFilter;
+        return matchSearch && matchFilter && !sedangLibur(item);
       });
 
     if (sortMode === 'nama') {
@@ -4909,6 +5116,7 @@
     else if (kpmViewMode !== 'daftar') filtered.sort((a, b) => kunciGrup(a.item).localeCompare(kunciGrup(b.item), 'id', { numeric: true }));
     let grupSebelumnya = null;
 
+    const daftarLibur = dataPenugasan.filter((d) => sedangLibur(d));
     if (filtered.length === 0) {
       listWrap.innerHTML = `<div class="ms-bento" style="padding:20px; text-align:center; font-size:11.5px; color:var(--ms-text-muted);">Tidak ada data KPM yang cocok.</div>`;
     } else {
@@ -5041,6 +5249,7 @@
       });
     }
     container.appendChild(listWrap);
+    renderPanelLibur(container, daftarLibur);
 
     if (dataPenugasan.length > 0) {
       const resetRow = document.createElement('div');
@@ -5193,6 +5402,13 @@
       `}
     `;
     container.appendChild(updateCard);
+
+    const sehatCard = document.createElement('div');
+    sehatCard.className = 'ms-bento';
+    sehatCard.style.cssText = 'padding: 12px; margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;';
+    sehatCard.innerHTML = `<div><div style="font-size:11.5px; font-weight:800;">🩺 Kesehatan Skrip</div><div style="font-size:10.5px; color:var(--ms-text-muted);">${alertHalamanSIPGN ? '⚠️ Halaman SIPGN terdeteksi berubah' : 'Periksa versi, lisensi, koneksi, & halaman SIPGN'}</div></div><button id="ms-btn-health" class="ms-btn ms-btn-ghost" style="padding:6px 10px; font-size:10.5px;">Periksa</button>`;
+    container.appendChild(sehatCard);
+    sehatCard.querySelector('#ms-btn-health').onclick = tampilkanModalKesehatan;
 
     if (availableUpdateRelease) {
       updateCard.querySelector('#ms-btn-open-update-detail').onclick = tampilkanModalDetailUpdate;
@@ -5650,6 +5866,8 @@
       if (cmd) cmd.remove();
     }
   });
+
+  try { mulaiPemantauHalamanSIPGN(); } catch (e) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', inialisasiSistem);

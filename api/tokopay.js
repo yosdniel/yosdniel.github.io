@@ -47,6 +47,30 @@ function calculateExpiryDate(currentExpStr, daysToAdd) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+
+/* ---- Audit log & ringkasan porsi (tabel: audit_log, portion_history) ---- */
+async function auditRest(req, action, target = '', detail = {}) {
+  try {
+    const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+    if (!url || !key) return;
+    const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || null;
+    await fetch(`${url}/rest/v1/audit_log`, { method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ actor: 'admin-key', actor_role: 'admin', action, target: String(target || '').slice(0, 120), detail, ip }) });
+  } catch { /* best effort */ }
+}
+function ringkasPorsi(list, day) {
+  let besar = 0, kecil = 0, kpm = 0, libur = 0;
+  for (const k of Array.isArray(list) ? list : []) {
+    if (!k || typeof k !== 'object') continue;
+    const dari = String(k.liburDari || ''), sampai = String(k.liburSampai || '');
+    if (dari && sampai && day >= dari && day <= sampai) { libur++; continue; }
+    kpm++; besar += parseInt(k.porsiBesar, 10) || 0; kecil += parseInt(k.porsiKecil, 10) || 0;
+  }
+  return { besar, kecil, total_kpm: kpm, libur };
+}
+
 function hitungHargaFinalPaket(pkg) {
   if (!pkg) return 0;
   const hargaNormal = Number(pkg.harga || pkg.price || 0);
@@ -883,6 +907,13 @@ export default async function handler(req, res) {
         if (!up.ok) {
           return res.status(500).json({ success: false, error: 'Gagal menyimpan backup ke database.' });
         }
+        try {
+          const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+          const r = ringkasPorsi(body.backup_data.dataKPM, day);
+          await fetch(`${SUPABASE_URL}/rest/v1/portion_history?on_conflict=device_id,day`, { method: 'POST',
+            headers: H({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify({ device_id: devId, day, ...r, updated_at: new Date().toISOString() }) });
+        } catch { /* grafik opsional */ }
         return res.status(200).json({ success: true, message: 'Backup berhasil disimpan ke cloud.' });
       } catch {
         return res.status(500).json({ success: false, error: 'Gagal menyimpan backup ke database.' });
@@ -913,6 +944,7 @@ export default async function handler(req, res) {
     // 1. UPDATE RELEASE (ADMIN)
     if (body.action === 'update_release') {
       if (!requireAdmin(req, res, 'update_release')) return;
+      await auditRest(req, 'update_release', body.version);
       const { version, download_url, changelog } = body;
       if (!version || !download_url) {
         return res.status(400).json({ error: 'Versi dan URL Download wajib diisi.' });
@@ -952,6 +984,7 @@ export default async function handler(req, res) {
     // 2. GENERATE VOUCHER (ADMIN) — sesuai kolom vouchers (tanpa created_at)
     if (body.action === 'generate_voucher') {
       if (!requireAdmin(req, res, 'generate_voucher')) return;
+      await auditRest(req, 'generate_voucher', body.jumlah_hari||body.paket_hari||'');
       const targetDevId = normalizeDeviceId(body.device_id);
       const durationDays = Number(body.duration_days || 7);
 
@@ -1056,6 +1089,7 @@ export default async function handler(req, res) {
     // 4. SAVE LICENSE (ADMIN MANUAL)
     if (body.action === 'save_license') {
       if (!requireAdmin(req, res, 'save_license')) return;
+      await auditRest(req, 'save_license', body.device_id);
       const devIdTarget = normalizeDeviceId(body.device_id);
       if (!devIdTarget) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
 
@@ -1103,6 +1137,7 @@ export default async function handler(req, res) {
     // DELETE LICENSE (ADMIN)
     if (body.action === 'delete_license') {
       if (!requireAdmin(req, res, 'delete_license')) return;
+      await auditRest(req, 'delete_license', body.device_id);
       if (!body.device_id) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
       const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, body.device_id);
       const targetDev = encodeURIComponent(existingLic?.device_id || normalizeDeviceId(body.device_id));
@@ -1122,6 +1157,7 @@ export default async function handler(req, res) {
     // 5. SAVE PACKAGES (ADMIN — sesuai kolom: nama, hari, harga, discount_type, discount_value, discount_until, final_price)
     if (body.action === 'save_packages') {
       if (!requireAdmin(req, res, 'save_packages')) return;
+      await auditRest(req, 'save_packages', '');
       const pkgs = body.packages;
       if (!Array.isArray(pkgs) || pkgs.length === 0) {
         return res.status(400).json({ error: 'Data paket tidak valid.' });

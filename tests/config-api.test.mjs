@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -113,4 +113,38 @@ r=await call('GET',null,null,{});ok('GET config publik tanpa SMTP',r.success&&r.
 r=await call('GET',null,null,{health:'deep'});ok('health deep',r.status===200&&r.checks.database==='ok'&&r.checks.table_auth_otps==='ok');
 r=await call('OPTIONS',null,null,{},'https://evil.example');ok('CORS: origin asing tidak diizinkan',!r.heads['Access-Control-Allow-Origin']);
 r=await call('OPTIONS',null,null,{},'https://mindspace-id.vercel.app');ok('CORS: origin portal diizinkan',r.heads['Access-Control-Allow-Origin']==='https://mindspace-id.vercel.app');
+
+// ---- fitur tambahan ----
+T.auth_attempts.length=0;
+const FID=uuid();T.user_accounts.push({id:FID,uuid:'777777',username:'fitur',email:'f@x.id',password_hash:sha('Fitur12345'),role:'user',email_verified:true,device_ids:['DEVF0001'],device_id:'DEVF0001'});
+T.licenses.push({id:uuid(),device_id:'DEVF0001',user_id:FID,status:'inactive',exp_date:null});
+const tok2=(await call('POST',{action:'login',username:'fitur',password:'Fitur12345'})).token;
+const {crc16,qrisStaticToDynamic}=await import('../api/_lib/features.js');
+const tlv=(i,v)=>i+String(v.length).padStart(2,'0')+v;
+const stBody=tlv('00','01')+tlv('01','11')+tlv('26',tlv('00','ID.CO.TEST')+tlv('01','123'))+tlv('52','5812')+tlv('53','360')+tlv('58','ID')+tlv('59','TOKO')+tlv('60','JAKARTA')+'6304';
+const STATIC=stBody+crc16(stBody);process.env.QRIS_STATIC=STATIC;
+const dyn=qrisStaticToDynamic(STATIC,25017);
+ok('QRIS dinamis: tag 01=12, ada nominal, CRC valid',dyn.includes('010212')&&dyn.includes('540525017')&&dyn.slice(-4)===crc16(dyn.slice(0,-4))&&dyn.indexOf('5405')<dyn.indexOf('5802'));
+ok('QRIS rusak ditolak',(()=>{try{qrisStaticToDynamic('abc',1000);return false}catch{return true}})());
+T.packages.push({id:1,hari:7,harga:25000});
+r=await call('POST',{action:'trial_start',device_id:'DEVF0001'},tok2);ok('trial perangkat tertaut ok (exp besok)',r.success&&/^\d{4}-\d{2}-\d{2}$/.test(r.exp_date));
+r=await call('POST',{action:'trial_start',device_id:'DEVF0001'},tok2);ok('trial kedua ditolak 409',r.status===409);
+r=await call('POST',{action:'trial_start',device_id:'DEVB0001'},tok2);ok('trial device milik orang lain ditolak 403',r.status===403);
+r=await call('POST',{action:'trial_status'},tok2);ok('trial_status used',r.success&&r.used===true&&r.eligible===false);
+r=await call('POST',{action:'qris_create',device_id:'TIDAKADA',paket_hari:7});ok('qris device tak terdaftar 404',r.status===404);
+r=await call('POST',{action:'qris_create',device_id:'DEVF0001',paket_hari:7});ok('qris_create ok nominal unik >25000',r.success&&r.amount>25000&&r.amount<=25099&&r.payload.includes('54'+String(String(r.amount).length).padStart(2,'0')+r.amount));
+const qref=r.ref;
+r=await call('POST',{action:'qris_status',ref:qref});ok('qris_status pending',r.success&&r.status==='pending');
+r=await call('POST',{action:'admin_dashboard'},tok2);ok('dashboard admin: user biasa 403',r.status===403);
+r=await call('POST',{action:'admin_qris_confirm',ref:qref},tok2);ok('konfirmasi QRIS: user biasa 403',r.status===403);
+T.user_accounts.find(u=>u.id===FID).role='admin';
+r=await call('POST',{action:'admin_dashboard'},tok2);ok('dashboard admin ok',r.success&&r.chart.days.length===14&&r.summary.trials_total===1);
+const before=T.licenses.find(l=>l.device_id==='DEVF0001').exp_date;
+r=await call('POST',{action:'admin_qris_confirm',ref:qref},tok2);ok('konfirmasi QRIS ok + lisensi +7 hari',r.success&&T.licenses.find(l=>l.device_id==='DEVF0001').exp_date>before&&T.transactions.length===1);
+r=await call('POST',{action:'admin_qris_confirm',ref:qref},tok2);ok('konfirmasi ganda 409 (idempoten)',r.status===409&&T.transactions.length===1);
+r=await call('POST',{action:'my_transactions'},tok2);ok('riwayat + nomor struk',r.success&&r.transactions.length===1&&/^MS-/.test(r.transactions[0].receipt_no));
+r=await call('POST',{action:'admin_audit'},tok2);ok('log audit memuat trial & qris',r.success&&r.logs.some(x=>x.action==='trial_started')&&r.logs.some(x=>x.action==='qris_confirmed'));
+T.portion_history.push({device_id:'DEVF0001',day:new Date().toISOString().slice(0,10),besar:10,kecil:5,total_kpm:3,libur:1});
+r=await call('POST',{action:'portion_history',device_id:'DEVF0001'},tok2);ok('grafik porsi data milik sendiri',r.success&&r.points.length===1);
+r=await call('POST',{action:'portion_history',device_id:'DEVB0001'},tok2);ok('grafik porsi device orang lain 403',r.status===403);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

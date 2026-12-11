@@ -20,6 +20,7 @@ import {
   hashPasswordCanonical, verifyPassword, enforceLimit, recordAttempt, clearAttempts,
   issueOtp, checkOtp, createSession, signAccessToken, rotateRefresh, authenticate, logActivity, bestEffort, ACCESS_TTL
 } from './_lib/core.js';
+import * as F from './_lib/features.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
 const GENERIC_SENT = 'Jika email terdaftar, kode telah dikirim.';
@@ -484,6 +485,7 @@ async function aReleaseSave(req, body, sb, auth) {
   else { const r = await sb.from('releases').insert({ version, download_url, changelog, created_at: now, updated_at: now }).select('id').single(); err = r.error; id = r.data?.id; }
   if (err) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan rilis.');
   await logActivity(sb, req, user.id, 'release_published', { version });
+  await F.auditLog(sb, req, user, 'release_published', version, { download_url });
   return { status: 200, body: { success: true, message: 'Rilis dipublikasikan.', id } };
 }
 
@@ -492,14 +494,18 @@ async function aReleaseSave(req, body, sb, auth) {
 // ============================================================
 const PUBLIC_ACTIONS = {
   login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
-  resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword
+  resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword,
+  qris_create: async (r, b, sb) => ({ status: 200, body: (await F.qrisCreate(r, b, sb)).body }),
+  qris_status: F.qrisStatus
 };
 const AUTH_ACTIONS = {
   me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity,
   change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
   change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,
   link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel,
-  update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave
+  update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave,
+  trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
+  admin_dashboard: F.adminDashboard, admin_audit: F.adminAudit, admin_qris_list: F.adminQrisList, admin_qris_confirm: F.adminQrisConfirm
 };
 const REMOVED = ['send_verification_email', 'send_reset_password_email'];
 

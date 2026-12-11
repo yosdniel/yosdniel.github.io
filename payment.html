@@ -976,6 +976,53 @@ window.MS_PALETTE=[
   {icon:'👤',label:'Portal pengguna',hint:'Buka',href:'/user'}
 ];
 </script>
+<script src="/assets/ms-receipt.js"></script>
+<script>
+/* QRIS cadangan (statis→dinamis, verifikasi admin) + struk digital. Tidak mengubah alur Tokopay. */
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var CFG=API_URL.replace(/\/tokopay$/,'/config'),alt=null,poll=null,tick=null;
+  function rp(n){return 'Rp '+Number(n||0).toLocaleString('id-ID')}
+  function post(b){return fetch(CFG,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok||d.success===false)throw new Error(d.error||d.message||'Gagal');return d})})}
+  function init(){
+    var cq=$('btn-create-qr');if(!cq||$('btn-qris-alt'))return;
+    var b=document.createElement('button');b.type='button';b.id='btn-qris-alt';b.className='w-full mt-2 text-xs font-bold text-slate-300 hover:text-white py-2.5 rounded-xl border border-slate-700 bg-slate-800/60 hover:bg-slate-700/70 transition';b.textContent='🏦 Bayar dengan QRIS cadangan (diverifikasi admin)';
+    cq.parentNode.insertBefore(b,cq.nextSibling);
+    var box=document.createElement('div');box.id='alt-qris-box';box.className='hidden space-y-5 text-center';
+    box.innerHTML='<div class="text-sm font-extrabold text-white">QRIS Cadangan</div><div class="bg-white p-3 rounded-2xl inline-block"><img id="alt-qr-img" alt="QRIS" class="w-56 h-56"></div>'+
+     '<div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 max-w-sm mx-auto text-xs space-y-1.5"><div class="text-slate-400">Bayar <b>persis</b> sesuai nominal</div><div id="alt-amount" class="text-emerald-400 font-black text-2xl">Rp 0</div><div id="alt-note" class="text-[11px] text-slate-400"></div><div id="alt-count" class="text-[11px] text-amber-400 font-mono"></div></div>'+
+     '<div class="flex gap-2 max-w-sm mx-auto"><button type="button" id="alt-copy" class="flex-1 bg-slate-800/80 text-slate-200 font-bold py-2.5 rounded-xl text-xs border border-slate-700">📋 Salin nominal</button><button type="button" id="alt-save" class="flex-1 bg-slate-800/80 text-slate-200 font-bold py-2.5 rounded-xl text-xs border border-slate-700">💾 Simpan QR</button></div>'+
+     '<div class="text-xs text-brand-400 font-bold bg-brand-500/10 py-2.5 px-4 rounded-xl border border-brand-500/20 max-w-sm mx-auto" id="alt-status">Menunggu pembayaran &amp; verifikasi admin...</div><button type="button" id="alt-back" class="text-xs text-slate-400 hover:text-white underline font-semibold block mx-auto">&larr; Kembali</button>';
+    $('step-qris').parentNode.insertBefore(box,$('step-qris').nextSibling);
+    b.addEventListener('click',start);$('alt-back').addEventListener('click',stop);
+    $('alt-copy').addEventListener('click',function(){if(alt)navigator.clipboard&&navigator.clipboard.writeText(String(alt.amount)).then(function(){toast('Nominal disalin: '+alt.amount)})});
+    $('alt-save').addEventListener('click',function(){var a=document.createElement('a');a.href=$('alt-qr-img').src;a.download='qris-'+(alt?alt.ref:'mindspace')+'.png';document.body.appendChild(a);a.click();a.remove()});
+    var ok=$('step-success'),rb=document.createElement('button');rb.type='button';rb.id='btn-receipt';rb.className='px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 transition';rb.textContent='🧾 Unduh Struk';
+    var anchor=ok.querySelector('.flex.flex-wrap');if(anchor)anchor.appendChild(rb);rb.addEventListener('click',receipt);
+  }
+  function digits(t){return Number(String(t||'').replace(/[^0-9]/g,''))||0}
+  function receipt(){
+    var amount=alt?alt.amount:(digits($('qris-total-amount')&&$('qris-total-amount').textContent)||_finalAmount),ref=alt?alt.ref:(_reffId||'');
+    MSReceipt.png({no:'MS-'+String(ref||Date.now()).replace(/[^A-Za-z0-9]/g,'').slice(-8).toUpperCase(),device:$('success-device-id').textContent,paket:_selectedHari,amount:amount,date:new Date().toISOString(),ref:ref,method:alt?'QRIS Cadangan':'QRIS'});
+  }
+  function stop(){clearInterval(poll);clearInterval(tick);alt=null;$('alt-qris-box').classList.add('hidden');$('step-selection').classList.remove('hidden')}
+  function start(){
+    var dev=$('input-device-id').value.trim().toUpperCase();if(!dev){toast('Masukkan Device ID terlebih dahulu.',false);return}
+    var b=$('btn-qris-alt');b.disabled=true;b.textContent='Membuat QRIS...';
+    post({action:'qris_create',device_id:dev,paket_hari:_selectedHari}).then(function(d){
+      alt={ref:d.ref,amount:d.amount,exp:new Date(d.expires_at).getTime(),dev:dev};
+      var q=qrcode(0,'M');q.addData(d.payload);q.make();$('alt-qr-img').src=q.createDataURL(8,2);
+      $('alt-amount').textContent=rp(d.amount);$('alt-note').textContent='Nominal sudah termasuk kode unik agar mudah dicocokkan.';
+      $('step-selection').classList.add('hidden');$('alt-qris-box').classList.remove('hidden');
+      clearInterval(tick);tick=setInterval(function(){var s=Math.max(0,Math.floor((alt.exp-Date.now())/1000));$('alt-count').textContent='Berlaku '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(!s){clearInterval(tick);$('alt-status').textContent='QRIS kedaluwarsa. Silakan buat ulang.'}},1000);
+      clearInterval(poll);poll=setInterval(function(){if(!alt)return;post({action:'qris_status',ref:alt.ref}).then(function(s){
+        if(s.status==='paid'){clearInterval(poll);clearInterval(tick);$('alt-qris-box').classList.add('hidden');$('step-success').classList.remove('hidden');$('success-device-id').textContent=alt.dev;$('success-exp-date').textContent='Berhasil Diperpanjang';toast('🎉 Pembayaran dikonfirmasi admin.')}
+        else if(s.status==='rejected'||s.status==='expired'){clearInterval(poll);$('alt-status').textContent=s.status==='rejected'?'Pembayaran ditolak admin. Hubungi admin bila ini keliru.':'QRIS kedaluwarsa. Silakan buat ulang.'}}).catch(function(){})},6000);
+    }).catch(function(e){toast(e.message,false)}).then(function(){b.disabled=false;b.textContent='🏦 Bayar dengan QRIS cadangan (diverifikasi admin)'});
+  }
+  if(document.readyState!=='loading')init();else document.addEventListener('DOMContentLoaded',init);
+})();
+</script>
 <script src="/assets/aurora.js"></script>
 <script>
 /* Fitur tambahan UI (tidak mengubah logika pembayaran di atas) */

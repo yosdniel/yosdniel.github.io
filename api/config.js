@@ -295,17 +295,17 @@ async function aMe(req, body, sb, auth) {
 async function buildDevices(sb, user, ids) {
   if (!ids.length) return [];
   const [{ data: lics }, { data: labels }] = await Promise.all([
-    sb.from('licenses').select('device_id,status,exp_date').in('device_id', ids),
+    sb.from('licenses').select('device_id,status,exp_date,sppg_name').in('device_id', ids),
     sb.from('user_devices').select('device_id,label,last_seen').eq('user_id', String(user.id)).in('device_id', ids)
   ]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   return ids.map(id => {
     const l = (lics || []).find(x => x.device_id === id) || {};
     const d = (labels || []).find(x => x.device_id === id) || {};
     let status = l.status || 'inactive';
     if (status === 'active' && l.exp_date && String(l.exp_date).slice(0, 10) < today) status = 'expired';
     const left = l.exp_date ? Math.ceil((new Date(String(l.exp_date).slice(0, 10)) - new Date(today)) / 86400000) : null;
-    return { device_id: id, label: d.label || null, last_seen: d.last_seen || null, status, exp_date: l.exp_date || null, days_left: left };
+    return { device_id: id, label: d.label || null, sppg_name: l.sppg_name || null, last_seen: d.last_seen || null, status, exp_date: l.exp_date || null, days_left: left };
   });
 }
 
@@ -505,6 +505,9 @@ const AUTH_ACTIONS = {
   link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel,
   update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave,
   trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
+  admin_transfer_device: F.adminTransferDevice,
+  notifications: F.notifications, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
+  backup_versions: F.backupVersions, backup_version_get: F.backupVersionGet, backup_restore: F.backupRestore, backup_version_label: F.backupVersionLabel, backup_version_delete: F.backupVersionDelete,
   admin_dashboard: F.adminDashboard, admin_audit: F.adminAudit, admin_qris_list: F.adminQrisList, admin_qris_confirm: F.adminQrisConfirm
 };
 const REMOVED = ['send_verification_email', 'send_reset_password_email'];

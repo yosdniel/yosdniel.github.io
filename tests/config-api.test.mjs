@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -147,4 +147,41 @@ r=await call('POST',{action:'admin_audit'},tok2);ok('log audit memuat trial & qr
 T.portion_history.push({device_id:'DEVF0001',day:new Date().toISOString().slice(0,10),besar:10,kecil:5,total_kpm:3,libur:1});
 r=await call('POST',{action:'portion_history',device_id:'DEVF0001'},tok2);ok('grafik porsi data milik sendiri',r.success&&r.points.length===1);
 r=await call('POST',{action:'portion_history',device_id:'DEVB0001'},tok2);ok('grafik porsi device orang lain 403',r.status===403);
+
+// ---- v4: notifikasi, referral, backup berversi ----
+r=await call('POST',{action:'notifications'},tok2);ok('notifikasi memuat daftar + sorted',r.success&&Array.isArray(r.notifications));
+T.licenses.find(l=>l.device_id==='DEVF0001').exp_date=new Date(Date.now()+2*864e5).toISOString().slice(0,10);
+r=await call('POST',{action:'notifications'},tok2);ok('notifikasi lisensi <=3 hari = danger',r.notifications.some(n=>n.id==='exp-DEVF0001'&&n.level==='danger'));
+r=await call('POST',{action:'referral_info'},tok2);ok('referral_info membuat kode MSxxxxxx',r.success&&/^MS[A-Z0-9]{6}$/.test(r.code));const RC=r.code;
+r=await call('POST',{action:'referral_redeem',code:RC},tok2);ok('kode sendiri ditolak',r.status===400&&r.code==='SELF_REFERRAL');
+const NID=uuid();T.user_accounts.push({id:NID,uuid:'888888',username:'baru2',email:'b2@x.id',password_hash:sha('Baru123456'),role:'user',email_verified:true,device_ids:['DEVN0002'],device_id:'DEVN0002',created_at:new Date().toISOString()});
+T.licenses.push({id:uuid(),device_id:'DEVN0002',user_id:NID,status:'inactive',exp_date:null});
+const tok3=(await call('POST',{action:'login',username:'baru2',password:'Baru123456'})).token;
+r=await call('POST',{action:'referral_redeem',code:'MSZZZZZZ'},tok3);ok('kode tak dikenal 404',r.status===404);
+r=await call('POST',{action:'referral_redeem',code:RC},tok3);ok('referral_redeem ok',r.success);
+r=await call('POST',{action:'referral_redeem',code:RC},tok3);ok('pakai kode dua kali 409',r.status===409);
+r=await call('POST',{action:'referral_claim',device_id:'DEVF0001'},tok3);ok('klaim ke device bukan milik 403',r.status===403);
+r=await call('POST',{action:'referral_claim',device_id:'DEVN0002'},tok3);ok('referee klaim +3 hari',r.success&&r.days===3);
+r=await call('POST',{action:'referral_claim',device_id:'DEVN0002'},tok3);ok('klaim ganda 409',r.status===409);
+const expBefore=T.licenses.find(l=>l.device_id==='DEVF0001').exp_date;
+r=await call('POST',{action:'referral_claim',device_id:'DEVF0001'},tok2);ok('referrer klaim +3 hari',r.success&&r.days===3&&T.licenses.find(l=>l.device_id==='DEVF0001').exp_date>expBefore);
+T.backup_versions.push({id:101,device_id:'DEVF0001',created_at:new Date().toISOString(),backup_data:{dataKPM:[{sekolah:'A'}]},size_bytes:30,kpm_count:1,label:null});
+T.backup_versions.push({id:102,device_id:'DEVB0001',created_at:new Date().toISOString(),backup_data:{dataKPM:[]},size_bytes:10,kpm_count:0});
+r=await call('POST',{action:'backup_versions',device_id:'DEVF0001'},tok2);ok('daftar versi backup milik sendiri',r.success&&r.versions.length===1);
+r=await call('POST',{action:'backup_versions',device_id:'DEVB0001'},tok2);ok('versi backup orang lain 403',r.status===403);
+r=await call('POST',{action:'backup_version_get',id:102},tok2);ok('ambil versi orang lain 403',r.status===403);
+r=await call('POST',{action:'backup_version_get',id:101},tok2);ok('ambil versi sendiri',r.success&&r.version.backup_data.dataKPM.length===1);
+r=await call('POST',{action:'backup_version_label',id:101,label:'Sebelum audit'},tok2);ok('label versi',r.success&&T.backup_versions[0].label==='Sebelum audit');
+r=await call('POST',{action:'backup_restore',id:101},tok2);ok('pulihkan versi jadi backup aktif',r.success&&T.backups.some(b=>b.device_id==='DEVF0001'));
+r=await call('POST',{action:'backup_version_delete',id:101},tok2);ok('hapus versi',r.success&&!T.backup_versions.some(b=>b.id===101));
+
+// ---- migrasi device (admin) ----
+T.licenses.push({id:uuid(),device_id:'DEVSRC01',user_id:FID,status:'active',exp_date:'2030-05-05',sppg_name:'SPPG X'});
+T.user_accounts.find(u=>u.id===FID).device_ids.push('DEVSRC01');
+T.backups.push({device_id:'DEVSRC01',backup_data:{dataKPM:[1]},updated_at:new Date().toISOString()});
+r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVDST01'},tok3);ok('migrasi: user biasa 403',r.status===403);
+r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVSRC01'},tok2);ok('migrasi: asal=tujuan 400',r.status===400);
+r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVB0001'},tok2);ok('migrasi: tujuan milik akun lain 409',r.status===409);
+r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVDST01'},tok2);
+ok('migrasi ok: lisensi pindah, asal nonaktif, backup & akun ikut',r.success&&T.licenses.find(l=>l.device_id==='DEVDST01').exp_date==='2030-05-05'&&T.licenses.find(l=>l.device_id==='DEVSRC01').status==='inactive'&&T.backups.some(b=>b.device_id==='DEVDST01')&&!T.backups.some(b=>b.device_id==='DEVSRC01')&&T.user_accounts.find(u=>u.id===FID).device_ids.includes('DEVDST01'));
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

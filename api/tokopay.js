@@ -71,6 +71,22 @@ function ringkasPorsi(list, day) {
   return { besar, kecil, total_kpm: kpm, libur };
 }
 
+
+/* ---- Versi backup (tabel: backup_versions), simpan maks 5 terakhir per perangkat ---- */
+async function simpanVersiBackup(url, H, devId, data, serialized, uid) {
+  const hash = crypto.createHash('sha256').update(serialized).digest('hex');
+  const lastRes = await fetch(`${url}/rest/v1/backup_versions?device_id=eq.${encodeURIComponent(devId)}&select=id,hash&order=created_at.desc&limit=20`, { headers: H(), cache: 'no-store' });
+  if (!lastRes.ok) return;
+  const rows = await lastRes.json();
+  if (Array.isArray(rows) && rows[0]?.hash === hash) return;
+  const kpm = Array.isArray(data?.dataKPM) ? data.dataKPM.length : 0;
+  await fetch(`${url}/rest/v1/backup_versions`, { method: 'POST',
+    headers: H({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+    body: JSON.stringify({ device_id: devId, backup_data: data, size_bytes: serialized.length, kpm_count: kpm, hash, created_by: uid ? String(uid) : null }) });
+  const old = (Array.isArray(rows) ? rows : []).slice(4).map((r) => r.id).filter(Boolean);
+  if (old.length) await fetch(`${url}/rest/v1/backup_versions?id=in.(${old.join(',')})`, { method: 'DELETE', headers: H() });
+}
+
 function hitungHargaFinalPaket(pkg) {
   if (!pkg) return 0;
   const hargaNormal = Number(pkg.harga || pkg.price || 0);
@@ -149,14 +165,21 @@ function jwtUserId(payload) {
 - ============================================================================ */
 function requireAdmin(req, res, actionName) {
   const key = process.env.ADMIN_API_KEY;
+  const given = String(req.headers?.['x-admin-key'] || '');
+  if (key) {
+    const a = Buffer.from(key);
+    const b = Buffer.from(given);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  // Login portal: JWT terverifikasi dengan peran admin/developer
+  try {
+    const { payload, verified } = parseJwt(req, req.body || {}, req.query || {});
+    if (verified && ['admin', 'developer'].includes(String(payload?.role || '').toLowerCase())) return true;
+  } catch { /* lanjut */ }
   if (!key) {
-    console.warn(`[SECURITY] ADMIN_API_KEY belum diset. Action admin "${actionName}" terbuka untuk publik.`);
+    console.warn(`[SECURITY] ADMIN_API_KEY belum diset. Action admin "${actionName}" hanya dilindungi JWT jika ada; tanpa JWT tetap terbuka (mode lama). Set ADMIN_API_KEY di Vercel.`);
     return true;
   }
-  const given = String(req.headers?.['x-admin-key'] || '');
-  const a = Buffer.from(key);
-  const b = Buffer.from(given);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
   res.status(401).json({ success: false, error: 'Akses admin ditolak.' });
   return false;
 }
@@ -907,6 +930,7 @@ export default async function handler(req, res) {
         if (!up.ok) {
           return res.status(500).json({ success: false, error: 'Gagal menyimpan backup ke database.' });
         }
+        try { await simpanVersiBackup(SUPABASE_URL, H, devId, body.backup_data, serialized, actor.uid); } catch { /* versi opsional */ }
         try {
           const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
           const r = ringkasPorsi(body.backup_data.dataKPM, day);
@@ -1248,25 +1272,24 @@ export default async function handler(req, res) {
       return res.status(500).json({ success: false, error: 'Gagal memverifikasi Device ID.' });
     }
 
-    let nominal = Number(body.nominal || 0);
+    // Harga SELALU dihitung server dari paket (nominal/reff_id dari klien diabaikan agar tidak bisa dimanipulasi)
+    let nominal = 0;
+    try {
+      const pkgRes = await fetch(`${SUPABASE_URL}/rest/v1/packages?hari=eq.${paketHariFix}&select=*`, { headers: H(), cache: 'no-store' });
+      const pkgData = pkgRes.ok ? await pkgRes.json() : [];
+      if (Array.isArray(pkgData) && pkgData.length > 0) nominal = hitungHargaFinalPaket(pkgData[0]);
+    } catch {}
     if (!nominal || nominal <= 0) {
-      try {
-        const pkgRes = await fetch(`${SUPABASE_URL}/rest/v1/packages?hari=eq.${paketHariFix}&select=*`, {
-          headers: H(),
-          cache: 'no-store'
-        });
-        const pkgData = pkgRes.ok ? await pkgRes.json() : [];
-        if (Array.isArray(pkgData) && pkgData.length > 0) {
-          nominal = hitungHargaFinalPaket(pkgData[0]);
-        }
-      } catch {}
+      const DEF = { 7: 25000, 30: 50000 };
+      nominal = DEF[paketHariFix] || 0;
     }
-
     if (!nominal || nominal <= 0) {
-      nominal = paketHariFix === 30 ? 50000 : 25000;
+      return res.status(400).json({ success: false, error: 'Paket tidak tersedia.' });
     }
+    const promoCode = String(body.promo_code || '').trim().toUpperCase();
+    if (promoCode === 'MINDSPACE20' || promoCode === 'SIPGN') nominal = Math.max(100, nominal - 5000);
 
-    const refIdOrder = reff_id || `SIPGN__${cleanDevId}__${paketHariFix}__${Date.now()}`;
+    const refIdOrder = `SIPGN__${cleanDevId}__${paketHariFix}__${Date.now()}`;
     const signature = crypto.createHash('md5').update(`${merchantId}${secretKey}${refIdOrder}`).digest('hex');
     const metodeChannel = body.metode || body.kode_channel || 'QRISREALTIME';
 

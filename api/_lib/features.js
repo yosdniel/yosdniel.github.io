@@ -209,16 +209,18 @@ export async function portionHistory(req, body, sb, auth) {
 /* ================= ADMIN ================= */
 export async function adminDashboard(req, body, sb, auth) {
   await requireRole(sb, auth, ['admin', 'developer']);
-  const today = todayWIB(), d7 = addDays(today, 7), since14 = addDays(today, -13);
-  const [{ data: lics }, { data: trx }, { data: users }, { data: trials }, { data: qp }] = await Promise.all([
+  const span = Math.min(60, Math.max(7, Number(body.days) || 14));
+  const today = todayWIB(), d7 = addDays(today, 7), since14 = addDays(today, -(span - 1));
+  const [{ data: lics }, { data: trx }, { data: users }, { data: trials }, { data: qp }, { count: usersTotal }] = await Promise.all([
     sb.from('licenses').select('device_id,status,exp_date,sppg_name').limit(5000),
     sb.from('transactions').select('device_id,amount,paket_hari,created_at,status').gte('created_at', since14 + 'T00:00:00').limit(5000),
     sb.from('user_accounts').select('id,created_at').gte('created_at', since14 + 'T00:00:00').limit(5000),
     sb.from('trials').select('device_id,started_at').limit(5000),
-    sb.from('qris_payments').select('ref').eq('status', 'pending').gt('expires_at', new Date().toISOString())
+    sb.from('qris_payments').select('ref').eq('status', 'pending').gt('expires_at', new Date().toISOString()),
+    sb.from('user_accounts').select('id', { count: 'exact', head: true })
   ]);
   const L = lics || [], T = (trx || []).filter(t => !t.status || t.status === 'success');
-  const days = []; for (let i = 13; i >= 0; i--) days.push(addDays(today, -i));
+  const days = []; for (let i = span - 1; i >= 0; i--) days.push(addDays(today, -i));
   const rev = Object.fromEntries(days.map(d => [d, 0])), nu = Object.fromEntries(days.map(d => [d, 0]));
   const wib = iso => iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10) : '';
   T.forEach(t => { const d = wib(t.created_at); if (d in rev) rev[d] += Number(t.amount || 0); });
@@ -234,7 +236,8 @@ export async function adminDashboard(req, body, sb, auth) {
   const revArr = days.map(d => rev[d]);
   return { status: 200, body: { success: true, generated_at: new Date().toISOString(), summary: {
     licenses_total: L.length, licenses_active: active, licenses_expired: L.length - active,
-    revenue_today: rev[today] || 0, revenue_7d: sum(revArr.slice(-7)), revenue_14d: sum(revArr),
+    revenue_today: rev[today] || 0, revenue_7d: sum(revArr.slice(-7)), revenue_14d: sum(revArr), revenue_period: sum(revArr), period_days: span, users_total: usersTotal || 0,
+    expiring_7d: L.filter(l => (l.exp_date || '') >= today && l.exp_date <= d7 && !l.exp_date.startsWith('2099')).length,
     new_users_14d: sum(Object.values(nu)), trials_total: trialDevs.length, trials_converted: converted,
     qris_pending: (qp || []).length, paid_devices_14d: paidDevs.size },
     chart: { days, revenue: revArr, new_users: days.map(d => nu[d]) }, expiring } };
@@ -270,4 +273,203 @@ export async function adminQrisConfirm(req, body, sb, auth) {
   await sb.from('transactions').insert({ device_id: p.device_id, amount: p.amount, paket_hari: p.paket_hari, status: 'success', reff_id: 'QRIS-' + ref });
   await auditLog(sb, req, admin, 'qris_confirmed', p.device_id, { ref, amount: p.amount, paket_hari: p.paket_hari, exp });
   return { status: 200, body: { success: true, exp_date: exp, message: 'Pembayaran dikonfirmasi, lisensi diperpanjang.' } };
+}
+
+/* ================= NOTIFIKASI ================= */
+export async function notifications(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const list = [], today = todayWIB();
+  const push = (id, level, title, text, view, at) => list.push({ id, level, title, text, view: view || null, at: at || new Date().toISOString() });
+  const owned = await ownedDevices(sb, user.id);
+  if (!owned.length && roleOf(user) === 'user') push('nodev', 'info', 'Tautkan perangkat', 'Tautkan Device ID untuk mengaktifkan lisensi dan backup cloud.', 'services');
+  if (owned.length) {
+    const { data: lics } = await sb.from('licenses').select('device_id,status,exp_date,sppg_name').in('device_id', owned);
+    (lics || []).forEach((l) => {
+      if (!l.exp_date || String(l.exp_date).startsWith('2099')) return;
+      const left = Math.ceil((new Date(String(l.exp_date).slice(0, 10) + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+      const nm = l.sppg_name || l.device_id;
+      if (left < 0) push('exp-' + l.device_id, 'danger', 'Lisensi kedaluwarsa', `${nm} sudah kedaluwarsa. Perpanjang untuk memakai userscript lagi.`, 'services');
+      else if (left <= 3) push('exp-' + l.device_id, 'danger', `Lisensi berakhir ${left === 0 ? 'hari ini' : left + ' hari lagi'}`, `${nm} segera berakhir.`, 'services');
+      else if (left <= 7) push('exp-' + l.device_id, 'warn', `Lisensi berakhir ${left} hari lagi`, `${nm} akan berakhir pada ${l.exp_date}.`, 'services');
+    });
+  }
+  try {
+    const t = await trialStatus(req, body, sb, auth);
+    if (t.body.eligible) push('trial', 'ok', 'Trial gratis 24 jam tersedia', 'Khusus pengguna baru. Mulai dari beranda.', 'overview');
+  } catch { /* abaikan */ }
+  try {
+    const c = await referralCredits(sb, user.id);
+    if (c.total > 0) push('refcredit', 'ok', `${c.total} bonus referral siap diklaim`, `Setara +${c.total * REF_DAYS} hari masa aktif.`, 'referral');
+  } catch { /* tabel belum ada */ }
+  const { data: rel } = await sb.from('releases').select('version,changelog,created_at,updated_at').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (rel && rel.version) push('rel-' + rel.version, 'info', `Versi userscript terbaru v${rel.version}`, String(rel.changelog || '').split('\n').find((x) => x.trim()) || 'Lihat perubahan terbaru.', 'help', rel.updated_at || rel.created_at);
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data: act } = await sb.from('auth_activity').select('event,ip,created_at').eq('user_id', String(user.id)).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
+  const LBL = { password_changed: 'Password diubah', email_changed: 'Email diubah', password_reset: 'Password direset' };
+  (act || []).forEach((a, i) => { if (LBL[a.event]) push('sec-' + a.event + '-' + i, 'info', LBL[a.event], `Dari IP ${a.ip || '-'}. Jika bukan Anda, ganti password sekarang.`, 'security', a.created_at); });
+  if (['admin', 'developer'].includes(roleOf(user))) {
+    const { data: qp } = await sb.from('qris_payments').select('ref').eq('status', 'pending').gt('expires_at', new Date().toISOString());
+    if (qp && qp.length) push('qris', 'warn', `${qp.length} pembayaran QRIS menunggu`, 'Cocokkan dengan mutasi lalu konfirmasi.', 'qris');
+  }
+  const rank = { danger: 0, warn: 1, ok: 2, info: 3 };
+  list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at).localeCompare(String(a.at)));
+  return { status: 200, body: { success: true, notifications: list.slice(0, 40) } };
+}
+
+/* ================= REFERRAL ================= */
+const REF_DAYS = 3, REF_MAX_USES = 20;
+const tblMiss = (e) => e && (tableMissing(e) || e.code === '42P01');
+async function ensureRefCode(sb, userId) {
+  const { data: ex, error } = await sb.from('referrals').select('code').eq('user_id', String(userId)).maybeSingle();
+  if (error && tblMiss(error)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Fitur referral belum diaktifkan (jalankan migrasi).');
+  if (ex) return ex.code;
+  for (let i = 0; i < 6; i++) {
+    const code = 'MS' + crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6);
+    const { error: ie } = await sb.from('referrals').insert({ user_id: String(userId), code });
+    if (!ie) return code;
+    const { data: again } = await sb.from('referrals').select('code').eq('user_id', String(userId)).maybeSingle();
+    if (again) return again.code;
+  }
+  throw new ApiError(500, 'DB_ERROR', 'Gagal membuat kode referral.');
+}
+async function referralCredits(sb, userId) {
+  const uid = String(userId);
+  const [{ data: asRef }, { data: asReferee }] = await Promise.all([
+    sb.from('referral_uses').select('id').eq('referrer_id', uid).eq('referrer_claimed', false),
+    sb.from('referral_uses').select('id').eq('referee_id', uid).eq('referee_claimed', false)]);
+  const a = (asRef || []).length, b = (asReferee || []).length;
+  return { referrer: a, referee: b, total: a + b };
+}
+export async function referralInfo(req, body, sb, auth) {
+  const code = await ensureRefCode(sb, auth.sub);
+  const uid = String(auth.sub);
+  const { data: uses } = await sb.from('referral_uses').select('id,created_at').eq('referrer_id', uid).order('created_at', { ascending: false });
+  const { data: mine } = await sb.from('referral_uses').select('code,created_at').eq('referee_id', uid).maybeSingle();
+  const credits = await referralCredits(sb, uid);
+  return { status: 200, body: { success: true, code, bonus_days: REF_DAYS, max_uses: REF_MAX_USES, uses: (uses || []).length, credits: credits.total,
+    credit_days: credits.total * REF_DAYS, redeemed: mine ? { code: mine.code, at: mine.created_at } : null } };
+}
+export async function referralRedeem(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const code = cleanStr(body.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!/^MS[A-Z0-9]{6}$/.test(code)) throw new ApiError(400, 'VALIDATION', 'Format kode referral tidak valid.');
+  const { data: owner, error } = await sb.from('referrals').select('user_id').eq('code', code).maybeSingle();
+  if (error && tblMiss(error)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Fitur referral belum diaktifkan.');
+  if (!owner) throw new ApiError(404, 'NOT_FOUND', 'Kode referral tidak ditemukan.');
+  if (String(owner.user_id) === String(user.id)) throw new ApiError(400, 'SELF_REFERRAL', 'Tidak dapat memakai kode sendiri.');
+  const created = user.created_at ? new Date(user.created_at).getTime() : 0;
+  if (created && Date.now() - created > 14 * 864e5) throw new ApiError(403, 'NOT_NEW', 'Kode referral hanya untuk akun baru (maks 14 hari sejak daftar).');
+  const { data: prior } = await sb.from('referral_uses').select('id').eq('referee_id', String(user.id)).maybeSingle();
+  if (prior) throw new ApiError(409, 'ALREADY_USED', 'Anda sudah pernah memakai kode referral.');
+  const owned = await ownedDevices(sb, user.id);
+  if (owned.length) { const { data: paid } = await sb.from('transactions').select('id').in('device_id', owned).limit(1); if (paid && paid.length) throw new ApiError(403, 'NOT_NEW', 'Kode referral hanya untuk pengguna yang belum pernah membayar.'); }
+  const { data: cnt } = await sb.from('referral_uses').select('id').eq('referrer_id', String(owner.user_id));
+  if ((cnt || []).length >= REF_MAX_USES) throw new ApiError(409, 'LIMIT', 'Kode ini sudah mencapai batas pemakaian.');
+  const { error: ie } = await sb.from('referral_uses').insert({ code, referrer_id: String(owner.user_id), referee_id: String(user.id), referrer_claimed: false, referee_claimed: false });
+  if (ie) throw new ApiError(409, 'ALREADY_USED', 'Kode referral tidak dapat dipakai.');
+  await auditLog(sb, req, user, 'referral_redeemed', code, {});
+  return { status: 200, body: { success: true, message: `Kode diterima. Anda dan pemilik kode mendapat bonus +${REF_DAYS} hari.` } };
+}
+export async function referralClaim(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const dev = normDev(body.device_id), uid = String(user.id);
+  const owned = await ownedDevices(sb, user.id);
+  if (!dev || !owned.includes(dev)) throw new ApiError(403, 'NOT_OWNER', 'Pilih perangkat milik akun Anda.');
+  const [a, b] = await Promise.all([
+    sb.from('referral_uses').update({ referrer_claimed: true }).eq('referrer_id', uid).eq('referrer_claimed', false).select('id'),
+    sb.from('referral_uses').update({ referee_claimed: true }).eq('referee_id', uid).eq('referee_claimed', false).select('id')]);
+  const n = ((a.data || []).length) + ((b.data || []).length);
+  if (!n) throw new ApiError(409, 'NO_CREDIT', 'Tidak ada bonus referral untuk diklaim.');
+  let exp;
+  try { exp = await extendLicense(sb, dev, n * REF_DAYS); }
+  catch (e) {
+    await sb.from('referral_uses').update({ referrer_claimed: false }).eq('referrer_id', uid).in('id', (a.data || []).map((x) => x.id));
+    await sb.from('referral_uses').update({ referee_claimed: false }).eq('referee_id', uid).in('id', (b.data || []).map((x) => x.id));
+    throw e;
+  }
+  await auditLog(sb, req, user, 'referral_claimed', dev, { credits: n, days: n * REF_DAYS, exp });
+  return { status: 200, body: { success: true, days: n * REF_DAYS, exp_date: exp, message: `+${n * REF_DAYS} hari ditambahkan ke ${dev}.` } };
+}
+
+/* ================= BACKUP BERVERSI ================= */
+async function canAccessDevice(sb, user, dev) {
+  if (roleOf(user) === 'developer') return true;
+  return (await ownedDevices(sb, user.id)).includes(normDev(dev));
+}
+export async function backupVersions(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const dev = normDev(body.device_id);
+  if (!dev || !(await canAccessDevice(sb, user, dev))) throw new ApiError(403, 'NOT_OWNER', 'Device ID bukan milik akun ini.');
+  const { data, error } = await sb.from('backup_versions').select('id,created_at,size_bytes,kpm_count,label').eq('device_id', dev).order('created_at', { ascending: false }).limit(10);
+  if (error && !tblMiss(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat versi backup.');
+  return { status: 200, body: { success: true, versions: data || [] } };
+}
+async function loadVersion(sb, user, id) {
+  const { data: v } = await sb.from('backup_versions').select('*').eq('id', id).maybeSingle();
+  if (!v) throw new ApiError(404, 'NOT_FOUND', 'Versi backup tidak ditemukan.');
+  if (!(await canAccessDevice(sb, user, v.device_id))) throw new ApiError(403, 'NOT_OWNER', 'Akses ditolak.');
+  return v;
+}
+export async function backupVersionGet(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const v = await loadVersion(sb, user, body.id);
+  return { status: 200, body: { success: true, version: { id: v.id, device_id: v.device_id, created_at: v.created_at, label: v.label, backup_data: v.backup_data } } };
+}
+export async function backupRestore(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const v = await loadVersion(sb, user, body.id);
+  const { error } = await sb.from('backups').upsert({ device_id: v.device_id, backup_data: v.backup_data, updated_at: new Date().toISOString() }, { onConflict: 'device_id' });
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memulihkan versi backup.');
+  await auditLog(sb, req, user, 'backup_restored', v.device_id, { version_id: v.id });
+  return { status: 200, body: { success: true, message: 'Versi dipulihkan sebagai backup aktif. Gunakan "Pulihkan dari Cloud" di userscript.' } };
+}
+export async function backupVersionLabel(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const v = await loadVersion(sb, user, body.id);
+  const label = cleanStr(body.label, 40);
+  const { error } = await sb.from('backup_versions').update({ label: label || null }).eq('id', v.id);
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan label.');
+  return { status: 200, body: { success: true, label } };
+}
+export async function backupVersionDelete(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const v = await loadVersion(sb, user, body.id);
+  await sb.from('backup_versions').delete().eq('id', v.id);
+  return { status: 200, body: { success: true, message: 'Versi dihapus.' } };
+}
+
+/* ================= ADMIN: MIGRASI DEVICE ================= */
+export async function adminTransferDevice(req, body, sb, auth) {
+  const admin = await requireRole(sb, auth, ['admin', 'developer']);
+  const src = normDev(body.source), dst = normDev(body.target);
+  if (!src || !dst || src === dst) throw new ApiError(400, 'VALIDATION', 'Device ID asal dan tujuan wajib diisi dan harus berbeda.');
+  const { data: sl } = await sb.from('licenses').select('*').eq('device_id', src).maybeSingle();
+  if (!sl) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device ID asal tidak ditemukan.');
+  const { data: dl } = await sb.from('licenses').select('*').eq('device_id', dst).maybeSingle();
+  if (dl && String(dl.status).toLowerCase() === 'revoked') throw new ApiError(403, 'REVOKED', 'Device ID tujuan diblokir.');
+  if (dl && dl.user_id && sl.user_id && String(dl.user_id) !== String(sl.user_id)) throw new ApiError(409, 'DEVICE_OWNED', 'Device ID tujuan milik akun lain.');
+  const nonce = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const patch = { exp_date: sl.exp_date, status: sl.status, sppg_name: sl.sppg_name || null, user_id: sl.user_id || dl?.user_id || null,
+    license_key: `${sl.exp_date || ''}|${dst}|Migrasi|MINDSTUDIO2026|${nonce}` };
+  const w = dl ? await sb.from('licenses').update(patch).eq('device_id', dst)
+               : await sb.from('licenses').insert({ device_id: dst, client_name: sl.client_name || 'Migrasi', ...patch });
+  if (w.error) throw new ApiError(500, 'DB_ERROR', 'Gagal memindahkan lisensi.');
+  await sb.from('licenses').update({ status: 'inactive', license_key: null }).eq('device_id', src);
+  // backup cloud
+  const { data: sb1 } = await sb.from('backups').select('backup_data,updated_at').eq('device_id', src).maybeSingle();
+  if (sb1) { await sb.from('backups').upsert({ device_id: dst, backup_data: sb1.backup_data, updated_at: new Date().toISOString() }, { onConflict: 'device_id' }); await sb.from('backups').delete().eq('device_id', src); }
+  await sb.from('backup_versions').update({ device_id: dst }).eq('device_id', src);
+  // tautan akun
+  if (patch.user_id) {
+    const { data: u } = await sb.from('user_accounts').select('*').eq('id', patch.user_id).maybeSingle();
+    if (u) {
+      const ids = (Array.isArray(u.device_ids) ? u.device_ids : []).map(normDev).filter((x) => x && x !== src);
+      if (!ids.includes(dst)) ids.push(dst);
+      const up = {}; if ('device_ids' in u) up.device_ids = ids; if ('device_id' in u) up.device_id = ids[0] || null;
+      await sb.from('user_accounts').update(up).eq('id', u.id);
+    }
+    await sb.from('user_devices').update({ device_id: dst }).eq('user_id', String(patch.user_id)).eq('device_id', src);
+  }
+  await auditLog(sb, req, admin, 'device_transferred', `${src} → ${dst}`, { exp: sl.exp_date, backup: !!sb1 });
+  return { status: 200, body: { success: true, message: `Lisensi, SPPG, dan backup dipindahkan ke ${dst}.`, exp_date: sl.exp_date } };
 }

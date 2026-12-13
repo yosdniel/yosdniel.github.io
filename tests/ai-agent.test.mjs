@@ -1,0 +1,24 @@
+import crypto from 'crypto';
+process.env.GEMINI_API_KEY='k';process.env.JWT_SECRET='s'.repeat(40);
+const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt=(p)=>{const h=b64({alg:'HS256',typ:'JWT'}),pl=b64(Object.assign({exp:Math.floor(Date.now()/1000)+600},p));return `${h}.${pl}.`+crypto.createHmac('sha256',process.env.JWT_SECRET).update(h+'.'+pl).digest('base64url')};
+let sent=null,reply;
+globalThis.fetch=async(u,o)=>{sent=JSON.parse(o.body);return{ok:true,status:200,text:async()=>JSON.stringify({candidates:[{content:{parts:reply}}]})}};
+const {default:h}=await import('../api/ai-support.js');
+const call=async(body,tok)=>{let st,out;await h({method:'POST',headers:{authorization:'Bearer '+tok},body},{setHeader(){},status(c){st=c;return this},json(o){out=o;return this},end(){return this}});return{st,out}};
+let f=0;const ok=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);if(!c)f++};
+const U={role:'user',parts:[{text:'halo'}]};
+reply=[{functionCall:{name:'ringkasan_data',args:{}}}];
+let r=await call({mode:'agent',scope:'userscript',contents:[U],tools:[{name:'ringkasan_data',description:'x'},{name:'hapus_semua',description:'bahaya'}]},jwt({sub:'1',username:'a',role:'user'}));
+ok('tool call diteruskan',r.st===200&&r.out.calls[0].name==='ringkasan_data');
+ok('alat di luar allowlist tidak dikirim ke model',sent.tools[0].functionDeclarations.length===1);
+reply=[{functionCall:{name:'admin_ringkasan',args:{}}}];
+r=await call({mode:'agent',scope:'portal',contents:[U],tools:[{name:'admin_ringkasan',description:'x'}]},jwt({sub:'2',username:'u',role:'user'}));
+ok('user biasa tidak bisa alat admin',r.out.calls.length===0&&!sent.tools);
+r=await call({mode:'agent',scope:'portal',contents:[U],tools:[{name:'admin_ringkasan',description:'x'}]},jwt({sub:'3',username:'adm',role:'admin'}));
+ok('admin bisa alat admin',r.out.calls[0]&&r.out.calls[0].name==='admin_ringkasan');
+r=await call({mode:'agent',contents:[{role:'model',parts:[{text:'x'}]}]},jwt({sub:'4',username:'a',role:'user'}));
+ok('pesan terakhir harus user',r.st===400);
+r=await call({mode:'agent',contents:[U]},'bad');ok('tanpa JWT 401',r.st===401);
+ok('sistem memuat pagar pengaman',/TIDAK membantu memalsukan/.test(sent.systemInstruction.parts[0].text));
+console.log(f?f+' gagal':'0 gagal');process.exit(f?1:0)

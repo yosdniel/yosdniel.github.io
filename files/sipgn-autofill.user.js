@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.4.0
+// @version      3.5.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -176,6 +176,7 @@
   let intervalMonitorLisensi = null;
   let availableUpdateRelease = null;
   let mobilePanelOpen = false;
+  let aiPromptTertunda = null;
   let activeTab = 'aksi'; // 'aksi' | 'daftar' | 'ai' | 'pengaturan'
   let searchQuery = '';
   let filterStatus = 'semua';
@@ -1381,7 +1382,8 @@
         <div id="ms-wa-preview-box" style="margin-bottom:12px;"></div>
 
         <div style="display:flex; gap:8px;">
-          <button id="ms-wa-btn-preview" class="ms-btn ms-btn-ghost" style="flex:1; padding:10px;">🔍 Pratinjau Hasil AI</button>
+          <button id="ms-wa-btn-preview" class="ms-btn ms-btn-ghost" style="flex:1; padding:10px;">🔍 Pratinjau</button>
+          <button id="ms-wa-btn-ai" class="ms-btn ms-btn-ghost" style="flex:1; padding:10px;">🤖 Parse dengan AI</button>
           <button id="ms-wa-btn-import" class="ms-btn ms-btn-aurora" style="flex:1.4; padding:10px;">✨ Ekstrak & Simpan ke Daftar KPM</button>
         </div>
       </div>
@@ -1414,6 +1416,12 @@
 
     document.getElementById('ms-close-wa-modal').onclick = () => overlay.remove();
     document.getElementById('ms-wa-btn-preview').onclick = renderPreview;
+    document.getElementById('ms-wa-btn-ai').onclick = () => {
+      const t = textarea.value.trim();
+      if (!t) { tampilkanToast('Tempel teks WhatsApp dahulu.', 'warning'); return; }
+      aiPromptTertunda = 'Parse teks jadwal WhatsApp berikut menjadi daftar KPM dan usulkan penambahannya (usulkan_tambah_dari_wa dengan parameter daftar). Periksa konflik dan data janggal pada hasilnya; jangan mengarang angka yang tidak ada di teks.\n\n---\n' + t.slice(0, 6000);
+      overlay.remove(); activeTab = 'ai'; renderPanel();
+    };
     document.getElementById('ms-wa-btn-import').onclick = () => {
       const parsed = renderPreview();
       if (parsed.length === 0) return;
@@ -1565,6 +1573,9 @@
     { name: 'lihat_memori', description: 'Tampilkan memori jangka panjang pengguna.', parameters: { type: 'object', properties: {} } },
     { name: 'lupakan_memori', description: 'Hapus memori yang mengandung kata kunci (atau semua bila semua=true).', parameters: { type: 'object', properties: { kata_kunci: { type: 'string' }, semua: { type: 'boolean' } } } },
     { name: 'tanya_klarifikasi', description: 'Tanya balik dengan 2-6 pilihan tombol saat permintaan ambigu; hasilnya pilihan pengguna.', parameters: { type: 'object', properties: { pertanyaan: { type: 'string' }, pilihan: { type: 'array', items: { type: 'string' } } }, required: ['pertanyaan', 'pilihan'] } },
+    { name: 'baca_form_halaman', description: 'Baca daftar kolom isian yang terlihat di halaman SIPGN saat ini (label, tipe, nilai, opsi). Kolom foto/file/password diabaikan.', parameters: { type: 'object', properties: {} } },
+    { name: 'usulkan_isi_form', description: 'Usulkan pengisian kolom form SIPGN dari data KPM pengguna. Pengguna menyetujui; AI TIDAK menekan Simpan, tidak menyentuh foto, dan nilai jam hanya boleh berasal dari data jam KPM yang tersimpan. Panggil baca_form_halaman dulu untuk tahu label kolom.', parameters: { type: 'object', properties: { isian: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, nilai: { type: 'string' } }, required: ['label', 'nilai'] } } }, required: ['isian'] } },
+    { name: 'diagnosa_halaman', description: 'Kumpulkan bahan diagnosis: galat JavaScript terakhir, aktivitas peringatan, kemiripan halaman SIPGN dengan acuan, label yang hilang/baru, dan versi skrip.', parameters: { type: 'object', properties: {} } },
     { name: 'cek_kesehatan_skrip', description: 'Periksa kondisi skrip: halaman SIPGN saat ini, apakah tampilan form berubah dari acuan, versi, dan status lisensi.', parameters: { type: 'object', properties: {} } }
   ];
 
@@ -1583,7 +1594,41 @@
     });
   }
 
+  // ---- Logika AI v3.5: pemandu form, diagnosa ----
+  const AGEN_GALAT_JS = [];
+  try { window.addEventListener('error', (e) => { AGEN_GALAT_JS.unshift({ pesan: String(e.message || '').slice(0, 160), file: String(e.filename || '').split('/').pop().slice(0, 40), waktu: new Date().toLocaleTimeString('id-ID') }); if (AGEN_GALAT_JS.length > 8) AGEN_GALAT_JS.pop(); }); } catch (e) { /* abaikan */ }
+  const AGEN_FORM_TERLARANG = /foto|kamera|camera|upload|unggah|file|lampiran|password|kata sandi|simpan|kirim|submit/i;
+  function agenKolomForm() {
+    const out = [];
+    document.querySelectorAll('input, select, textarea').forEach((el) => {
+      if (el.closest('[id^="ms-"], .ms-aurora-shell')) return;
+      const tipe = (el.type || el.tagName).toLowerCase();
+      if (['file', 'password', 'hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(tipe)) return;
+      if (el.disabled || el.readOnly || !(el.offsetParent || el.getClientRects().length)) return;
+      let label = (el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') || el.placeholder || el.name || el.id || '';
+      if (!label) { const p = el.closest('.form-group, .mb-3, .col, div'); const l = p && p.querySelector('label'); label = l ? l.innerText : ''; }
+      label = String(label).replace(/\s+/g, ' ').trim().slice(0, 70);
+      if (!label || AGEN_FORM_TERLARANG.test(label) || AGEN_FORM_TERLARANG.test(el.name || '')) return;
+      out.push({ el, label, tipe, nilai: String(el.value || '').slice(0, 60), opsi: el.tagName === 'SELECT' ? [...el.options].slice(0, 25).map((o) => o.text.trim()) : undefined });
+    });
+    return out;
+  }
+  function agenSetNilai(el, v) {
+    if (el.tagName === 'SELECT') {
+      const o = [...el.options].find((x) => x.text.trim().toLowerCase() === v.toLowerCase()) || [...el.options].find((x) => x.value === v) || [...el.options].find((x) => x.text.toLowerCase().includes(v.toLowerCase()));
+      if (!o) return false; el.value = o.value;
+    } else {
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const set = Object.getOwnPropertyDescriptor(proto, 'value'); set && set.set ? set.set.call(el, v) : (el.value = v);
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  const AGEN_JAM_TERSIMPAN = () => { const set = new Set(); dataPenugasan.forEach((d) => AGEN_FIELD_JAM.forEach((f) => { const j = agenJamValid(d[f]); if (j) set.add(j); })); return set; };
+
   const AGEN_IMPL = {
+    baca_form_halaman: () => { const k = agenKolomForm(); return { halaman: kunciHalamanSIPGN() || location.pathname, jumlah: k.length, kolom: k.slice(0, 40).map(({ label, tipe, nilai, opsi }) => ({ label, tipe, nilai, opsi })) }; },
+    diagnosa_halaman: () => { const k = kunciHalamanSIPGN(); const h = k ? bandingkanHalaman(k, sidikJariHalaman()) : null; return { versi: CURRENT_VERSION, halaman: k || location.pathname, galatJS: AGEN_GALAT_JS, peringatanAktif: alertHalamanSIPGN ? { kemiripan: Math.round((alertHalamanSIPGN.skor || 0) * 100) + '%' } : null, perbandingan: h ? { kemiripan: Math.round((h.skor || 0) * 100) + '%', hilang: (h.hilang || []).slice(0, 12), baru: (h.baru || []).slice(0, 12) } : 'Bukan halaman Tambah Distribusi/Produksi atau belum ada acuan.', aktivitasTerakhir: activityLogs.slice(0, 8), kolomTerbaca: agenKolomForm().length }; },
     ringkasan_data: () => {
       const per = {}, kur = {};
       dataPenugasan.forEach((d) => { per[d.statusProses || 'belum'] = (per[d.statusProses || 'belum'] || 0) + 1; const k = d.namaKurir || '(tanpa kurir)'; kur[k] = kur[k] || { kpm: 0, porsi: 0 }; kur[k].kpm++; kur[k].porsi += hitungTotalPorsi(d); });
@@ -1663,6 +1708,29 @@
       if (!ok) return { status: 'ditolak_pengguna' };
       rencana.forEach((x) => Object.assign(dataPenugasan[x.i], x.p)); simpanData(dataPenugasan); renderPanel(); catatAktivitas(`AI merapikan ${rencana.length} KPM`, 'success');
       return { status: 'disetujui_dan_diterapkan', kpmDirapikan: rencana.length };
+    },
+    usulkan_isi_form: async (a) => {
+      const daftar = Array.isArray(a.isian) ? a.isian.slice(0, 25) : [];
+      if (!daftar.length) return { galat: 'Daftar isian kosong.' };
+      const kolom = agenKolomForm(), jamOk = AGEN_JAM_TERSIMPAN(), rencana = [], tolak = [];
+      for (const it of daftar) {
+        const lb = String((it && it.label) || '').toLowerCase().trim(), nilai = String((it && it.nilai) || '').slice(0, 120);
+        if (!lb) continue;
+        if (AGEN_FORM_TERLARANG.test(lb)) { tolak.push(`${it.label}: kolom ini tidak boleh diisi AI`); continue; }
+        const c = kolom.find((x) => x.label.toLowerCase() === lb) || kolom.find((x) => x.label.toLowerCase().includes(lb) || lb.includes(x.label.toLowerCase()));
+        if (!c) { tolak.push(`${it.label}: kolom tidak ditemukan`); continue; }
+        if (c.tipe === 'time' || /jam|waktu|pukul|tanggal/i.test(c.label)) {
+          const j = agenJamValid(nilai);
+          if (!j || !jamOk.has(j)) { tolak.push(`${c.label}: nilai waktu hanya boleh dari data jam KPM yang tersimpan`); continue; }
+        }
+        rencana.push({ c, nilai });
+      }
+      if (!rencana.length) return { galat: 'Tidak ada isian yang valid.', ditolak: tolak };
+      const ok = await agenMintaPersetujuan(`Isi ${rencana.length} kolom form (tombol Simpan tetap Anda yang tekan)`, rencana.map((x) => `<b>${escapeHtml(x.c.label)}</b>: ${escapeHtml(x.c.nilai || '—')} → <b>${escapeHtml(x.nilai)}</b>`));
+      if (!ok) return { status: 'ditolak_pengguna' };
+      let n = 0; rencana.forEach((x) => { if (agenSetNilai(x.c.el, x.nilai)) n++; });
+      catatAktivitas(`AI mengisi ${n} kolom form (disetujui pengguna)`, 'success');
+      return { status: 'disetujui_dan_diterapkan', terisi: n, ditolak: tolak, catatan: 'Simpan dan unggah foto dilakukan pengguna sendiri.' };
     },
     usulkan_ubah_kpm: async (a) => {
       const i = agenCariIndex(a.sekolah); if (i < 0) return { galat: i === -2 ? 'Nama ambigu, sebutkan lebih lengkap.' : 'KPM tidak ditemukan.' };
@@ -2568,6 +2636,7 @@
   const CATATAN_KEY = 'sipgn_catatan_harian';
   const HEALTH_KEY = 'sipgn_health_baseline';
   let alertHalamanSIPGN = null;
+  let _diagnosaSiap = null;
 
   function hariIniWIB() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
   function sedangLibur(k, hari) {
@@ -2682,7 +2751,8 @@
         alertHalamanSIPGN = hasil;
         if (!_sudahPeringatan[k]) {
           _sudahPeringatan[k] = true;
-          tampilkanToast('⚠️ Tampilan halaman SIPGN tampak berubah. Autofill bisa kurang akurat — cek Kesehatan Skrip di tab Sistem.', 'warning', 6500);
+          tampilkanToast('⚠️ Tampilan halaman SIPGN tampak berubah. Autofill bisa kurang akurat — buka Asisten AI & pilih "🛠️ Diagnosa Form", atau cek Kesehatan Skrip.', 'warning', 7500);
+          aiPromptTertunda = null; _diagnosaSiap = 'Tampilan halaman SIPGN berubah. Panggil diagnosa_halaman lalu jelaskan penyebab kemungkinan, dampak ke autofill, dan langkah perbaikan.';
           catatAktivitas(`Halaman SIPGN berubah (${k}, kemiripan ${Math.round(hasil.skor * 100)}%)`, 'warning');
         }
       } else if (hasil && alertHalamanSIPGN && alertHalamanSIPGN.kunci === k) { alertHalamanSIPGN = null; }
@@ -5656,6 +5726,9 @@
       renderPanel();
     };
 
+    if (_diagnosaSiap && !aiPromptTertunda) { aiPromptTertunda = _diagnosaSiap; _diagnosaSiap = null; }
+    if (aiPromptTertunda) { const pt = aiPromptTertunda; aiPromptTertunda = null; setTimeout(() => kirimPertanyaanKeAI(pt), 50); }
+
     // Quick Prompts Chips
     const chipsRow = document.createElement('div');
     chipsRow.className = 'ms-scroll';
@@ -5672,6 +5745,8 @@
       { label: '🧹 Rapikan Data', text: 'Rapikan format nama sekolah, plat, dan jam di seluruh KPM' },
       { label: '🔮 Prediksi Jam', text: 'Prediksikan jam untuk KPM yang jamnya masih kosong' },
       { label: '💌 Pesan Selisih', text: 'Buatkan pesan sopan ke sekolah yang ompreng kembali kurang' },
+      { label: '🛫 Pre-flight Cek', text: 'Lakukan pre-flight check untuk semua KPM aktif hari ini: periksa jam, porsi, kurir, plat, konflik, lalu beri daftar yang harus diperbaiki dan usulkan perbaikannya' },
+      { label: '📝 Bantu Isi Form', text: 'Baca form SIPGN yang sedang terbuka lalu usulkan pengisiannya dari data KPM aktif saya (jangan sentuh foto dan jangan tekan Simpan)' },
       { label: '📓 Jurnal Hari Ini', text: 'Susun draf jurnal harian dari kejadian hari ini' }
     ];
     quickPrompts.forEach((qp) => {

@@ -2897,9 +2897,9 @@
   function tiketPost(payload) {
     return new Promise((resolve) => {
       const token = dapatkanAuthToken();
-      if (!token) return resolve({ ok: false, pesan: 'Belum login. Masuk dahulu di panel skrip.' });
+      if (!token) return resolve({ ok: false, sesi: true, pesan: 'Belum login. Masuk dahulu.' });
       GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), timeout: 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
-        onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch (e) { /* abaikan */ } resolve(j && j.success !== false && r.status === 200 ? { ok: true, j } : { ok: false, pesan: (j && (j.message || j.error)) || 'Gagal memproses (kode ' + r.status + ').' }); },
+        onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch (e) { /* abaikan */ } resolve(j && j.success !== false && r.status === 200 ? { ok: true, j } : { ok: false, sesi: r.status === 401, pesan: (j && (j.message || j.error)) || 'Gagal memproses (kode ' + r.status + ').' }); },
         onerror: () => resolve({ ok: false, pesan: 'Tidak bisa terhubung ke server.' }), ontimeout: () => resolve({ ok: false, pesan: 'Waktu habis.' }) });
     });
   }
@@ -2912,11 +2912,12 @@
       <div id="ms-tk-body" style="margin-top:10px; font-size:11.5px;">Memuat…</div></div>`;
     bantuAppendKeBody(ov);
     ov.querySelector('#ms-tk-x').onclick = () => ov.remove();
-    const pesan = (t, err) => `<div style="padding:8px 10px; border-radius:10px; margin-bottom:8px; background:${err ? 'rgba(239,68,68,.12)' : 'rgba(255,255,255,.06)'};">${escapeHtml(t)}</div>`;
+    const pesan = (t, err, sesi) => `<div style="padding:8px 10px; border-radius:10px; margin-bottom:8px; background:${err ? 'rgba(239,68,68,.12)' : 'rgba(255,255,255,.06)'};">${escapeHtml(t)}${sesi ? '<button id="ms-tk-relogin" class="ms-btn ms-btn-cyan" style="width:100%; margin-top:8px;">🔑 Login Ulang</button>' : ''}</div>`;
+    const pasangRelogin = () => { const b = ov.querySelector('#ms-tk-relogin'); if (b) b.onclick = () => { ov.remove(); keluarTanpaKonfirmasi(); }; };
     const daftar = async (info) => {
       kotak().innerHTML = 'Memuat…';
       const [st, ls] = await Promise.all([tiketPost({ action: 'support_status' }), tiketPost({ action: 'ticket_list' })]);
-      if (!ls.ok) { kotak().innerHTML = pesan(ls.pesan, true); return; }
+      if (!ls.ok) { kotak().innerHTML = pesan(ls.pesan, true, ls.sesi); pasangRelogin(); return; }
       const T = ls.j.tickets || [];
       kotak().innerHTML = (info ? pesan(info) : '') + `<div style="margin-bottom:8px; color:var(--ms-text-muted);">${st.ok && st.j.admin_online ? '🟢 Admin sedang online' : '⚪ Admin offline — tiket dibalas saat admin online'} • email: ${escapeHtml(st.ok ? st.j.email : 'support@minduniverse.id')}</div>
         <button id="ms-tk-new" class="ms-btn ms-btn-cyan" style="width:100%; margin-bottom:10px;">+ Buat Tiket Baru</button>
@@ -2940,7 +2941,7 @@
         if (kotak().querySelector('#ms-tk-diag').checked) { let d = ''; try { const g = AGEN_IMPL.diagnosa_halaman(); d = `\n\n--- Info diagnosis ---\nVersi skrip: ${g.versi}\nHalaman: ${g.halaman}\nKemiripan halaman: ${g.perbandingan && g.perbandingan.kemiripan || '-'}\nGalat JS: ${(g.galatJS || []).map((x) => x.pesan).join(' | ') || '-'}`; } catch (er) { /* abaikan */ } msg += d; }
         b.disabled = true; b.textContent = 'Mengirim…';
         const r = await tiketPost({ action: 'ticket_create', category: kotak().querySelector('#ms-tk-cat').value, priority: kotak().querySelector('#ms-tk-pri').value, subject: kotak().querySelector('#ms-tk-sub').value.trim(), message: msg });
-        if (!r.ok) { b.disabled = false; b.textContent = 'Kirim Tiket'; kotak().querySelector('#ms-tk-err').innerHTML = pesan(r.pesan, true); return; }
+        if (!r.ok) { b.disabled = false; b.textContent = 'Kirim Tiket'; kotak().querySelector('#ms-tk-err').innerHTML = pesan(r.pesan, true, r.sesi); pasangRelogin(); return; }
         catatAktivitas('Tiket bantuan dibuat: ' + r.j.ticket.code, 'success');
         tampilkanToast('Tiket ' + r.j.ticket.code + ' terkirim.', 'success', 3000);
         daftar('Tiket ' + r.j.ticket.code + ' terkirim. ' + (r.j.admin_online ? 'Admin sedang online.' : 'Akan dibalas saat admin online.'));
@@ -2949,7 +2950,7 @@
     const detail = async (id) => {
       kotak().innerHTML = 'Memuat…';
       const r = await tiketPost({ action: 'ticket_get', id: Number(id) });
-      if (!r.ok) { kotak().innerHTML = pesan(r.pesan, true); return; }
+      if (!r.ok) { kotak().innerHTML = pesan(r.pesan, true, r.sesi); pasangRelogin(); return; }
       const t = r.j.ticket, M = r.j.messages || [], tutup = t.status === 'closed';
       kotak().innerHTML = `<button id="ms-tk-back" class="ms-btn ms-btn-ghost" style="padding:4px 9px; margin-bottom:8px;">← Kembali</button>
         <div style="font-weight:800; font-size:12.5px;">${escapeHtml(t.subject)}</div>
@@ -2959,7 +2960,7 @@
         ${tutup ? '<button id="ms-tk-reopen" class="ms-btn ms-btn-cyan" style="width:100%;">Buka Ulang Tiket</button>' : `<textarea id="ms-tk-rep" class="ms-textarea" rows="3" placeholder="Tulis balasan…"></textarea><div style="display:flex; gap:6px; margin-top:6px;"><button id="ms-tk-close" class="ms-btn ms-btn-ghost" style="flex:1;">Selesai, Tutup</button><button id="ms-tk-rsend" class="ms-btn ms-btn-aurora" style="flex:1.4;">Kirim</button></div>`}`;
       const box = kotak().querySelector('#ms-tk-msgs'); if (box) box.scrollTop = box.scrollHeight;
       kotak().querySelector('#ms-tk-back').onclick = () => daftar();
-      const aksi = async (payload) => { const x = await tiketPost(payload); if (!x.ok) { kotak().querySelector('#ms-tk-err').innerHTML = pesan(x.pesan, true); return; } detail(id); };
+      const aksi = async (payload) => { const x = await tiketPost(payload); if (!x.ok) { kotak().querySelector('#ms-tk-err').innerHTML = pesan(x.pesan, true, x.sesi); pasangRelogin(); return; } detail(id); };
       const rs = kotak().querySelector('#ms-tk-rsend'); if (rs) rs.onclick = () => { const m = kotak().querySelector('#ms-tk-rep').value.trim(); if (m.length < 2) return; rs.disabled = true; aksi({ action: 'ticket_reply', id: Number(id), message: m }); };
       const cl = kotak().querySelector('#ms-tk-close'); if (cl) cl.onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'closed' });
       const ro = kotak().querySelector('#ms-tk-reopen'); if (ro) ro.onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'open' });
@@ -4882,15 +4883,16 @@
   }
 
   /* --- Akun: voucher & keluar (memakai fungsi lisensi yang sudah ada) --- */
+  function keluarTanpaKonfirmasi() {
+    hapusAuthSession();
+    isScriptInitialized = false;
+    if (intervalMonitorLisensi) clearInterval(intervalMonitorLisensi);
+    if (reminderTimer) clearInterval(reminderTimer);
+    ['sipgn-autofill-panel', 'sipgn-fab-trigger', 'sipgn-fab-info', 'sipgn-mobile-backdrop'].forEach((id) => document.getElementById(id)?.remove());
+    inialisasiSistem();
+  }
   function keluarDariAkun() {
-    tampilkanModalKonfirmasiModern('Keluar dari akun?', 'Anda perlu login lagi untuk memakai skrip.', () => {
-      hapusAuthSession();
-      isScriptInitialized = false;
-      if (intervalMonitorLisensi) clearInterval(intervalMonitorLisensi);
-      if (reminderTimer) clearInterval(reminderTimer);
-      ['sipgn-autofill-panel', 'sipgn-fab-trigger', 'sipgn-fab-info', 'sipgn-mobile-backdrop'].forEach((id) => document.getElementById(id)?.remove());
-      inialisasiSistem();
-    });
+    tampilkanModalKonfirmasiModern('Keluar dari akun?', 'Anda perlu login lagi untuk memakai skrip.', keluarTanpaKonfirmasi);
   }
   async function klaimVoucherDariPanel(input, btn) {
     const kode = input.value.trim().toUpperCase();

@@ -36,7 +36,7 @@ async function openTicket(id,staff){
       if(x==='close'){P.closeModal();clearInterval(timer);return}
       if(x==='send'){const msg=$('#tk-msg',m).value.trim();if(msg.length<2){P.toast('Tulis pesan dahulu','er');return}await P.capi('ticket_reply',{id,message:msg,internal:staff&&$('#tk-int',m).checked,status:staff?$('#tk-st',m).value:undefined});P.toast('Terkirim','ok')}
       else if(x==='userclose'){const r=prompt('Beri penilaian layanan 1-5 (kosongkan untuk lewati):','5');await P.capi('ticket_set_status',{id,status:'closed',rating:r?Number(r):undefined});P.toast('Tiket ditutup','ok')}
-      else if(x==='closeadm'){if(!sure){sure=true;P.toast('Klik sekali lagi untuk menutup tiket');return}sure=false;await P.capi('ticket_set_status',{id,status:'closed'});P.toast('Tiket ditutup','ok')}
+      else if(x==='closeadm'){if(!sure){sure=true;return}sure=false;await P.capi('ticket_set_status',{id,status:'closed'});P.toast('Tiket ditutup','ok')}
       else if(x==='reopen'){await P.capi('ticket_set_status',{id,status:'open'});P.toast('Tiket dibuka ulang','ok')}
     })));
     const box=$('#tk-msgs',m);if(box)box.scrollTop=box.scrollHeight;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.6.0
+// @version      3.7.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -1573,11 +1573,26 @@
     { name: 'lihat_memori', description: 'Tampilkan memori jangka panjang pengguna.', parameters: { type: 'object', properties: {} } },
     { name: 'lupakan_memori', description: 'Hapus memori yang mengandung kata kunci (atau semua bila semua=true).', parameters: { type: 'object', properties: { kata_kunci: { type: 'string' }, semua: { type: 'boolean' } } } },
     { name: 'tanya_klarifikasi', description: 'Tanya balik dengan 2-6 pilihan tombol saat permintaan ambigu; hasilnya pilihan pengguna.', parameters: { type: 'object', properties: { pertanyaan: { type: 'string' }, pilihan: { type: 'array', items: { type: 'string' } } }, required: ['pertanyaan', 'pilihan'] } },
+    { name: 'cari_duplikat_kpm', description: 'Cari KPM yang kemungkinan duplikat (nama sekolah mirip / ejaan berbeda).', parameters: { type: 'object', properties: {} } },
+    { name: 'prediksi_risiko_terlambat', description: 'Beri skor risiko terlambat untuk KPM aktif yang belum diproses berdasarkan sisa waktu, porsi, ritase, dan kurir yang sama.', parameters: { type: 'object', properties: {} } },
+    { name: 'deteksi_terlewat', description: 'KPM aktif yang belum diproses padahal batas waktunya sudah lewat atau sangat dekat.', parameters: { type: 'object', properties: {} } },
+    { name: 'simulasi_kurir_absen', description: 'Simulasi bila seorang kurir absen: KPM terdampak, beban kurir lain, dan saran pembagian ulang (hanya analisis, tidak mengubah data).', parameters: { type: 'object', properties: { kurir: { type: 'string' } }, required: ['kurir'] } },
+    { name: 'pola_kerja', description: 'Pola kerja dari data: beban per kurir, rentang batas waktu, rata-rata porsi, dan kebiasaan yang terdeteksi.', parameters: { type: 'object', properties: {} } },
+    { name: 'riwayat_usulan_ai', description: 'Riwayat usulan AI yang disetujui atau ditolak pengguna (30 terakhir).', parameters: { type: 'object', properties: {} } },
+    { name: 'usulkan_batalkan_terakhir', description: 'Usulkan membatalkan perubahan data terakhir (undo) dengan persetujuan pengguna.', parameters: { type: 'object', properties: {} } },
     { name: 'baca_form_halaman', description: 'Baca daftar kolom isian yang terlihat di halaman SIPGN saat ini (label, tipe, nilai, opsi). Kolom foto/file/password diabaikan.', parameters: { type: 'object', properties: {} } },
     { name: 'usulkan_isi_form', description: 'Usulkan pengisian kolom form SIPGN dari data KPM pengguna. Pengguna menyetujui; AI TIDAK menekan Simpan, tidak menyentuh foto, dan nilai jam hanya boleh berasal dari data jam KPM yang tersimpan. Panggil baca_form_halaman dulu untuk tahu label kolom.', parameters: { type: 'object', properties: { isian: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, nilai: { type: 'string' } }, required: ['label', 'nilai'] } } }, required: ['isian'] } },
     { name: 'diagnosa_halaman', description: 'Kumpulkan bahan diagnosis: galat JavaScript terakhir, aktivitas peringatan, kemiripan halaman SIPGN dengan acuan, label yang hilang/baru, dan versi skrip.', parameters: { type: 'object', properties: {} } },
     { name: 'cek_kesehatan_skrip', description: 'Periksa kondisi skrip: halaman SIPGN saat ini, apakah tampilan form berubah dari acuan, versi, dan status lisensi.', parameters: { type: 'object', properties: {} } }
   ];
+
+  function agenCatatRiwayat(judul, v) {
+    try { const k = 'ms_ai_riwayat_v1', a = JSON.parse(localStorage.getItem(k) || '[]'); a.unshift({ waktu: new Date().toLocaleString('id-ID'), usulan: String(judul).slice(0, 120), hasil: v ? 'disetujui' : 'ditolak' }); localStorage.setItem(k, JSON.stringify(a.slice(0, 30))); } catch (e) { /* abaikan */ }
+  }
+  function agenNormNama(t) { return String(t || '').toLowerCase().replace(/\b(sdn|sd negeri|sd|smpn|smp negeri|smp|sman|sma negeri|sma|smkn|smk|mi|mts|tk|paud|posyandu|negeri)\b/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function agenJarak(a, b) { const m = a.length, n = b.length; if (!m) return n; if (!n) return m; let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+  function agenMenitSekarang() { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
+  function agenRingkasKpm(d, i) { return { i, sekolah: d.sekolah, batas: d.batasWaktu, porsi: hitungTotalPorsi(d), kurir: d.namaKurir || '', status: d.statusProses || 'belum' }; }
 
   function agenMintaPersetujuan(judul, baris) {
     return new Promise((resolve) => {
@@ -1588,7 +1603,7 @@
         <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;">${baris.map((b) => `<div style="font-size:11.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.05); line-height:1.5;">${b}</div>`).join('')}</div>
         <div style="display:flex; gap:8px;"><button id="ms-ai-no" class="ms-btn ms-btn-ghost" style="flex:1;">Tolak</button><button id="ms-ai-yes" class="ms-btn ms-btn-cyan" style="flex:1;">✔ Setujui & Terapkan</button></div></div>`;
       bantuAppendKeBody(ov);
-      const tutup = (v) => { ov.remove(); resolve(v); };
+      const tutup = (v) => { ov.remove(); agenCatatRiwayat(judul, v); resolve(v); };
       ov.querySelector('#ms-ai-no').onclick = () => tutup(false);
       ov.querySelector('#ms-ai-yes').onclick = () => tutup(true);
     });
@@ -1627,6 +1642,46 @@
   const AGEN_JAM_TERSIMPAN = () => { const set = new Set(); dataPenugasan.forEach((d) => AGEN_FIELD_JAM.forEach((f) => { const j = agenJamValid(d[f]); if (j) set.add(j); })); return set; };
 
   const AGEN_IMPL = {
+    cari_duplikat_kpm: () => {
+      const n = dataPenugasan.map((d, i) => ({ i, k: agenNormNama(d.sekolah), nama: d.sekolah })), out = [];
+      for (let a = 0; a < n.length; a++) for (let b = a + 1; b < n.length; b++) {
+        if (!n[a].k || !n[b].k) continue;
+        const dist = agenJarak(n[a].k, n[b].k), mx = Math.max(n[a].k.length, n[b].k.length);
+        if (n[a].k === n[b].k || dist / mx <= 0.2) out.push({ a: n[a].nama, b: n[b].nama, kemiripan: Math.round((1 - dist / mx) * 100) + '%' });
+      }
+      return { jumlah: out.length, pasangan: out.slice(0, 20) };
+    },
+    deteksi_terlewat: () => { const m = agenMenitSekarang(); const l = dataPenugasan.map(agenRingkasKpm).filter((x, k) => { const d = dataPenugasan[k]; return x.status === 'belum' && !sedangLibur(d) && jamKeMenit(d.batasWaktu) !== null && jamKeMenit(d.batasWaktu) - m <= 15; }).map((x) => ({ ...x, menitLagi: jamKeMenit(x.batas) - m })).sort((a, b) => a.menitLagi - b.menitLagi); return { sekarang: new Date().toTimeString().slice(0, 5), terlewatAtauMendesak: l.slice(0, 20), sudahLewat: l.filter((x) => x.menitLagi < 0).length }; },
+    prediksi_risiko_terlambat: () => {
+      const m = agenMenitSekarang(), per = {};
+      dataPenugasan.forEach((d) => { if ((d.statusProses || 'belum') === 'belum' && !sedangLibur(d)) { const k = d.namaKurir || '-'; per[k] = (per[k] || 0) + 1; } });
+      const out = dataPenugasan.map((d, i) => ({ d, i })).filter(({ d }) => (d.statusProses || 'belum') === 'belum' && !sedangLibur(d) && jamKeMenit(d.batasWaktu) !== null).map(({ d, i }) => {
+        const sisa = jamKeMenit(d.batasWaktu) - m, porsi = hitungTotalPorsi(d), antre = per[d.namaKurir || '-'] || 1; let skor = 0; const alasan = [];
+        if (sisa < 0) { skor += 60; alasan.push('batas sudah lewat'); } else if (sisa <= 30) { skor += 40; alasan.push('sisa ' + sisa + ' menit'); } else if (sisa <= 60) { skor += 20; alasan.push('sisa kurang dari 1 jam'); }
+        if (porsi >= 300) { skor += 15; alasan.push('porsi besar (' + porsi + ')'); }
+        if (antre >= 4) { skor += 15; alasan.push('kurir punya ' + antre + ' KPM antre'); }
+        if (Number(d.ritase) >= 2) { skor += 10; alasan.push('ritase ' + d.ritase); }
+        return { sekolah: d.sekolah, batas: d.batasWaktu, kurir: d.namaKurir || '', risiko: Math.min(100, skor), alasan };
+      }).sort((a, b) => b.risiko - a.risiko);
+      return { catatan: 'Skor heuristik (0-100) dari sisa waktu, porsi, antrean kurir, ritase.', teratas: out.slice(0, 15) };
+    },
+    simulasi_kurir_absen: (a) => {
+      const q = String(a.kurir || '').toLowerCase().trim(); if (!q) return { galat: 'Sebutkan nama kurir.' };
+      const aktif = kpmAktifList(), beban = {};
+      aktif.forEach((d) => { const k = d.namaKurir || '(tanpa kurir)'; beban[k] = beban[k] || { kpm: 0, porsi: 0 }; beban[k].kpm++; beban[k].porsi += hitungTotalPorsi(d); });
+      const nama = Object.keys(beban).find((k) => k.toLowerCase().includes(q)); if (!nama) return { galat: 'Kurir tidak ditemukan.', kurirAda: Object.keys(beban) };
+      const terdampak = aktif.filter((d) => (d.namaKurir || '(tanpa kurir)') === nama).map((d) => ({ sekolah: d.sekolah, batas: d.batasWaktu, porsi: hitungTotalPorsi(d) }));
+      const lain = Object.entries(beban).filter(([k]) => k !== nama).map(([k, v]) => ({ kurir: k, ...v })).sort((x, y) => x.porsi - y.porsi);
+      const rencana = []; const sim = lain.map((x) => ({ ...x })); terdampak.slice().sort((x, y) => y.porsi - x.porsi).forEach((t) => { sim.sort((x, y) => x.porsi - y.porsi); if (sim[0]) { sim[0].porsi += t.porsi; sim[0].kpm++; rencana.push({ sekolah: t.sekolah, kePengganti: sim[0].kurir }); } });
+      return { kurirAbsen: nama, kpmTerdampak: terdampak.length, totalPorsiTerdampak: terdampak.reduce((s, x) => s + x.porsi, 0), terdampak: terdampak.slice(0, 20), bebanKurirLain: lain, sarananPembagian: rencana.slice(0, 20), catatan: 'Hanya simulasi; ubah kurir lewat usulkan_ubah_kpm bila setuju.' };
+    },
+    pola_kerja: () => {
+      const per = {}; dataPenugasan.forEach((d) => { const k = d.namaKurir || '(tanpa kurir)'; per[k] = per[k] || { kpm: 0, porsi: 0, batas: [] }; per[k].kpm++; per[k].porsi += hitungTotalPorsi(d); if (d.batasWaktu) per[k].batas.push(d.batasWaktu); });
+      const batas = dataPenugasan.map((d) => jamKeMenit(d.batasWaktu)).filter((x) => x !== null).sort((x, y) => x - y), f = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      const porsi = dataPenugasan.map(hitungTotalPorsi);
+      return { totalKpm: dataPenugasan.length, rataRataPorsi: porsi.length ? Math.round(porsi.reduce((x, y) => x + y, 0) / porsi.length) : 0, batasTercepat: batas.length ? f(batas[0]) : null, batasTerlambat: batas.length ? f(batas[batas.length - 1]) : null, perKurir: Object.entries(per).map(([k, v]) => ({ kurir: k, kpm: v.kpm, porsi: v.porsi, batasTerawal: v.batas.sort()[0] || null })), liburHariIni: dataPenugasan.length - kpmAktifList().length };
+    },
+    riwayat_usulan_ai: () => { try { return { riwayat: JSON.parse(localStorage.getItem('ms_ai_riwayat_v1') || '[]') }; } catch (e) { return { riwayat: [] }; } },
     baca_form_halaman: () => { const k = agenKolomForm(); return { halaman: kunciHalamanSIPGN() || location.pathname, jumlah: k.length, kolom: k.slice(0, 40).map(({ label, tipe, nilai, opsi }) => ({ label, tipe, nilai, opsi })) }; },
     diagnosa_halaman: () => { const k = kunciHalamanSIPGN(); const h = k ? bandingkanHalaman(k, sidikJariHalaman()) : null; return { versi: CURRENT_VERSION, halaman: k || location.pathname, galatJS: AGEN_GALAT_JS, peringatanAktif: alertHalamanSIPGN ? { kemiripan: Math.round((alertHalamanSIPGN.skor || 0) * 100) + '%' } : null, perbandingan: h ? { kemiripan: Math.round((h.skor || 0) * 100) + '%', hilang: (h.hilang || []).slice(0, 12), baru: (h.baru || []).slice(0, 12) } : 'Bukan halaman Tambah Distribusi/Produksi atau belum ada acuan.', aktivitasTerakhir: activityLogs.slice(0, 8), kolomTerbaca: agenKolomForm().length }; },
     ringkasan_data: () => {
@@ -1708,6 +1763,12 @@
       if (!ok) return { status: 'ditolak_pengguna' };
       rencana.forEach((x) => Object.assign(dataPenugasan[x.i], x.p)); simpanData(dataPenugasan); renderPanel(); catatAktivitas(`AI merapikan ${rencana.length} KPM`, 'success');
       return { status: 'disetujui_dan_diterapkan', kpmDirapikan: rencana.length };
+    },
+    usulkan_batalkan_terakhir: async () => {
+      if (!_undoStack.length) return { info: 'Tidak ada perubahan yang bisa dibatalkan.' };
+      const ok = await agenMintaPersetujuan('Batalkan perubahan data terakhir', [`${_undoStack.length} langkah tersedia; satu langkah terakhir akan dikembalikan.`]);
+      if (!ok) return { status: 'ditolak_pengguna' };
+      undoRedoData('undo'); return { status: 'disetujui_dan_diterapkan' };
     },
     usulkan_isi_form: async (a) => {
       const daftar = Array.isArray(a.isian) ? a.isian.slice(0, 25) : [];
@@ -1849,6 +1910,7 @@
     (gambar || []).slice(0, 2).forEach((g) => partsUser.push({ inlineData: { mimeType: g.mimeType, data: g.data } }));
     aiAgenContents.push({ role: 'user', parts: partsUser });
     let balasanAkhir = '';
+    const alatDipakai = [];
     for (let putaran = 0; putaran < 8; putaran++) {
       const r = await agenPanggilServer(aiAgenContents, konteks);
       if (!r.ok) {
@@ -1863,6 +1925,7 @@
       const hasil = [];
       for (const p of calls) {
         const nama = p.functionCall.name, args = p.functionCall.args || {};
+        alatDipakai.push(nama);
         let out;
         try {
           if (AGEN_IMPL[nama]) out = await AGEN_IMPL[nama](args);
@@ -1875,7 +1938,9 @@
       if (putaran === 7) balasanAkhir = 'Aku sudah memeriksa beberapa hal tetapi belum menemukan jawaban final. Coba persempit pertanyaannya ya.';
     }
     if (aiAgenContents.length > 24) { aiAgenContents = aiAgenContents.slice(-16); while (aiAgenContents.length && !(aiAgenContents[0].role === 'user' && aiAgenContents[0].parts[0] && aiAgenContents[0].parts[0].text)) aiAgenContents.shift(); }
-    return balasanAkhir || 'Selesai.';
+    let akhir = balasanAkhir || 'Selesai.';
+    try { if (localStorage.getItem('ms_ai_pakar') === '1' && alatDipakai.length) akhir += '\n\n🔧 Alat dipakai: ' + [...new Set(alatDipakai)].join(', '); } catch (e) { /* abaikan */ }
+    return akhir;
   }
 
   /* ============================================================================
@@ -5810,6 +5875,18 @@
       { label: '💌 Pesan Selisih', text: 'Buatkan pesan sopan ke sekolah yang ompreng kembali kurang' },
       { label: '🛫 Pre-flight Cek', text: 'Lakukan pre-flight check untuk semua KPM aktif hari ini: periksa jam, porsi, kurir, plat, konflik, lalu beri daftar yang harus diperbaiki dan usulkan perbaikannya' },
       { label: '📝 Bantu Isi Form', text: 'Baca form SIPGN yang sedang terbuka lalu usulkan pengisiannya dari data KPM aktif saya (jangan sentuh foto dan jangan tekan Simpan)' },
+      { label: '⚠️ Risiko Terlambat', text: 'Prediksi KPM mana yang berisiko terlambat hari ini dan sebutkan alasannya serta langkah pencegahan' },
+      { label: '👯 Cek Duplikat', text: 'Cari KPM yang kemungkinan duplikat atau ejaannya berbeda dan usulkan penggabungan/perapian' },
+      { label: '🧑‍🔧 Kurir Absen?', text: 'Simulasikan jika salah satu kurir absen hari ini dan sarankan pembagian ulang. Tanyakan dulu kurir mana (pakai tanya_klarifikasi)' },
+      { label: '🌇 Evaluasi Hari', text: 'Evaluasi hari ini: apa yang berjalan baik, apa yang terlewat, dan saran untuk besok' },
+      { label: '📈 Pola Kerja', text: 'Analisis pola kerja saya dan beri tips peningkatan berdasarkan data' },
+      { label: '🗂️ Riwayat Usulan', text: 'Tampilkan riwayat usulan AI yang pernah saya setujui atau tolak' },
+      { label: '↩️ Batalkan Terakhir', text: 'Batalkan perubahan data terakhir' },
+      { label: '💬 Balas Pesan WA', text: 'Saya akan menempelkan pesan WhatsApp yang masuk. Sarankan 2 pilihan balasan sopan (singkat dan lengkap). Pesannya: ' },
+      { label: '📅 Laporan Mingguan', text: 'Buatkan laporan mingguan siap kirim berdasarkan data dan jurnal yang ada, format ringkas untuk WhatsApp' },
+      { label: '📷 Baca Foto Jadwal', gambar: true, text: 'Baca foto jadwal ini lalu usulkan penambahan KPM-nya (usulkan_tambah_dari_wa dengan daftar). Jangan mengarang angka yang tidak terbaca.' },
+      { label: '🧾 Baca Nota Ompreng', gambar: true, text: 'Baca nota/struk ompreng ini dan cocokkan jumlahnya dengan data selisih ompreng saya.' },
+      { label: '🖼️ Analisis Galat', gambar: true, text: 'Analisis tangkapan layar galat SIPGN ini: apa penyebabnya dan langkah perbaikannya.' },
       { label: '📓 Jurnal Hari Ini', text: 'Susun draf jurnal harian dari kejadian hari ini' }
     ];
     quickPrompts.forEach((qp) => {
@@ -5818,9 +5895,31 @@
       chip.style.cssText = 'padding:4px 8px; font-size:9.5px; white-space:nowrap; flex-shrink:0; border-radius:99px;';
       chip.textContent = qp.label;
       chip.disabled = aiChatThinking;
-      chip.onclick = () => kirimPertanyaanKeAI(qp.text);
+      chip.onclick = () => {
+        if (qp.gambar) {
+          const inp = document.getElementById('ms-ai-chat-input'); if (inp) inp.value = qp.text;
+          const at = document.getElementById('ms-ai-chat-attach'); if (at) at.click(); tampilkanToast('Pilih gambar, lalu tekan kirim.', 'info', 2500); return;
+        }
+        kirimPertanyaanKeAI(qp.text);
+      };
       chipsRow.appendChild(chip);
     });
+    const pakarOn = (() => { try { return localStorage.getItem('ms_ai_pakar') === '1'; } catch (e) { return false; } })();
+    const chipPakar = document.createElement('button');
+    chipPakar.className = 'ms-btn ms-btn-ghost'; chipPakar.style.cssText = 'padding:4px 8px; font-size:9.5px; white-space:nowrap; flex-shrink:0; border-radius:99px;';
+    chipPakar.textContent = pakarOn ? '🔧 Mode Pakar: ON' : '🔧 Mode Pakar: OFF';
+    chipPakar.title = 'Tampilkan alat yang dipakai AI di setiap jawaban';
+    chipPakar.onclick = () => { try { localStorage.setItem('ms_ai_pakar', pakarOn ? '0' : '1'); } catch (e) {} renderPanel(); };
+    chipsRow.appendChild(chipPakar);
+    const chipCsv = document.createElement('button');
+    chipCsv.className = 'ms-btn ms-btn-ghost'; chipCsv.style.cssText = chipPakar.style.cssText;
+    chipCsv.textContent = '📥 Impor CSV/TSV (AI)'; chipCsv.title = 'AI memetakan kolom file CSV/TSV/teks ke data KPM; Anda menyetujui hasilnya';
+    chipCsv.onclick = () => {
+      const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.csv,.tsv,.txt,text/csv,text/plain';
+      fi.onchange = () => { const f = fi.files[0]; if (!f) return; if (f.size > 200000) return tampilkanToast('File terlalu besar (maks 200 KB).', 'warning'); const rd = new FileReader(); rd.onload = () => { aiPromptTertunda = 'Berikut isi file tabel (CSV/TSV). Petakan kolomnya ke data KPM (sekolah, porsiBesar, porsiKecil, batasWaktu, namaKurir, platNomor, ritase, dll.), lalu usulkan penambahan dengan usulkan_tambah_dari_wa (parameter daftar). Beri tahu kolom yang tidak bisa dipetakan.\n\n---\n' + String(rd.result).slice(0, 8000); renderPanel(); }; rd.readAsText(f); };
+      fi.click();
+    };
+    chipsRow.appendChild(chipCsv);
     chatCard.appendChild(chipsRow);
 
     // Input Row
@@ -6184,6 +6283,7 @@
     mulaiPemantauStatusRealTime();
     setTimeout(() => { cekUpdateAplikasiInApp(); }, 1800);
     setTimeout(() => { jalankanAutoPorsiStep2JikaPerlu(); }, 900);
+    setInterval(() => { try { const n = new Date(), k = 'ms_ai_sore_tgl'; if (n.getHours() >= 16 && n.getHours() < 20 && dataPenugasan.length && localStorage.getItem(k) !== hariIniWIB()) { localStorage.setItem(k, hariIniWIB()); tampilkanToast('🌇 <b>Evaluasi sore siap.</b> Buka tab ✨ AI → 🌇 Evaluasi Hari.', 'info', 6000); } } catch (e) {} }, 60000);
     setTimeout(() => { try { const k = 'ms_ai_briefing_tgl'; if (dataPenugasan.length && localStorage.getItem(k) !== hariIniWIB()) { localStorage.setItem(k, hariIniWIB()); tampilkanToast('🌅 <b>Briefing AI hari ini siap.</b> Buka tab ✨ AI → 🌅 Briefing Hari Ini.', 'info'); } } catch (e) {} }, 3500);
 
     if (!pemantauHalamanAktif) {
@@ -6370,6 +6470,7 @@
 
   try { mulaiPemantauHalamanSIPGN(); } catch (e) {}
   try { mulaiPengingatDini(); } catch (e) {}
+  try { _lastSnap = JSON.stringify(dataPenugasan); } catch (e) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', inialisasiSistem);

@@ -197,9 +197,9 @@ async function callGeminiWithCascade(apiKey, models, requestBody, totalTimeoutMs
  * server hanya meneruskan ke Gemini, memvalidasi, dan menegakkan pagar pengaman.
  * ============================================================ */
 const AGENT_TOOL_ALLOW = {
-  userscript: ['ringkasan_data','baca_form_halaman','usulkan_isi_form','diagnosa_halaman','cari_kpm','detail_kpm','audit_konflik','analisis_selisih_ompreng','statistik_porsi','daftar_libur','ambil_catatan','simpan_catatan','usulkan_ubah_kpm','usulkan_libur','usulkan_geser_jam','usulkan_tambah_dari_wa','pilih_kpm_aktif','log_aktivitas','saran_urutan','buat_laporan_harian','cek_kesehatan_skrip','usulkan_rapikan_data','prediksi_jadwal','deteksi_data_janggal','saran_pesan_selisih','jurnal_harian','briefing_pagi'],
-  portal: ['ringkasan_akun','status_lisensi','riwayat_pembayaran','versi_backup','skor_keamanan','cari_bantuan','info_referral','ringkasan_grafik_porsi','buka_halaman','usulkan_mulai_trial','usulkan_klaim_referral','info_paket','simpan_memori','lihat_memori','lupakan_memori','tanya_klarifikasi','wawasan_mingguan','penasihat_paket','buat_tiket_bantuan'],
-  admin: ['admin_ringkasan','admin_antrean_qris','admin_radar_kedaluwarsa','admin_cari_lisensi','admin_log_audit','admin_deteksi_anomali','admin_draf_pesan','admin_analisis_pendapatan','admin_jalankan_autopilot','admin_hasil_autopilot','usulkan_tindakan_admin','admin_kesehatan_sistem','admin_prediksi_churn','admin_ringkasan_audit']
+  userscript: ['ringkasan_data','baca_form_halaman','usulkan_isi_form','diagnosa_halaman','cari_kpm','detail_kpm','audit_konflik','analisis_selisih_ompreng','statistik_porsi','daftar_libur','ambil_catatan','simpan_catatan','usulkan_ubah_kpm','usulkan_libur','usulkan_geser_jam','usulkan_tambah_dari_wa','pilih_kpm_aktif','log_aktivitas','saran_urutan','buat_laporan_harian','cek_kesehatan_skrip','usulkan_rapikan_data','prediksi_jadwal','deteksi_data_janggal','saran_pesan_selisih','jurnal_harian','briefing_pagi','cari_duplikat_kpm','prediksi_risiko_terlambat','deteksi_terlewat','simulasi_kurir_absen','pola_kerja','riwayat_usulan_ai','usulkan_batalkan_terakhir'],
+  portal: ['ringkasan_akun','status_lisensi','riwayat_pembayaran','versi_backup','skor_keamanan','cari_bantuan','info_referral','ringkasan_grafik_porsi','buka_halaman','usulkan_mulai_trial','usulkan_klaim_referral','info_paket','simpan_memori','lihat_memori','lupakan_memori','tanya_klarifikasi','wawasan_mingguan','penasihat_paket','buat_tiket_bantuan','status_tiket_saya','usulkan_buat_tiket','prakiraan_porsi'],
+  admin: ['admin_ringkasan','admin_antrean_qris','admin_radar_kedaluwarsa','admin_cari_lisensi','admin_log_audit','admin_deteksi_anomali','admin_draf_pesan','admin_analisis_pendapatan','admin_jalankan_autopilot','admin_hasil_autopilot','usulkan_tindakan_admin','admin_kesehatan_sistem','admin_prediksi_churn','admin_ringkasan_audit','admin_tiket_ringkas','admin_baca_tiket','usulkan_balas_tiket']
 };
 function agentAllowed(scope, role) {
   const set = new Set(AGENT_TOOL_ALLOW.portal.concat(scope === 'userscript' ? AGENT_TOOL_ALLOW.userscript : []));
@@ -242,6 +242,9 @@ CARA KERJA
 - Jawab dalam Bahasa Indonesia yang hangat, langsung, dan praktis. Gunakan **bold** secukupnya dan daftar pendek bila memang membantu. Panjang menyesuaikan kebutuhan; jangan bertele-tele.
 - JANGAN mengarang data. Untuk pertanyaan tentang data pengguna, panggil alat yang tersedia dulu, lalu jawab berdasarkan hasilnya dan sebut angka/nama yang relevan. Bila alat tidak menyediakan datanya, katakan terus terang.
 - Boleh memanggil beberapa alat berurutan untuk analisis. Setelah selesai, rangkum temuan, beri rekomendasi konkret, dan tawarkan langkah berikutnya.
+- Pahami bahasa campur: Indonesia baku, bahasa gaul/daerah, singkatan (mis. "bsk", "yg", "SDN", "posy"), dan angka tertulis kata. Bila ragu arti sebuah singkatan atau angka, tanyakan lewat tanya_klarifikasi, jangan menebak.
+- Perintah berantai ("rapikan, cek konflik, lalu ringkas") dikerjakan berurutan; setiap perubahan tetap lewat persetujuan pengguna.
+- Untuk tiket bantuan: bila masalah tidak bisa diselesaikan lewat alat/FAQ, tawarkan membuat tiket dengan usulkan_buat_tiket (portal). Admin membalas saat online.
 - Alat berawalan "usulkan_" hanya MENYIAPKAN usulan perubahan; pengguna yang menyetujuinya di layar. Jelaskan singkat apa yang diusulkan. Jangan mengaku sudah mengubah sebelum hasil alat menyatakan disetujui.
 - Untuk data massal (puluhan KPM) pakai alat ringkas lebih dulu, jangan minta seluruh data bila tidak perlu.
 

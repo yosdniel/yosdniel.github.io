@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -184,4 +184,14 @@ r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DE
 r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVB0001'},tok2);ok('migrasi: tujuan milik akun lain 409',r.status===409);
 r=await call('POST',{action:'admin_transfer_device',source:'DEVSRC01',target:'DEVDST01'},tok2);
 ok('migrasi ok: lisensi pindah, asal nonaktif, backup & akun ikut',r.success&&T.licenses.find(l=>l.device_id==='DEVDST01').exp_date==='2030-05-05'&&T.licenses.find(l=>l.device_id==='DEVSRC01').status==='inactive'&&T.backups.some(b=>b.device_id==='DEVDST01')&&!T.backups.some(b=>b.device_id==='DEVSRC01')&&T.user_accounts.find(u=>u.id===FID).device_ids.includes('DEVDST01'));
+
+// ---- AI: memori, umpan balik, log ----
+r=await call('POST',{action:'ai_memory_set',items:['Kurir Budi berangkat 07.30','  ','x'.repeat(300)]},tok2);ok('ai memori set',r.success&&r.items.length===2&&r.items[1].length===200);
+r=await call('POST',{action:'ai_memory_get'},tok2);ok('ai memori get',r.success&&r.items[0].startsWith('Kurir'));
+r=await call('POST',{action:'ai_memory_get'},tok3);ok('ai memori terpisah per user',r.success&&r.items.length===0);
+r=await call('POST',{action:'ai_feedback',rating:-1,scope:'portal',question:'q',answer:'a'},tok3);ok('ai feedback',r.success);
+r=await call('POST',{action:'ai_stats'},tok3);ok('ai stats user biasa 403',r.status===403);
+r=await call('POST',{action:'ai_stats'},tok2);ok('ai stats admin',r.success&&r.negatif===1);
+r=await call('POST',{action:'ai_log',event:'hapus_semua'},tok2);ok('ai log jenis tak dikenal 400',r.status===400);
+r=await call('POST',{action:'ai_log',event:'autopilot_action',target:'DEV1',detail:'ok'},tok2);ok('ai log tulis audit',r.success&&T.audit_log.some(a=>a.action==='ai:autopilot_action'));
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

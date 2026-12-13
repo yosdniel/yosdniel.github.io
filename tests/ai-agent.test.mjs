@@ -21,4 +21,17 @@ r=await call({mode:'agent',contents:[{role:'model',parts:[{text:'x'}]}]},jwt({su
 ok('pesan terakhir harus user',r.st===400);
 r=await call({mode:'agent',contents:[U]},'bad');ok('tanpa JWT 401',r.st===401);
 ok('sistem memuat pagar pengaman',/TIDAK membantu memalsukan/.test(sent.systemInstruction.parts[0].text));
+
+reply=[{functionCall:{name:'admin_jalankan_autopilot',args:{}}}];
+r=await call({mode:'agent',scope:'portal',contents:[U],tools:[{name:'admin_jalankan_autopilot',description:'x'}]},jwt({sub:'5',username:'u',role:'user'}));
+ok('autopilot tidak untuk user biasa',r.out.calls.length===0);
+r=await call({mode:'agent',scope:'portal',contents:[U],tools:[{name:'admin_jalankan_autopilot',description:'x'}]},jwt({sub:'6',username:'dev',role:'developer'}));
+ok('autopilot untuk developer + usage',r.out.calls[0]&&r.out.usage&&r.out.usage.batas>0);
+reply=[{text:'ok'}];
+r=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{text:'baca'},{inlineData:{mimeType:'image/jpeg',data:'AAAA'}}]}]},jwt({sub:'7',username:'a',role:'user'}));
+ok('gambar diterima',r.st===200&&sent.contents[0].parts[1].inlineData);
+r=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{inlineData:{mimeType:'text/html',data:'AAAA'}}]}]},jwt({sub:'8',username:'a',role:'user'}));
+ok('inlineData non-gambar ditolak',r.st===400);
+r=await call({mode:'agent',scope:'portal',contents:[U],context:{memori:['suka kopi']}},jwt({sub:'9',username:'a',role:'user'}));
+ok('memori masuk instruksi sebagai data',/suka kopi/.test(sent.systemInstruction.parts[0].text));
 console.log(f?f+' gagal':'0 gagal');process.exit(f?1:0)

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.2.0
+// @version      3.3.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -1502,6 +1502,16 @@
    *  - Tidak ada alat yang menyentuh form SIPGN, tombol Simpan, foto, atau jam sistem.
    * ============================================================================ */
   let aiAgenContents = [];
+  let aiAgenImgs = [];
+  function agenKecilkanGambar(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\//.test(file.type)) return reject(new Error('Pilih file gambar.'));
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('Gagal membaca gambar.'));
+      fr.onload = () => { const im = new Image(); im.onerror = () => reject(new Error('Gambar tidak valid.')); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const u = c.toDataURL('image/jpeg', 0.82); resolve({ mimeType: 'image/jpeg', data: u.split(',')[1], url: u }); }; im.src = fr.result; };
+      fr.readAsDataURL(file);
+    });
+  }
   const AGEN_FIELD_JAM = ['jamKeberangkatan', 'jamTibaTujuan', 'jamJadwalPengambilan', 'jamOmprengKembaliSPPG', 'jamMulaiCuci', 'batasWaktu'];
   const AGEN_FIELD_ANGKA = ['porsiBesar', 'porsiKecil', 'porsiBalita', 'porsiIbuMenyusui', 'porsiIbuHamil', 'omprengKembaliAktual', 'omprengDicuciAktual', 'ritase'];
   const AGEN_FIELD_TEKS = ['namaKurir', 'platNomor', 'catatanSelisih'];
@@ -1545,6 +1555,16 @@
     { name: 'log_aktivitas', description: 'Log aktivitas skrip terbaru (untuk diagnosa).', parameters: { type: 'object', properties: { jumlah: { type: 'number' } } } },
     { name: 'saran_urutan', description: 'Susun urutan kerja yang disarankan untuk KPM yang belum diproses, berdasarkan batas waktu dan jam berangkat.', parameters: { type: 'object', properties: {} } },
     { name: 'buat_laporan_harian', description: 'Buat teks rekap harian siap bagikan (WhatsApp) dari data saat ini.', parameters: { type: 'object', properties: {} } },
+    { name: 'usulkan_rapikan_data', description: 'Usulkan perapian data massal: spasi ganda, huruf nama sekolah (kapital tiap kata), plat nomor kapital tanpa spasi berlebih, format jam HH:MM. Menampilkan pratinjau perubahan untuk disetujui.', parameters: { type: 'object', properties: {} } },
+    { name: 'prediksi_jadwal', description: 'Prediksi jam berangkat/tiba/ompreng kembali untuk KPM yang jamnya kosong, dari pola KPM lain berritase sama dan batas waktunya. Hanya menghitung; gunakan usulkan_ubah_kpm untuk menerapkan.', parameters: { type: 'object', properties: { sekolah: { type: 'string' } } } },
+    { name: 'deteksi_data_janggal', description: 'Cari data janggal: porsi jauh dari wajar, jam di luar 04:00-18:00, urutan jam salah, nama ganda, KPM tanpa kurir atau porsi.', parameters: { type: 'object', properties: {} } },
+    { name: 'saran_pesan_selisih', description: 'Ambil data selisih ompreng satu KPM (atau semua) untuk menyusun pesan sopan ke sekolah.', parameters: { type: 'object', properties: { sekolah: { type: 'string' } } } },
+    { name: 'jurnal_harian', description: 'Kumpulkan bahan jurnal hari ini: status KPM, selisih, catatan, aktivitas penting.', parameters: { type: 'object', properties: {} } },
+    { name: 'briefing_pagi', description: 'Bahan briefing hari ini: jumlah KPM aktif, libur, yang batasnya dekat dan belum diproses, konflik, catatan hari ini.', parameters: { type: 'object', properties: {} } },
+    { name: 'simpan_memori', description: 'Simpan fakta/preferensi tetap pengguna (maks 200 karakter) bila diminta atau jelas permanen.', parameters: { type: 'object', properties: { teks: { type: 'string' } }, required: ['teks'] } },
+    { name: 'lihat_memori', description: 'Tampilkan memori jangka panjang pengguna.', parameters: { type: 'object', properties: {} } },
+    { name: 'lupakan_memori', description: 'Hapus memori yang mengandung kata kunci (atau semua bila semua=true).', parameters: { type: 'object', properties: { kata_kunci: { type: 'string' }, semua: { type: 'boolean' } } } },
+    { name: 'tanya_klarifikasi', description: 'Tanya balik dengan 2-6 pilihan tombol saat permintaan ambigu; hasilnya pilihan pengguna.', parameters: { type: 'object', properties: { pertanyaan: { type: 'string' }, pilihan: { type: 'array', items: { type: 'string' } } }, required: ['pertanyaan', 'pilihan'] } },
     { name: 'cek_kesehatan_skrip', description: 'Periksa kondisi skrip: halaman SIPGN saat ini, apakah tampilan form berubah dari acuan, versi, dan status lisensi.', parameters: { type: 'object', properties: {} } }
   ];
 
@@ -1585,10 +1605,65 @@
     log_aktivitas: (a) => ({ log: activityLogs.slice(0, Math.min(30, Math.max(1, Number(a.jumlah) || 12))) }),
     saran_urutan: () => { const L = dataPenugasan.map((d, i) => ({ d, i })).filter((x) => (x.d.statusProses || 'belum') === 'belum' && !sedangLibur(x.d)); L.sort((a, b) => (jamKeMenit(a.d.batasWaktu) ?? 9999) - (jamKeMenit(b.d.batasWaktu) ?? 9999) || (jamKeMenit(a.d.jamKeberangkatan) ?? 9999) - (jamKeMenit(b.d.jamKeberangkatan) ?? 9999)); return { aturan: 'Urut batas waktu terdekat, lalu jam berangkat paling awal.', urutan: L.slice(0, 40).map((x, n) => ({ urut: n + 1, sekolah: x.d.sekolah, batas: x.d.batasWaktu || '', berangkat: x.d.jamKeberangkatan || '', kurir: x.d.namaKurir || '' })) }; },
     buat_laporan_harian: () => ({ teks: susunLaporanHarian() }),
+    prediksi_jadwal: (a) => {
+      const med = (arr) => { const x = arr.filter((n) => n !== null && !isNaN(n)).sort((p, q) => p - q); return x.length ? x[Math.floor(x.length / 2)] : null; };
+      const target = a.sekolah ? [agenCariIndex(a.sekolah)].filter((i) => i >= 0) : dataPenugasan.map((d, i) => i).filter((i) => !dataPenugasan[i].jamKeberangkatan);
+      const hasil = target.slice(0, 20).map((i) => {
+        const d = dataPenugasan[i], bw = jamKeMenit(d.batasWaktu); const pola = dataPenugasan.filter((x, k) => k !== i && String(x.ritase) === String(d.ritase) && x.jamKeberangkatan && x.jamTibaTujuan && jamKeMenit(x.batasWaktu) !== null);
+        if (bw === null || pola.length < 2) return { sekolah: d.sekolah, galat: 'Data pembanding kurang (butuh >=2 KPM berritase sama dengan jam lengkap).' };
+        const mB = med(pola.map((x) => jamKeMenit(x.batasWaktu) - jamKeMenit(x.jamKeberangkatan))), mT = med(pola.map((x) => jamKeMenit(x.batasWaktu) - jamKeMenit(x.jamTibaTujuan)));
+        const mK = med(pola.filter((x) => x.jamOmprengKembaliSPPG).map((x) => jamKeMenit(x.jamOmprengKembaliSPPG) - jamKeMenit(x.batasWaktu)));
+        return { sekolah: d.sekolah, saran: { jamKeberangkatan: menitKeJam(bw - mB), jamTibaTujuan: menitKeJam(bw - mT), ...(mK !== null ? { jamOmprengKembaliSPPG: menitKeJam(bw + mK) } : {}) }, dasar: `median dari ${pola.length} KPM ritase ${d.ritase}` };
+      });
+      return { catatan: 'Ini prediksi dari pola, bukan fakta. Pastikan sesuai rencana nyata sebelum diterapkan.', hasil };
+    },
+    deteksi_data_janggal: () => {
+      const L = dataPenugasan, por = L.map((d) => hitungTotalPorsi(d)).filter((n) => n > 0).sort((a, b) => a - b), md = por.length ? por[Math.floor(por.length / 2)] : 0, temuan = [];
+      const nama = {}; L.forEach((d) => { const k = normNamaKPM(d.sekolah); nama[k] = (nama[k] || 0) + 1; });
+      L.forEach((d) => { const t = hitungTotalPorsi(d), j = (f) => { const m = jamKeMenit(d[f]); return m; };
+        if (nama[normNamaKPM(d.sekolah)] > 1) temuan.push({ sekolah: d.sekolah, masalah: 'Nama ganda' });
+        if (!d.namaKurir) temuan.push({ sekolah: d.sekolah, masalah: 'Belum ada kurir' });
+        if (t === 0) temuan.push({ sekolah: d.sekolah, masalah: 'Porsi 0' });
+        else if (md && (t > md * 4 || t < md / 5)) temuan.push({ sekolah: d.sekolah, masalah: `Porsi ${t} jauh dari median ${md}` });
+        ['jamKeberangkatan', 'jamTibaTujuan', 'jamOmprengKembaliSPPG'].forEach((f) => { const m = j(f); if (m !== null && (m < 240 || m > 1080)) temuan.push({ sekolah: d.sekolah, masalah: `${f} ${d[f]} di luar 04:00-18:00` }); });
+        periksaKonflikPreFlight(d).forEach((k) => { if (!/Total porsi bernilai 0/.test(k)) temuan.push({ sekolah: d.sekolah, masalah: k }); }); });
+      return { diperiksa: L.length, medianPorsi: md, jumlahTemuan: temuan.length, temuan: temuan.slice(0, 40) };
+    },
+    saran_pesan_selisih: (a) => { const L = (a.sekolah ? [dataPenugasan[agenCariIndex(a.sekolah)]] : dataPenugasan).filter(Boolean).map((d) => ({ d, s: hitungSelisihOmpreng(d) })).filter((x) => x.s.adaSelisih); return { sppg: dapatkanNamaSPPG() || '', hari: hariIniWIB(), daftar: L.slice(0, 15).map((x) => ({ sekolah: x.d.sekolah, dikirim: x.s.dikirim, kembali: x.s.kembali, dicuci: x.s.dicuci, kurang: Math.max(0, -x.s.selisihKembali), catatan: x.d.catatanSelisih || '' })) }; },
+    jurnal_harian: () => ({ tanggal: hariIniWIB(), ringkasan: AGEN_IMPL.ringkasan_data(), selisih: AGEN_IMPL.analisis_selisih_ompreng(), catatanHariIni: ambilCatatanHari() || '', aktivitas: activityLogs.slice(0, 10) }),
+    briefing_pagi: () => { const now = new Date(), m = now.getHours() * 60 + now.getMinutes(); const dekat = dataPenugasan.filter((d) => (d.statusProses || 'belum') === 'belum' && !sedangLibur(d) && jamKeMenit(d.batasWaktu) !== null && jamKeMenit(d.batasWaktu) - m <= 90).map((d) => ({ sekolah: d.sekolah, batas: d.batasWaktu, sisaMenit: jamKeMenit(d.batasWaktu) - m })).sort((a, b) => a.sisaMenit - b.sisaMenit); return { hari: hariIniWIB(), jamSekarang: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, ringkasan: AGEN_IMPL.ringkasan_data(), batasDekatBelumDiproses: dekat.slice(0, 15), konflik: AGEN_IMPL.audit_konflik(), catatanHariIni: ambilCatatanHari() || '', libur: AGEN_IMPL.daftar_libur().daftar.filter((x) => x.sedangLibur) }; },
+    simpan_memori: (a) => { const t = String(a.teks || '').trim().slice(0, 200); if (!t) return { galat: 'Teks kosong.' }; const m = agenMemMuat(); if (!m.includes(t)) m.push(t); agenMemSimpan(m.slice(-30)); return { tersimpan: true, total: Math.min(30, m.length) }; },
+    lihat_memori: () => ({ memori: agenMemMuat() }),
+    lupakan_memori: async (a) => { let m = agenMemMuat(); if (a.semua && !a.kata_kunci) { if (!await agenMintaPersetujuan('Hapus semua memori AI', ['Seluruh memori akan dihapus.'])) return { status: 'ditolak_pengguna' }; m = []; } else { const k = String(a.kata_kunci || '').toLowerCase(); if (!k) return { galat: 'Sebutkan kata kunci.' }; m = m.filter((x) => !x.toLowerCase().includes(k)); } agenMemSimpan(m); return { sisa: m.length }; },
+    tanya_klarifikasi: (a) => new Promise((resolve) => {
+      const op = (a.pilihan || []).map(String).slice(0, 6); if (op.length < 2) return resolve({ galat: 'Butuh minimal 2 pilihan.' });
+      const ov = buatOverlayModal('ms-ai-clarify');
+      ov.innerHTML = `<div class="ms-aurora-shell ms-modal-box" style="padding:20px; border-radius:22px; width:400px; max-width:94vw;"><h3 style="margin:0 0 10px; font-size:15px; font-weight:800;">${escapeHtml(a.pertanyaan || 'Pilih salah satu')}</h3><div style="display:flex; flex-direction:column; gap:6px;">${op.map((x, i) => `<button class="ms-btn ms-btn-ghost" data-o="${i}" style="text-align:left;">${escapeHtml(x)}</button>`).join('')}<button class="ms-btn ms-btn-ghost" data-o="-1" style="opacity:.7;">Batal</button></div></div>`;
+      bantuAppendKeBody(ov);
+      ov.onclick = (e) => { const b = e.target.closest('[data-o]'); if (!b) return; ov.remove(); resolve(b.dataset.o === '-1' ? { dipilih: null, status: 'dibatalkan' } : { dipilih: op[+b.dataset.o] }); };
+    }),
     cek_kesehatan_skrip: () => { const k = kunciHalamanSIPGN(); let banding = null; try { if (k) banding = bandingkanHalaman(k, sidikJariHalaman()); } catch (e) {} return { versiSkrip: CURRENT_VERSION, halamanSIPGN: k || 'bukan halaman form yang dikenali', tampilanBerubah: banding ? banding.skor < 0.6 : false, kemiripanDenganAcuan: banding ? Math.round(banding.skor * 100) + '%' : 'belum ada acuan', fieldHilang: banding ? banding.hilang : [], fieldBaru: banding ? banding.baru : [] }; }
   };
 
+  const AGEN_MEM_KEY = 'ms_ai_memori_v1';
+  function agenMemMuat() { try { const a = JSON.parse(localStorage.getItem(AGEN_MEM_KEY) || '[]'); return Array.isArray(a) ? a.map(String).slice(0, 30) : []; } catch (e) { return []; } }
+  function agenMemSimpan(a) { try { localStorage.setItem(AGEN_MEM_KEY, JSON.stringify(a.slice(0, 30))); } catch (e) {} }
   const AGEN_PROPOSAL = {
+    usulkan_rapikan_data: async () => {
+      const kapital = (t) => String(t || '').replace(/\s+/g, ' ').trim().split(' ').map((w) => (/^(SD|SMP|SMA|SMK|MI|MTS|MA|TK|PAUD|KB|SDN|SMPN|SMAN|SMKN|SDIT|SMPIT|MIN|MTSN|MAN|RA|RW|RT|\d+)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+      const rencana = [];
+      dataPenugasan.forEach((d, i) => { const p = {};
+        const nm = kapital(d.sekolah); if (nm && nm !== d.sekolah) p.sekolah = nm;
+        const pl = String(d.platNomor || '').toUpperCase().replace(/\s+/g, ' ').trim(); if (pl !== (d.platNomor || '')) p.platNomor = pl;
+        const kr = String(d.namaKurir || '').replace(/\s+/g, ' ').trim(); if (kr !== (d.namaKurir || '')) p.namaKurir = kr;
+        AGEN_FIELD_JAM.forEach((f) => { if (d[f]) { const j = agenJamValid(d[f]); if (j && j !== d[f]) p[f] = j; } });
+        if (Object.keys(p).length) rencana.push({ i, p }); });
+      if (!rencana.length) return { info: 'Data sudah rapi, tidak ada yang perlu diubah.' };
+      const ok = await agenMintaPersetujuan(`Rapikan data (${rencana.length} KPM)`, rencana.slice(0, 14).map((x) => `<b>${escapeHtml(dataPenugasan[x.i].sekolah)}</b>: ` + Object.entries(x.p).map(([f, v]) => `${escapeHtml(AGEN_FIELD_LABEL[f] || f)} “${escapeHtml(String(dataPenugasan[x.i][f]))}” → “${escapeHtml(String(v))}”`).join(', ')).concat(rencana.length > 14 ? [`…dan ${rencana.length - 14} KPM lain`] : []));
+      if (!ok) return { status: 'ditolak_pengguna' };
+      rencana.forEach((x) => Object.assign(dataPenugasan[x.i], x.p)); simpanData(dataPenugasan); renderPanel(); catatAktivitas(`AI merapikan ${rencana.length} KPM`, 'success');
+      return { status: 'disetujui_dan_diterapkan', kpmDirapikan: rencana.length };
+    },
     usulkan_ubah_kpm: async (a) => {
       const i = agenCariIndex(a.sekolah); if (i < 0) return { galat: i === -2 ? 'Nama ambigu, sebutkan lebih lengkap.' : 'KPM tidak ditemukan.' };
       const d = dataPenugasan[i], per = a.perubahan && typeof a.perubahan === 'object' ? a.perubahan : {}, ubah = {}, tolak = [];
@@ -1652,7 +1727,7 @@
       GM_xmlhttpRequest({
         method: 'POST', url: getAiApiUrl(), timeout: 40000,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        data: JSON.stringify({ mode: 'agent', scope: 'userscript', contents, tools: AGEN_TOOLS_DECL, context: konteks }),
+        data: JSON.stringify({ mode: 'agent', scope: 'userscript', contents: contents.map((c, i) => ({ role: c.role, parts: c.parts.map((p) => (p.inlineData && i < contents.length - 1 ? { text: '[gambar sebelumnya]' } : (p.functionResponse && i < contents.length - 6 ? { functionResponse: { name: p.functionResponse.name, response: { dipadatkan: true } } } : p))) })), tools: AGEN_TOOLS_DECL, context: konteks }),
         onload: (res) => {
           let j = null; try { j = JSON.parse(res.responseText); } catch (e) {}
           if (res.status === 200 && j && j.success) return resolve({ ok: true, j });
@@ -1664,12 +1739,14 @@
     });
   }
 
-  async function tanyaAgenAI(pertanyaan) {
+  async function tanyaAgenAI(pertanyaan, gambar) {
     const kpmAktif = indexTerpilih >= 0 ? dataPenugasan[indexTerpilih] : null;
-    const konteks = { versi: CURRENT_VERSION, halaman: location.pathname, sppg: dapatkanNamaSPPG(), totalKpm: dataPenugasan.length, kpmAktif: kpmAktif ? kpmAktif.sekolah : null };
-    aiAgenContents.push({ role: 'user', parts: [{ text: String(pertanyaan).slice(0, 2000) }] });
+    const konteks = { versi: CURRENT_VERSION, halaman: location.pathname, sppg: dapatkanNamaSPPG(), totalKpm: dataPenugasan.length, kpmAktif: kpmAktif ? kpmAktif.sekolah : null, memori: agenMemMuat() };
+    const partsUser = [{ text: String(pertanyaan).slice(0, 2000) }];
+    (gambar || []).slice(0, 2).forEach((g) => partsUser.push({ inlineData: { mimeType: g.mimeType, data: g.data } }));
+    aiAgenContents.push({ role: 'user', parts: partsUser });
     let balasanAkhir = '';
-    for (let putaran = 0; putaran < 7; putaran++) {
+    for (let putaran = 0; putaran < 8; putaran++) {
       const r = await agenPanggilServer(aiAgenContents, konteks);
       if (!r.ok) {
         aiAgenContents.pop();
@@ -1692,7 +1769,7 @@
         hasil.push({ functionResponse: { name: nama, response: out } });
       }
       aiAgenContents.push({ role: 'user', parts: hasil });
-      if (putaran === 6) balasanAkhir = 'Aku sudah memeriksa beberapa hal tetapi belum menemukan jawaban final. Coba persempit pertanyaannya ya.';
+      if (putaran === 7) balasanAkhir = 'Aku sudah memeriksa beberapa hal tetapi belum menemukan jawaban final. Coba persempit pertanyaannya ya.';
     }
     if (aiAgenContents.length > 24) { aiAgenContents = aiAgenContents.slice(-16); while (aiAgenContents.length && !(aiAgenContents[0].role === 'user' && aiAgenContents[0].parts[0] && aiAgenContents[0].parts[0].text)) aiAgenContents.shift(); }
     return balasanAkhir || 'Selesai.';
@@ -5520,13 +5597,15 @@
     chatCard.appendChild(messagesBox);
 
     const kirimPertanyaanKeAI = async (teksPrompt) => {
-      const q = String(teksPrompt || '').trim();
+      let q = String(teksPrompt || '').trim();
+      if (!q && aiAgenImgs.length) q = 'Baca gambar ini dan jelaskan isinya serta apa yang bisa dilakukan dengan datanya.';
       if (!q || aiChatThinking) return;
-      aiChatHistory.push({ role: 'user', text: q });
+      const lampiran = aiAgenImgs; aiAgenImgs = [];
+      aiChatHistory.push({ role: 'user', text: lampiran.length ? q + ` 📎×${lampiran.length}` : q });
       aiChatThinking = true;
       renderPanel();
 
-      const balasan = await tanyaAgenAI(q);
+      const balasan = await tanyaAgenAI(q, lampiran.map((g) => ({ mimeType: g.mimeType, data: g.data })));
       aiChatHistory.push({ role: 'assistant', text: balasan });
       aiChatThinking = false;
       renderPanel();
@@ -5543,7 +5622,12 @@
       { label: '🌅 Briefing Hari Ini', text: 'Beri briefing singkat hari ini: berapa KPM, mana yang libur, mana yang rawan, dan apa yang sebaiknya dikerjakan dulu' },
       { label: '🧭 Saran Urutan', text: 'Susun urutan kerja yang disarankan untuk KPM yang belum diproses dan jelaskan alasannya' },
       { label: '📝 Laporan Harian', text: 'Buatkan rekap laporan harian siap kirim ke WhatsApp' },
-      { label: '🩺 Cek Skrip', text: 'Periksa kesehatan skrip dan apakah tampilan SIPGN berubah' }
+      { label: '🩺 Cek Skrip', text: 'Periksa kesehatan skrip dan apakah tampilan SIPGN berubah' },
+      { label: '🔎 Data Janggal', text: 'Cari data yang janggal atau mencurigakan di seluruh KPM' },
+      { label: '🧹 Rapikan Data', text: 'Rapikan format nama sekolah, plat, dan jam di seluruh KPM' },
+      { label: '🔮 Prediksi Jam', text: 'Prediksikan jam untuk KPM yang jamnya masih kosong' },
+      { label: '💌 Pesan Selisih', text: 'Buatkan pesan sopan ke sekolah yang ompreng kembali kurang' },
+      { label: '📓 Jurnal Hari Ini', text: 'Susun draf jurnal harian dari kejadian hari ini' }
     ];
     quickPrompts.forEach((qp) => {
       const chip = document.createElement('button');
@@ -5561,8 +5645,17 @@
     inputRow.style.cssText = 'display:flex; gap:6px;';
     inputRow.innerHTML = `
       <input id="ms-ai-chat-input" class="ms-input" placeholder="Tanya AI seputar jadwal, WA parser, atau error..." style="padding:8px 10px; font-size:11.5px;" ${aiChatThinking ? 'disabled' : ''} />
+      <button id="ms-ai-chat-attach" class="ms-btn ms-btn-ghost" style="padding:0 9px; flex-shrink:0;" title="Lampirkan gambar (jadwal, catatan, struk)" ${aiChatThinking ? 'disabled' : ''}>📎</button>
+      ${(window.SpeechRecognition || window.webkitSpeechRecognition) ? '<button id="ms-ai-chat-mic" class="ms-btn ms-btn-ghost" style="padding:0 9px; flex-shrink:0;" title="Bicara">🎤</button>' : ''}
       <button id="ms-ai-chat-send" class="ms-btn ms-btn-cyan" style="padding:0 12px; flex-shrink:0;" ${aiChatThinking ? 'disabled' : ''}>➤</button>
     `;
+    if (aiAgenImgs.length) {
+      const prev = document.createElement('div');
+      prev.style.cssText = 'display:flex; gap:6px; margin-bottom:4px;';
+      prev.innerHTML = aiAgenImgs.map((g, i) => `<span style="position:relative;"><img src="${g.url}" style="height:42px; border-radius:8px;"><button data-rm="${i}" style="position:absolute; top:-5px; right:-5px; width:16px; height:16px; border-radius:50%; background:#ef4444; color:#fff; border:0; font-size:10px; cursor:pointer;">×</button></span>`).join('');
+      prev.onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) { aiAgenImgs.splice(+b.dataset.rm, 1); renderPanel(); } };
+      chatCard.appendChild(prev);
+    }
     chatCard.appendChild(inputRow);
     container.appendChild(chatCard);
 
@@ -5574,6 +5667,21 @@
     const inpEl = inputRow.querySelector('#ms-ai-chat-input');
     const sendBtn = inputRow.querySelector('#ms-ai-chat-send');
     sendBtn.onclick = () => kirimPertanyaanKeAI(inpEl.value);
+    const attachBtn = inputRow.querySelector('#ms-ai-chat-attach');
+    if (attachBtn) attachBtn.onclick = () => {
+      const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*';
+      fi.onchange = async () => { const f = fi.files[0]; if (!f) return; if (aiAgenImgs.length >= 2) return tampilkanToast('Maksimal 2 gambar.', 'warning'); try { aiAgenImgs.push(await agenKecilkanGambar(f)); renderPanel(); } catch (e) { tampilkanToast(e.message, 'error'); } };
+      fi.click();
+    };
+    const micBtn = inputRow.querySelector('#ms-ai-chat-mic');
+    if (micBtn) micBtn.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const rec = new SR(); rec.lang = 'id-ID'; rec.interimResults = false;
+      micBtn.style.outline = '2px solid #ef4444';
+      rec.onresult = (e) => { inpEl.value = ((inpEl.value + ' ') + e.results[0][0].transcript).trim(); };
+      rec.onend = () => { micBtn.style.outline = ''; inpEl.focus(); };
+      rec.onerror = () => tampilkanToast('Mikrofon tidak tersedia atau ditolak.', 'warning');
+      try { rec.start(); } catch (e) {}
+    };
     inpEl.onkeydown = (e) => {
       if (e.key === 'Enter') kirimPertanyaanKeAI(inpEl.value);
     };
@@ -5893,6 +6001,7 @@
     mulaiPemantauStatusRealTime();
     setTimeout(() => { cekUpdateAplikasiInApp(); }, 1800);
     setTimeout(() => { jalankanAutoPorsiStep2JikaPerlu(); }, 900);
+    setTimeout(() => { try { const k = 'ms_ai_briefing_tgl'; if (dataPenugasan.length && localStorage.getItem(k) !== hariIniWIB()) { localStorage.setItem(k, hariIniWIB()); tampilkanToast('🌅 <b>Briefing AI hari ini siap.</b> Buka tab ✨ AI → 🌅 Briefing Hari Ini.', 'info'); } } catch (e) {} }, 3500);
 
     if (!pemantauHalamanAktif) {
       pemantauHalamanAktif = true;

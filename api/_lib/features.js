@@ -473,3 +473,37 @@ export async function adminTransferDevice(req, body, sb, auth) {
   await auditLog(sb, req, admin, 'device_transferred', `${src} → ${dst}`, { exp: sl.exp_date, backup: !!sb1 });
   return { status: 200, body: { success: true, message: `Lisensi, SPPG, dan backup dipindahkan ke ${dst}.`, exp_date: sl.exp_date } };
 }
+
+/* ================= AI: memori, umpan balik, log tindakan ================= */
+export async function aiMemoryGet(req, body, sb, auth) {
+  const { data, error } = await sb.from('ai_memory').select('items,updated_at').eq('user_id', String(auth.sub)).maybeSingle();
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat memori AI.');
+  return { status: 200, body: { success: true, items: Array.isArray(data?.items) ? data.items : [] } };
+}
+export async function aiMemorySet(req, body, sb, auth) {
+  const items = (Array.isArray(body.items) ? body.items : []).map((x) => cleanStr(x, 200)).filter(Boolean).slice(0, 30);
+  const { error } = await sb.from('ai_memory').upsert({ user_id: String(auth.sub), items, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan memori AI. Pastikan migrasi sudah dijalankan.');
+  return { status: 200, body: { success: true, items } };
+}
+export async function aiFeedback(req, body, sb, auth) {
+  const rating = Number(body.rating) > 0 ? 1 : -1;
+  const { error } = await sb.from('ai_feedback').insert({ user_id: String(auth.sub), rating, scope: cleanStr(body.scope, 20), question: cleanStr(body.question, 300), answer: cleanStr(body.answer, 600), note: cleanStr(body.note, 200) });
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan umpan balik.');
+  return { status: 200, body: { success: true } };
+}
+export async function aiStats(req, body, sb, auth) {
+  await requireRole(sb, auth, ['admin', 'developer']);
+  const { data, error } = await sb.from('ai_feedback').select('rating,scope,question,answer,note,created_at').order('created_at', { ascending: false }).limit(300);
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat statistik AI.');
+  const L = data || [], up = L.filter((x) => x.rating > 0).length;
+  return { status: 200, body: { success: true, total: L.length, positif: up, negatif: L.length - up, jawaban_buruk: L.filter((x) => x.rating < 0).slice(0, 15) } };
+}
+const AI_ACTIONS = ['autopilot_run', 'autopilot_action', 'ai_proposal_applied', 'ai_proposal_rejected'];
+export async function aiLog(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const act = cleanStr(body.event, 40);
+  if (!AI_ACTIONS.includes(act)) throw new ApiError(400, 'VALIDATION', 'Jenis log AI tidak dikenal.');
+  await auditLog(sb, req, user, 'ai:' + act, cleanStr(body.target, 120), { ringkas: cleanStr(body.detail, 300) });
+  return { status: 200, body: { success: true } };
+}

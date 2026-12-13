@@ -3038,7 +3038,7 @@
         ${tutupT ? `<div style="text-align:center;color:var(--ms-text-muted);margin-bottom:8px;">Tiket ditutup${t.rating ? ' • penilaian ' + '★'.repeat(t.rating) : ''}.</div><button id="ms-tk-reopen" class="ms-btn ms-btn-cyan" style="width:100%;">Buka Ulang Tiket</button>` : `
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${['Terima kasih 🙏', 'Sudah saya coba, masih sama', 'Ini info tambahan:'].map((q) => `<button class="ms-tk-chip" data-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div>
         <textarea id="ms-tk-rep" class="ms-textarea ms-tk-in" rows="3" placeholder="Tulis balasan… (Ctrl+Enter untuk kirim)"></textarea>
-        <div style="display:flex;gap:6px;margin-top:6px;"><button id="ms-tk-close" class="ms-btn ms-btn-ghost" style="flex:1;">✔ Selesai, Tutup</button><button id="ms-tk-rsend" class="ms-btn ms-btn-aurora" style="flex:1.4;">Kirim</button></div>`}`;
+        <div style="display:flex;gap:10px;margin-top:10px;"><button id="ms-tk-close" class="ms-btn ms-btn-ghost" style="flex:1;padding:14px 10px;font-size:12.5px;font-weight:800;min-height:46px;">✔ Selesai, Tutup</button><button id="ms-tk-rsend" class="ms-btn ms-btn-aurora" style="flex:1.3;padding:14px 10px;font-size:13px;font-weight:800;min-height:46px;">Kirim</button></div>`}`;
       const box = ov.querySelector('.ms-tk-main'); if (!diam) box.scrollTop = box.scrollHeight;
       const rep = B().querySelector('#ms-tk-rep'); if (rep && draftBalas) rep.value = draftBalas;
       B().querySelector('#ms-tk-back').onclick = () => { if (poll) { clearInterval(poll); poll = null; } daftar(); };

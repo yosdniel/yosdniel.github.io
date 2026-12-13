@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.5.0
+// @version      3.6.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -2617,7 +2617,13 @@
     }, 2400);
   }
 
+  let _undoStack = [], _redoStack = [], _lastSnap = null, _undoBusy = false;
   function simpanData(data, skipCloudSync = false) {
+    try {
+      const snap = JSON.stringify(data);
+      if (!_undoBusy) { if (_lastSnap !== null && _lastSnap !== snap) { _undoStack.push(_lastSnap); if (_undoStack.length > 25) _undoStack.shift(); _redoStack = []; } }
+      _lastSnap = snap;
+    } catch (e) { /* abaikan */ }
     try {
       const cipher = _0xVault.enc(JSON.stringify(data));
       localStorage.setItem(STORAGE_KEY, cipher);
@@ -2633,6 +2639,59 @@
    * v3.1.0 — Libur sekolah, catatan harian, deteksi perubahan halaman SIPGN, cek kesehatan
    * (tidak menyentuh Fake Camera / Jitter)
    * ============================================================================ */
+  function undoRedoData(arah) {
+    const dari = arah === 'undo' ? _undoStack : _redoStack, ke = arah === 'undo' ? _redoStack : _undoStack;
+    if (!dari.length) { tampilkanToast(arah === 'undo' ? 'Tidak ada yang bisa dibatalkan.' : 'Tidak ada yang bisa diulang.', 'warning', 1800); return; }
+    const sekarang = _lastSnap, target = dari.pop();
+    try {
+      if (sekarang !== null) ke.push(sekarang);
+      _undoBusy = true; dataPenugasan = JSON.parse(target); if (indexTerpilih >= dataPenugasan.length) indexTerpilih = dataPenugasan.length - 1;
+      simpanData(dataPenugasan);
+    } finally { _undoBusy = false; }
+    renderPanel(); tampilkanToast(arah === 'undo' ? '↩ Perubahan dibatalkan.' : '↪ Perubahan diulang.', 'success', 1800);
+  }
+  function eksporCSVKpm() {
+    const kol = ['sekolah', 'ritase', 'batasWaktu', 'porsiBesar', 'porsiKecil', 'porsiBalita', 'porsiIbuMenyusui', 'porsiIbuHamil', 'namaKurir', 'platNomor', 'jamKeberangkatan', 'jamTibaTujuan', 'jamJadwalPengambilan', 'jamOmprengKembaliSPPG', 'statusProses'];
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const baris = [kol.join(',')].concat(dataPenugasan.map((d) => kol.map((k) => q(k === 'sekolah' || k === 'namaKurir' || k === 'platNomor' ? String(d[k] || '').replace(/^[=+\-@]/, "'$&") : d[k])).join(',')));
+    const blob = new Blob(['\ufeff' + baris.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `kpm-${hariIniWIB()}.csv`; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    tampilkanToast(`${dataPenugasan.length} KPM diekspor ke CSV.`, 'success', 2200);
+  }
+
+  // Pengingat dini + hitung mundur (hanya pengingat; tidak mengubah data/jam apa pun)
+  const _pengingatTerkirim = {};
+  function bacaPengingat() { try { return localStorage.getItem('ms_pengingat_on') !== '0'; } catch (e) { return true; } }
+  function mulaiPengingatDini() {
+    const chip = document.createElement('div');
+    chip.id = 'ms-countdown-chip';
+    chip.style.cssText = 'position:fixed; left:12px; bottom:12px; z-index:2147483000; padding:6px 10px; border-radius:999px; font:700 11px system-ui,sans-serif; background:rgba(15,23,42,.9); color:#e2e8f0; border:1px solid rgba(255,255,255,.18); display:none; cursor:pointer;';
+    chip.title = 'Klik untuk menyalakan/mematikan pengingat dini';
+    chip.onclick = () => { try { localStorage.setItem('ms_pengingat_on', bacaPengingat() ? '0' : '1'); } catch (e) {} tampilkanToast(bacaPengingat() ? 'Pengingat dini menyala.' : 'Pengingat dini dimatikan.', 'info', 1800); tik(); };
+    document.body.appendChild(chip);
+    const tik = () => {
+      try {
+        const now = new Date(), m = now.getHours() * 60 + now.getMinutes(), hari = hariIniWIB();
+        const kand = dataPenugasan.filter((d) => (d.statusProses || 'belum') === 'belum' && !sedangLibur(d) && jamKeMenit(d.batasWaktu) !== null && jamKeMenit(d.batasWaktu) - m >= 0).sort((a, b) => jamKeMenit(a.batasWaktu) - jamKeMenit(b.batasWaktu));
+        if (!kand.length) { chip.style.display = 'none'; return; }
+        const d0 = kand[0], sisa = jamKeMenit(d0.batasWaktu) - m;
+        chip.style.display = 'block';
+        chip.textContent = `${bacaPengingat() ? '⏱' : '🔕'} ${String(d0.sekolah).slice(0, 22)} • ${sisa >= 60 ? Math.floor(sisa / 60) + 'j ' + (sisa % 60) + 'm' : sisa + ' mnt'}`;
+        chip.style.borderColor = sisa <= 15 ? '#f59e0b' : 'rgba(255,255,255,.18)';
+        if (!bacaPengingat()) return;
+        kand.forEach((d) => [30, 15, 5].forEach((t) => {
+          const sd = jamKeMenit(d.batasWaktu) - m, key = `${hari}|${d.sekolah}|${d.batasWaktu}|${t}`;
+          if (sd <= t && sd > t - 3 && !_pengingatTerkirim[key]) {
+            _pengingatTerkirim[key] = true;
+            tampilkanToast(`⏰ ${escapeHtml(d.sekolah)} — batas ${d.batasWaktu} (${sd} menit lagi)`, t <= 5 ? 'error' : 'warning', 7000);
+            catatAktivitas(`Pengingat: ${d.sekolah} ${sd} menit lagi`, 'warning');
+          }
+        }));
+      } catch (e) { /* abaikan */ }
+    };
+    tik(); setInterval(tik, 30000);
+  }
   const CATATAN_KEY = 'sipgn_catatan_harian';
   const HEALTH_KEY = 'sipgn_health_baseline';
   let alertHalamanSIPGN = null;
@@ -5405,10 +5464,14 @@
     searchRow.style.cssText = 'display:flex; gap:6px;';
     searchRow.innerHTML = `
       <input id="ms-search-kpm" class="ms-input" placeholder="🔍 Cari sekolah / kurir..." value="${escapeHtml(searchQuery)}" style="padding:7.5px 10px; font-size:11.5px;" />
+      <button id="ms-btn-undo" class="ms-btn ms-btn-ghost" style="padding:0 8px; flex-shrink:0;" title="Batalkan perubahan terakhir (Shift+klik: ulangi)">↩</button>
+      <button id="ms-btn-csv" class="ms-btn ms-btn-ghost" style="padding:0 8px; flex-shrink:0;" title="Ekspor semua KPM ke CSV">⬇ CSV</button>
       <button id="ms-btn-wa-import-tab" class="ms-btn ms-btn-violet" style="padding:0 9px; flex-shrink:0;" title="AI Parser Jadwal WhatsApp">💬 WA</button>
       <button id="ms-btn-add-kpm-tab" class="ms-btn ms-btn-emerald" style="padding:0 11px; flex-shrink:0;">+ KPM</button>
     `;
     toolbar.appendChild(searchRow);
+    searchRow.querySelector('#ms-btn-undo').onclick = (e) => undoRedoData(e.shiftKey ? 'redo' : 'undo');
+    searchRow.querySelector('#ms-btn-csv').onclick = eksporCSVKpm;
 
     const filterRow = document.createElement('div');
     filterRow.style.cssText = 'display:flex; gap:4px; align-items:center;';
@@ -6306,6 +6369,7 @@
   });
 
   try { mulaiPemantauHalamanSIPGN(); } catch (e) {}
+  try { mulaiPengingatDini(); } catch (e) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', inialisasiSistem);

@@ -317,6 +317,14 @@ export async function notifications(req, body, sb, auth) {
       if (rep && Date.now() - new Date(rep.created_at) < 36 * 3600e3 && (rep.counts?.total || 0) > 0) push('ap-' + rep.id, rep.counts.danger ? 'danger' : 'warn', `Autopilot: ${rep.counts.total} temuan`, rep.summary, 'autopilot', rep.created_at);
     } catch { /* tabel belum ada */ }
   }
+  try {
+    const { data: mine } = await sb.from('support_tickets').select('id,code,subject,status,updated_at').eq('user_id', String(user.id)).in('status', ['waiting_user', 'resolved']);
+    (mine || []).forEach((t) => push('tk-' + t.id + '-' + t.status, t.status === 'waiting_user' ? 'warn' : 'ok', t.status === 'waiting_user' ? `Admin membalas tiket ${t.code}` : `Tiket ${t.code} selesai`, t.subject, 'help', t.updated_at));
+    if (['admin', 'developer'].includes(roleOf(user))) {
+      const { data: act } = await sb.from('support_tickets').select('id').in('status', ['open', 'in_progress']);
+      if (act && act.length) push('tk-admin', 'warn', `${act.length} tiket bantuan menunggu`, 'Balas saat Anda online.', 'tickets');
+    }
+  } catch { /* tabel belum ada */ }
   const rank = { danger: 0, warn: 1, ok: 2, info: 3 };
   list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at).localeCompare(String(a.at)));
   return { status: 200, body: { success: true, notifications: list.slice(0, 40) } };

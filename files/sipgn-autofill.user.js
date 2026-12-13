@@ -2904,68 +2904,158 @@
     });
   }
   const TIKET_STATUS = { open: 'Terbuka', in_progress: 'Diproses', waiting_user: 'Menunggu Anda', resolved: 'Selesai', closed: 'Ditutup' };
+  const TIKET_WARNA = { open: '#f59e0b', in_progress: '#38bdf8', waiting_user: '#f472b6', resolved: '#34d399', closed: '#94a3b8' };
+  const TIKET_KAT = { userscript: ['🧩', 'Userscript'], lisensi: ['🔑', 'Lisensi'], pembayaran: ['💳', 'Pembayaran'], akun: ['👤', 'Akun'], backup: ['☁️', 'Backup'], umum: ['💬', 'Umum'], saran: ['💡', 'Saran'] };
+  const TIKET_FAQ = [
+    ['Form SIPGN tidak terisi / salah isi', 'Buka tab ✨ AI lalu pilih "Diagnosa Form", atau periksa 🩺 Kesehatan Skrip. Pastikan versi skrip terbaru.'],
+    ['Lisensi belum aktif setelah bayar', 'QRIS dikonfirmasi admin setelah dicocokkan dengan mutasi. Bila lebih dari 1 jam, buat tiket kategori Pembayaran + bukti bayar.'],
+    ['Cara memperpanjang masa aktif', 'Buka menu Pembayaran/Perpanjang di panel, pilih paket, bayar QRIS. Device ID terisi otomatis.'],
+    ['Pindah lisensi ke perangkat baru', 'Buat tiket kategori Lisensi dengan Device ID lama dan baru. Admin memindahkan setelah verifikasi.'],
+    ['Sesi login berakhir', 'Tekan Login Ulang di jendela ini, atau keluar lalu masuk kembali dari panel.'],
+    ['Data KPM hilang', 'Pulihkan dari Backup Cloud (portal MindHUB > Backup Cloud) atau gunakan tombol ↩ di tab Daftar.']
+  ];
+  function tiketWaktu(d) { const s = (Date.now() - new Date(d)) / 1000; if (isNaN(s)) return '-'; if (s < 60) return 'baru saja'; if (s < 3600) return Math.floor(s / 60) + ' mnt lalu'; if (s < 86400) return Math.floor(s / 3600) + ' jam lalu'; return Math.floor(s / 86400) + ' hari lalu'; }
+  function pasangCssTiket() {
+    if (document.getElementById('ms-tk-css')) return;
+    const st = document.createElement('style'); st.id = 'ms-tk-css';
+    st.textContent = `.ms-tk-box{padding:0;border-radius:24px;width:480px;max-width:95vw;height:min(660px,88vh);display:flex;flex-direction:column;overflow:hidden}
+.ms-tk-head{padding:16px 18px 10px;display:flex;align-items:center;gap:10px}.ms-tk-head h3{margin:0;font-size:15px;font-weight:800;flex:1}
+.ms-tk-live{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.08);display:flex;gap:5px;align-items:center}
+.ms-tk-dot{width:7px;height:7px;border-radius:50%;background:#94a3b8}.ms-tk-dot.on{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.25)}
+.ms-tk-tabs{display:flex;gap:6px;padding:0 18px 10px}.ms-tk-tab{flex:1;padding:8px 6px;border-radius:12px;border:1px solid var(--ms-border);background:transparent;color:var(--ms-text-muted);font-weight:800;font-size:11px;cursor:pointer}
+.ms-tk-tab.on{background:linear-gradient(135deg,color-mix(in srgb,var(--ms-cyan) 24%,transparent),color-mix(in srgb,var(--ms-violet,#a78bfa) 24%,transparent));color:var(--ms-text-main);border-color:color-mix(in srgb,var(--ms-cyan) 45%,transparent)}
+.ms-tk-main{flex:1;overflow:auto;padding:4px 18px 14px;font-size:11.5px}
+.ms-tk-card{padding:11px 12px;border-radius:14px;margin-bottom:8px;border:1px solid var(--ms-border);background:rgba(255,255,255,.05);cursor:pointer;display:flex;gap:10px;align-items:center;transition:transform .15s}
+.ms-tk-card:hover{transform:translateY(-1px)}.ms-tk-ic{width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;background:rgba(255,255,255,.08);flex-shrink:0}
+.ms-tk-pill{font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:99px;white-space:nowrap;color:#0f172a}
+.ms-tk-chip{padding:5px 10px;border-radius:99px;border:1px solid var(--ms-border);background:transparent;color:var(--ms-text-muted);font-size:10.5px;font-weight:700;cursor:pointer}.ms-tk-chip.on{background:color-mix(in srgb,var(--ms-cyan) 22%,transparent);color:var(--ms-text-main)}
+.ms-tk-step{display:flex;align-items:center;margin:8px 0 10px}.ms-tk-s{flex:1;text-align:center;font-size:9px;color:var(--ms-text-muted);position:relative}.ms-tk-s i{display:block;width:12px;height:12px;border-radius:50%;margin:0 auto 3px;background:rgba(255,255,255,.14)}.ms-tk-s.done i{background:#34d399}.ms-tk-s.cur i{background:var(--ms-cyan);box-shadow:0 0 0 3px color-mix(in srgb,var(--ms-cyan) 30%,transparent)}.ms-tk-s.cur{color:var(--ms-text-main);font-weight:800}
+.ms-tk-b{max-width:84%;padding:8px 11px;border-radius:15px;white-space:pre-wrap;word-break:break-word;line-height:1.45}.ms-tk-b.me{align-self:flex-end;background:linear-gradient(135deg,color-mix(in srgb,var(--ms-cyan) 35%,transparent),color-mix(in srgb,var(--ms-violet,#a78bfa) 35%,transparent));border-bottom-right-radius:5px}
+.ms-tk-b.ad{align-self:flex-start;background:rgba(99,102,241,.13);border:1px solid rgba(99,102,241,.2);border-bottom-left-radius:5px}.ms-tk-b.sy{align-self:center;background:transparent;color:var(--ms-text-muted);font-size:10px;text-align:center}
+.ms-tk-meta{font-size:9.5px;color:var(--ms-text-muted);margin-bottom:2px}.ms-tk-foot{padding:10px 18px 14px;border-top:1px solid var(--ms-border)}
+.ms-tk-in{width:100%;box-sizing:border-box}.ms-tk-star{font-size:22px;cursor:pointer;opacity:.35}.ms-tk-star.on{opacity:1}`;
+    document.head.appendChild(st);
+  }
   function tampilkanModalTiket(awal) {
+    pasangCssTiket();
     const ov = buatOverlayModal('ms-tiket-modal');
-    const kotak = () => ov.querySelector('#ms-tk-body');
-    ov.innerHTML = `<div class="ms-aurora-shell ms-modal-box ms-scroll" style="padding:18px; border-radius:22px; width:460px; max-width:94vw; max-height:86vh; overflow:auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center;"><div style="font-size:14px; font-weight:800;">🛟 Pusat Bantuan & Tiket</div><button id="ms-tk-x" class="ms-btn ms-btn-ghost" style="padding:4px 9px;">✕</button></div>
-      <div id="ms-tk-body" style="margin-top:10px; font-size:11.5px;">Memuat…</div></div>`;
+    let tab = 'tiket', filter = 'aktif', cari = '', poll = null, cache = { T: [], st: {} };
+    ov.innerHTML = `<div class="ms-aurora-shell ms-modal-box ms-tk-box">
+      <div class="ms-tk-head"><div style="font-size:20px;">🛟</div><h3>Pusat Bantuan</h3><span class="ms-tk-live" id="ms-tk-live"><i class="ms-tk-dot"></i><span>…</span></span><button id="ms-tk-x" class="ms-btn ms-btn-ghost" style="padding:4px 10px;">✕</button></div>
+      <div class="ms-tk-tabs"><button class="ms-tk-tab" data-t="tiket">🎫 Tiket</button><button class="ms-tk-tab" data-t="baru">✍️ Tiket Baru</button><button class="ms-tk-tab" data-t="faq">❓ FAQ</button></div>
+      <div class="ms-tk-main" id="ms-tk-body">Memuat…</div></div>`;
     bantuAppendKeBody(ov);
-    ov.querySelector('#ms-tk-x').onclick = () => ov.remove();
-    const pesan = (t, err, sesi) => `<div style="padding:8px 10px; border-radius:10px; margin-bottom:8px; background:${err ? 'rgba(239,68,68,.12)' : 'rgba(255,255,255,.06)'};">${escapeHtml(t)}${sesi ? '<button id="ms-tk-relogin" class="ms-btn ms-btn-cyan" style="width:100%; margin-top:8px;">🔑 Login Ulang</button>' : ''}</div>`;
-    const pasangRelogin = () => { const b = ov.querySelector('#ms-tk-relogin'); if (b) b.onclick = () => { ov.remove(); keluarTanpaKonfirmasi(); }; };
+    const B = () => ov.querySelector('#ms-tk-body');
+    const tutup = () => { if (poll) clearInterval(poll); ov.remove(); };
+    ov.querySelector('#ms-tk-x').onclick = tutup;
+    const tandaiTab = () => ov.querySelectorAll('.ms-tk-tab').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+    const galat = (t, sesi) => `<div style="padding:10px 12px;border-radius:12px;margin:8px 0;background:rgba(239,68,68,.13);">${escapeHtml(t)}${sesi ? '<button id="ms-tk-relogin" class="ms-btn ms-btn-cyan" style="width:100%;margin-top:8px;">🔑 Login Ulang</button>' : ''}</div>`;
+    const pasangRelogin = () => { const b = ov.querySelector('#ms-tk-relogin'); if (b) b.onclick = () => { tutup(); keluarTanpaKonfirmasi(); }; };
+    const setLive = (online) => { const el = ov.querySelector('#ms-tk-live'); if (!el) return; el.querySelector('i').className = 'ms-tk-dot' + (online ? ' on' : ''); el.querySelector('span').textContent = online ? 'Admin online' : 'Admin offline'; };
+    const pill = (st) => `<span class="ms-tk-pill" style="background:${TIKET_WARNA[st] || '#94a3b8'}">${escapeHtml(TIKET_STATUS[st] || st)}</span>`;
+
     const daftar = async (info) => {
-      kotak().innerHTML = 'Memuat…';
+      tab = 'tiket'; tandaiTab(); B().innerHTML = '<div style="color:var(--ms-text-muted);padding:20px 0;text-align:center;">Memuat tiket…</div>';
       const [st, ls] = await Promise.all([tiketPost({ action: 'support_status' }), tiketPost({ action: 'ticket_list' })]);
-      if (!ls.ok) { kotak().innerHTML = pesan(ls.pesan, true, ls.sesi); pasangRelogin(); return; }
-      const T = ls.j.tickets || [];
-      kotak().innerHTML = (info ? pesan(info) : '') + `<div style="margin-bottom:8px; color:var(--ms-text-muted);">${st.ok && st.j.admin_online ? '🟢 Admin sedang online' : '⚪ Admin offline — tiket dibalas saat admin online'} • email: ${escapeHtml(st.ok ? st.j.email : 'support@minduniverse.id')}</div>
-        <button id="ms-tk-new" class="ms-btn ms-btn-cyan" style="width:100%; margin-bottom:10px;">+ Buat Tiket Baru</button>
-        ${T.length ? T.map((t) => `<div class="ms-bento ms-tk-row" data-id="${Number(t.id)}" style="padding:9px 11px; margin-bottom:6px; cursor:pointer; display:flex; justify-content:space-between; gap:8px;"><div><b>${escapeHtml(t.subject)}</b><div style="color:var(--ms-text-muted); font-size:10px;">${escapeHtml(t.code)}</div></div><span style="font-size:10px; font-weight:800; white-space:nowrap;">${escapeHtml(TIKET_STATUS[t.status] || t.status)}</span></div>`).join('') : '<div style="color:var(--ms-text-muted);">Belum ada tiket.</div>'}`;
-      kotak().querySelector('#ms-tk-new').onclick = baru;
-      kotak().querySelectorAll('.ms-tk-row').forEach((r) => { r.onclick = () => detail(r.dataset.id); });
+      if (st.ok) { cache.st = st.j; setLive(!!st.j.admin_online); }
+      if (!ls.ok) { B().innerHTML = galat(ls.pesan, ls.sesi); pasangRelogin(); return; }
+      cache.T = ls.j.tickets || []; gambarDaftar(info);
     };
-    const baru = (prefill) => {
-      const pf = (prefill && typeof prefill === 'object' && !prefill.target) ? prefill : {};
-      kotak().innerHTML = `<button id="ms-tk-back" class="ms-btn ms-btn-ghost" style="padding:4px 9px; margin-bottom:8px;">← Kembali</button>
-        <select id="ms-tk-cat" class="ms-input" style="margin-bottom:6px;"><option value="userscript">Userscript</option><option value="lisensi">Lisensi</option><option value="pembayaran">Pembayaran</option><option value="akun">Akun</option><option value="backup">Backup</option><option value="umum">Umum</option><option value="saran">Saran</option></select>
-        <select id="ms-tk-pri" class="ms-input" style="margin-bottom:6px;"><option value="rendah">Prioritas rendah</option><option value="normal" selected>Prioritas normal</option><option value="tinggi">Prioritas tinggi (layanan terhenti)</option></select>
-        <input id="ms-tk-sub" class="ms-input" maxlength="120" placeholder="Judul singkat" style="margin-bottom:6px;" value="${escapeHtml(pf.judul || '')}" />
-        <textarea id="ms-tk-msg" class="ms-textarea" rows="5" placeholder="Jelaskan masalah: apa yang terjadi, kapan, langkah yang sudah dicoba.">${escapeHtml(pf.pesan || '')}</textarea>
-        <label style="display:flex; gap:6px; align-items:center; margin:6px 0; color:var(--ms-text-muted);"><input type="checkbox" id="ms-tk-diag" checked /> Sertakan info diagnosis (versi skrip, halaman, galat terakhir)</label>
-        <div id="ms-tk-err"></div><button id="ms-tk-send" class="ms-btn ms-btn-aurora" style="width:100%;">Kirim Tiket</button>`;
-      kotak().querySelector('#ms-tk-back').onclick = () => daftar();
-      kotak().querySelector('#ms-tk-send').onclick = async (e) => {
-        const b = e.currentTarget; if (b.disabled) return;
-        let msg = kotak().querySelector('#ms-tk-msg').value.trim();
-        if (kotak().querySelector('#ms-tk-diag').checked) { let d = ''; try { const g = AGEN_IMPL.diagnosa_halaman(); d = `\n\n--- Info diagnosis ---\nVersi skrip: ${g.versi}\nHalaman: ${g.halaman}\nKemiripan halaman: ${g.perbandingan && g.perbandingan.kemiripan || '-'}\nGalat JS: ${(g.galatJS || []).map((x) => x.pesan).join(' | ') || '-'}`; } catch (er) { /* abaikan */ } msg += d; }
-        b.disabled = true; b.textContent = 'Mengirim…';
-        const r = await tiketPost({ action: 'ticket_create', category: kotak().querySelector('#ms-tk-cat').value, priority: kotak().querySelector('#ms-tk-pri').value, subject: kotak().querySelector('#ms-tk-sub').value.trim(), message: msg });
-        if (!r.ok) { b.disabled = false; b.textContent = 'Kirim Tiket'; kotak().querySelector('#ms-tk-err').innerHTML = pesan(r.pesan, true, r.sesi); pasangRelogin(); return; }
+    const gambarDaftar = (info) => {
+      const T = cache.T, n = (f) => T.filter((t) => f === 'aktif' ? !['resolved', 'closed'].includes(t.status) : f === 'selesai' ? ['resolved', 'closed'].includes(t.status) : true).length;
+      const tampil = T.filter((t) => (filter === 'aktif' ? !['resolved', 'closed'].includes(t.status) : filter === 'selesai' ? ['resolved', 'closed'].includes(t.status) : true) && (!cari || (t.subject + ' ' + t.code).toLowerCase().includes(cari)));
+      const menunggu = T.filter((t) => t.status === 'waiting_user').length;
+      B().innerHTML = `${info ? `<div style="padding:9px 12px;border-radius:12px;margin-bottom:8px;background:rgba(52,211,153,.14);">${escapeHtml(info)}</div>` : ''}
+        ${menunggu ? `<div style="padding:9px 12px;border-radius:12px;margin-bottom:8px;background:rgba(244,114,182,.15);">💬 ${menunggu} tiket menunggu balasan Anda.</div>` : ''}
+        <input id="ms-tk-q" class="ms-input ms-tk-in" placeholder="🔍 Cari tiket…" value="${escapeHtml(cari)}" style="margin-bottom:8px;" />
+        <div style="display:flex;gap:6px;margin-bottom:10px;">${[['aktif', 'Aktif'], ['selesai', 'Selesai'], ['semua', 'Semua']].map(([k, l]) => `<button class="ms-tk-chip ${filter === k ? 'on' : ''}" data-f="${k}">${l} (${n(k)})</button>`).join('')}<span style="flex:1"></span><button id="ms-tk-refresh" class="ms-tk-chip" title="Muat ulang">⟳</button></div>
+        ${tampil.length ? tampil.map((t) => { const k = TIKET_KAT[t.category] || TIKET_KAT.umum; return `<div class="ms-tk-card" data-id="${Number(t.id)}"><div class="ms-tk-ic">${k[0]}</div><div style="flex:1;min-width:0;"><div style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(t.subject)}</div><div style="color:var(--ms-text-muted);font-size:10px;margin-top:2px;">${escapeHtml(t.code)} • ${escapeHtml(k[1])} • ${escapeHtml(tiketWaktu(t.updated_at))}</div></div>${pill(t.status)}</div>`; }).join('') : `<div style="text-align:center;padding:26px 8px;color:var(--ms-text-muted);"><div style="font-size:30px;">📭</div>${T.length ? 'Tidak ada tiket pada filter ini.' : 'Belum ada tiket. Cek FAQ atau buat tiket baru.'}</div>`}
+        <div style="margin-top:10px;text-align:center;color:var(--ms-text-muted);font-size:10.5px;">${cache.st && cache.st.sla ? escapeHtml(cache.st.sla) : 'Dibalas saat admin online.'}<br>Atau email: <a href="mailto:support@minduniverse.id" style="color:var(--ms-cyan);">support@minduniverse.id</a></div>`;
+      const q = B().querySelector('#ms-tk-q'); q.oninput = () => { cari = q.value.toLowerCase().trim(); const p = q.selectionStart; gambarDaftar(); const q2 = B().querySelector('#ms-tk-q'); if (q2) { q2.focus(); q2.setSelectionRange(p, p); } };
+      B().querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; gambarDaftar(); }; });
+      B().querySelector('#ms-tk-refresh').onclick = () => daftar();
+      B().querySelectorAll('.ms-tk-card').forEach((c) => { c.onclick = () => detail(c.dataset.id); });
+    };
+
+    const baru = (pf) => {
+      pf = pf && typeof pf === 'object' && !pf.target ? pf : {};
+      tab = 'baru'; tandaiTab();
+      let draft = {}; try { draft = JSON.parse(localStorage.getItem('ms_tk_draft') || '{}'); } catch (e) { /* abaikan */ }
+      const v = (k) => escapeHtml(pf[k] != null ? pf[k] : (draft[k] || ''));
+      B().innerHTML = `<div style="color:var(--ms-text-muted);margin-bottom:8px;">Pilih kategori:</div>
+        <div id="ms-tk-cats" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${Object.entries(TIKET_KAT).map(([k, [ic, l]]) => `<button class="ms-tk-chip ${(pf.kategori || draft.kat || 'userscript') === k ? 'on' : ''}" data-k="${k}">${ic} ${l}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">${[['rendah', '🟢 Rendah'], ['normal', '🟡 Normal'], ['tinggi', '🔴 Tinggi']].map(([k, l]) => `<button class="ms-tk-chip ${(draft.pri || 'normal') === k ? 'on' : ''}" data-p="${k}" style="flex:1;">${l}</button>`).join('')}</div>
+        <input id="ms-tk-sub" class="ms-input ms-tk-in" maxlength="120" placeholder="Judul singkat (min. 4 karakter)" value="${v('judul')}" style="margin-bottom:8px;" />
+        <textarea id="ms-tk-msg" class="ms-textarea ms-tk-in" rows="6" maxlength="3500" placeholder="Apa yang terjadi? Kapan mulai? Langkah yang sudah dicoba?">${v('pesan')}</textarea>
+        <div style="display:flex;justify-content:space-between;color:var(--ms-text-muted);font-size:10px;margin:3px 0 8px;"><span>Draf tersimpan otomatis</span><span id="ms-tk-cnt">0/3500</span></div>
+        <label style="display:flex;gap:7px;align-items:center;margin-bottom:10px;color:var(--ms-text-muted);"><input type="checkbox" id="ms-tk-diag" checked /> Lampirkan info diagnosis (versi, halaman, galat terakhir)</label>
+        <div id="ms-tk-err"></div><button id="ms-tk-send" class="ms-btn ms-btn-aurora" style="width:100%;padding:11px;">Kirim Tiket</button>`;
+      const st = { kat: pf.kategori || draft.kat || 'userscript', pri: draft.pri || 'normal' };
+      const simpan = () => { try { localStorage.setItem('ms_tk_draft', JSON.stringify({ judul: B().querySelector('#ms-tk-sub').value, pesan: B().querySelector('#ms-tk-msg').value, kat: st.kat, pri: st.pri })); } catch (e) { /* abaikan */ } };
+      const cnt = () => { B().querySelector('#ms-tk-cnt').textContent = B().querySelector('#ms-tk-msg').value.length + '/3500'; };
+      B().querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { st.kat = b.dataset.k; B().querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); simpan(); }; });
+      B().querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { st.pri = b.dataset.p; B().querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('on', x === b)); simpan(); }; });
+      B().querySelector('#ms-tk-sub').oninput = simpan; B().querySelector('#ms-tk-msg').oninput = () => { cnt(); simpan(); }; cnt();
+      B().querySelector('#ms-tk-send').onclick = async (e) => {
+        const btn = e.currentTarget; if (btn.disabled) return;
+        let msg = B().querySelector('#ms-tk-msg').value.trim();
+        if (B().querySelector('#ms-tk-diag').checked) { try { const g = AGEN_IMPL.diagnosa_halaman(); msg += `\n\n--- Info diagnosis ---\nVersi skrip: ${g.versi}\nHalaman: ${g.halaman}\nKemiripan halaman: ${g.perbandingan && g.perbandingan.kemiripan || '-'}\nGalat JS: ${(g.galatJS || []).map((x) => x.pesan).join(' | ') || '-'}`; } catch (er) { /* abaikan */ } }
+        btn.disabled = true; btn.textContent = 'Mengirim…';
+        const r = await tiketPost({ action: 'ticket_create', category: st.kat, priority: st.pri, subject: B().querySelector('#ms-tk-sub').value.trim(), message: msg });
+        if (!r.ok) { btn.disabled = false; btn.textContent = 'Kirim Tiket'; B().querySelector('#ms-tk-err').innerHTML = galat(r.pesan, r.sesi); pasangRelogin(); return; }
+        try { localStorage.removeItem('ms_tk_draft'); } catch (e2) { /* abaikan */ }
         catatAktivitas('Tiket bantuan dibuat: ' + r.j.ticket.code, 'success');
-        tampilkanToast('Tiket ' + r.j.ticket.code + ' terkirim.', 'success', 3000);
-        daftar('Tiket ' + r.j.ticket.code + ' terkirim. ' + (r.j.admin_online ? 'Admin sedang online.' : 'Akan dibalas saat admin online.'));
+        filter = 'aktif'; daftar('Tiket ' + r.j.ticket.code + ' terkirim. ' + (r.j.admin_online ? 'Admin sedang online.' : 'Akan dibalas saat admin online.'));
       };
     };
-    const detail = async (id) => {
-      kotak().innerHTML = 'Memuat…';
-      const r = await tiketPost({ action: 'ticket_get', id: Number(id) });
-      if (!r.ok) { kotak().innerHTML = pesan(r.pesan, true, r.sesi); pasangRelogin(); return; }
-      const t = r.j.ticket, M = r.j.messages || [], tutup = t.status === 'closed';
-      kotak().innerHTML = `<button id="ms-tk-back" class="ms-btn ms-btn-ghost" style="padding:4px 9px; margin-bottom:8px;">← Kembali</button>
-        <div style="font-weight:800; font-size:12.5px;">${escapeHtml(t.subject)}</div>
-        <div style="color:var(--ms-text-muted); margin:2px 0 8px;">${escapeHtml(t.code)} • ${escapeHtml(TIKET_STATUS[t.status] || t.status)} • ${r.j.admin_online ? '🟢 Admin online' : '⚪ Admin offline'}</div>
-        <div id="ms-tk-msgs" style="max-height:34vh; overflow:auto; display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">${M.map((m) => `<div class="ms-bento" style="padding:8px 10px;"><div style="font-size:10px; color:var(--ms-text-muted);">${m.author_role === 'system' ? '⚙️ Sistem' : m.author_role === 'admin' ? '🛠️ Admin' : '👤 Anda'} • ${escapeHtml(new Date(m.created_at).toLocaleString('id-ID'))}</div><div style="white-space:pre-wrap; margin-top:2px;">${escapeHtml(m.body)}</div></div>`).join('')}</div>
-        <div id="ms-tk-err"></div>
-        ${tutup ? '<button id="ms-tk-reopen" class="ms-btn ms-btn-cyan" style="width:100%;">Buka Ulang Tiket</button>' : `<textarea id="ms-tk-rep" class="ms-textarea" rows="3" placeholder="Tulis balasan…"></textarea><div style="display:flex; gap:6px; margin-top:6px;"><button id="ms-tk-close" class="ms-btn ms-btn-ghost" style="flex:1;">Selesai, Tutup</button><button id="ms-tk-rsend" class="ms-btn ms-btn-aurora" style="flex:1.4;">Kirim</button></div>`}`;
-      const box = kotak().querySelector('#ms-tk-msgs'); if (box) box.scrollTop = box.scrollHeight;
-      kotak().querySelector('#ms-tk-back').onclick = () => daftar();
-      const aksi = async (payload) => { const x = await tiketPost(payload); if (!x.ok) { kotak().querySelector('#ms-tk-err').innerHTML = pesan(x.pesan, true, x.sesi); pasangRelogin(); return; } detail(id); };
-      const rs = kotak().querySelector('#ms-tk-rsend'); if (rs) rs.onclick = () => { const m = kotak().querySelector('#ms-tk-rep').value.trim(); if (m.length < 2) return; rs.disabled = true; aksi({ action: 'ticket_reply', id: Number(id), message: m }); };
-      const cl = kotak().querySelector('#ms-tk-close'); if (cl) cl.onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'closed' });
-      const ro = kotak().querySelector('#ms-tk-reopen'); if (ro) ro.onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'open' });
+
+    const faq = () => {
+      tab = 'faq'; tandaiTab();
+      B().innerHTML = `<input id="ms-tk-fq" class="ms-input ms-tk-in" placeholder="🔍 Cari jawaban…" style="margin-bottom:10px;" /><div id="ms-tk-fl"></div>
+        <div style="display:flex;gap:6px;margin-top:12px;"><button id="ms-tk-ai" class="ms-btn ms-btn-ghost" style="flex:1;">✨ Tanya AI</button><button id="ms-tk-mail" class="ms-btn ms-btn-ghost" style="flex:1;">✉️ Email Support</button></div>`;
+      const gambar = () => { const q = B().querySelector('#ms-tk-fq').value.toLowerCase(); const L = TIKET_FAQ.filter((f) => !q || (f[0] + f[1]).toLowerCase().includes(q)); B().querySelector('#ms-tk-fl').innerHTML = L.length ? L.map((f) => `<details class="ms-tk-card" style="display:block;cursor:default;"><summary style="cursor:pointer;font-weight:800;">${escapeHtml(f[0])}</summary><div style="margin-top:6px;color:var(--ms-text-muted);line-height:1.5;">${escapeHtml(f[1])}</div></details>`).join('') : '<div style="text-align:center;color:var(--ms-text-muted);padding:16px;">Tidak ada hasil. Buat tiket baru.</div>'; };
+      B().querySelector('#ms-tk-fq').oninput = gambar; gambar();
+      B().querySelector('#ms-tk-ai').onclick = () => { tutup(); activeTab = 'ai'; renderPanel(); };
+      B().querySelector('#ms-tk-mail').onclick = () => { window.open('mailto:support@minduniverse.id?subject=' + encodeURIComponent('Bantuan SIPGN Autofill v' + CURRENT_VERSION), '_blank'); };
     };
+
+    const detail = async (id, diam) => {
+      tab = 'tiket'; tandaiTab();
+      if (!diam) B().innerHTML = '<div style="color:var(--ms-text-muted);padding:20px 0;text-align:center;">Memuat percakapan…</div>';
+      const r = await tiketPost({ action: 'ticket_get', id: Number(id) });
+      if (!r.ok) { B().innerHTML = galat(r.pesan, r.sesi); pasangRelogin(); return; }
+      setLive(!!r.j.admin_online);
+      const t = r.j.ticket, M = r.j.messages || [], tutupT = t.status === 'closed';
+      const langkah = [['open', 'Dikirim'], ['in_progress', 'Diproses'], ['waiting_user', 'Menunggu'], ['resolved', 'Selesai'], ['closed', 'Ditutup']], idx = langkah.findIndex((x) => x[0] === t.status);
+      const k = TIKET_KAT[t.category] || TIKET_KAT.umum;
+      const draftBalas = (B().querySelector('#ms-tk-rep') || {}).value || '';
+      B().innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;"><button id="ms-tk-back" class="ms-tk-chip">← Kembali</button><span style="flex:1"></span><button id="ms-tk-copy" class="ms-tk-chip" title="Salin kode tiket">📋 ${escapeHtml(t.code)}</button></div>
+        <div style="font-weight:800;font-size:13px;line-height:1.35;">${escapeHtml(t.subject)}</div>
+        <div style="color:var(--ms-text-muted);font-size:10px;margin:3px 0;">${k[0]} ${escapeHtml(k[1])} • prioritas ${escapeHtml(t.priority || 'normal')} • dibuat ${escapeHtml(tiketWaktu(t.created_at))}</div>
+        <div class="ms-tk-step">${langkah.map((x, i) => `<div class="ms-tk-s ${i < idx ? 'done' : i === idx ? 'cur' : ''}"><i></i>${x[1]}</div>`).join('')}</div>
+        <div id="ms-tk-msgs" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">${M.map((m) => m.author_role === 'system' ? `<div class="ms-tk-b sy">⚙️ ${escapeHtml(m.body)}</div>` : `<div class="ms-tk-b ${m.author_role === 'admin' ? 'ad' : 'me'}"><div class="ms-tk-meta">${m.author_role === 'admin' ? '🛠️ Admin' : '👤 Anda'} • ${escapeHtml(tiketWaktu(m.created_at))}</div>${escapeHtml(m.body)}</div>`).join('')}</div>
+        <div id="ms-tk-err"></div>
+        ${tutupT ? `<div style="text-align:center;color:var(--ms-text-muted);margin-bottom:8px;">Tiket ditutup${t.rating ? ' • penilaian ' + '★'.repeat(t.rating) : ''}.</div><button id="ms-tk-reopen" class="ms-btn ms-btn-cyan" style="width:100%;">Buka Ulang Tiket</button>` : `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${['Terima kasih 🙏', 'Sudah saya coba, masih sama', 'Ini info tambahan:'].map((q) => `<button class="ms-tk-chip" data-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div>
+        <textarea id="ms-tk-rep" class="ms-textarea ms-tk-in" rows="3" placeholder="Tulis balasan… (Ctrl+Enter untuk kirim)"></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px;"><button id="ms-tk-close" class="ms-btn ms-btn-ghost" style="flex:1;">✔ Selesai, Tutup</button><button id="ms-tk-rsend" class="ms-btn ms-btn-aurora" style="flex:1.4;">Kirim</button></div>`}`;
+      const box = ov.querySelector('.ms-tk-main'); if (!diam) box.scrollTop = box.scrollHeight;
+      const rep = B().querySelector('#ms-tk-rep'); if (rep && draftBalas) rep.value = draftBalas;
+      B().querySelector('#ms-tk-back').onclick = () => { if (poll) { clearInterval(poll); poll = null; } daftar(); };
+      B().querySelector('#ms-tk-copy').onclick = () => { try { navigator.clipboard.writeText(t.code); tampilkanToast('Kode tiket disalin.', 'success', 1500); } catch (e) { /* abaikan */ } };
+      const aksi = async (payload) => { const x = await tiketPost(payload); if (!x.ok) { B().querySelector('#ms-tk-err').innerHTML = galat(x.pesan, x.sesi); pasangRelogin(); return; } detail(id); };
+      const kirim = () => { const m = rep.value.trim(); if (m.length < 2) return; const b = B().querySelector('#ms-tk-rsend'); b.disabled = true; b.textContent = 'Mengirim…'; aksi({ action: 'ticket_reply', id: Number(id), message: m }); };
+      if (rep) { B().querySelector('#ms-tk-rsend').onclick = kirim; rep.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); kirim(); } }; B().querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { rep.value = (rep.value ? rep.value + ' ' : '') + b.dataset.q + (b.dataset.q.endsWith(':') ? ' ' : ''); rep.focus(); }; }); }
+      const cl = B().querySelector('#ms-tk-close');
+      if (cl) cl.onclick = () => { B().querySelector('#ms-tk-err').innerHTML = `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.07);text-align:center;margin-bottom:8px;">Beri penilaian layanan<div id="ms-tk-stars" style="margin:4px 0;">${[1, 2, 3, 4, 5].map((n) => `<span class="ms-tk-star on" data-n="${n}">★</span>`).join('')}</div><button id="ms-tk-yes" class="ms-btn ms-btn-cyan" style="width:100%;">Tutup Tiket</button></div>`; let nilai = 5; B().querySelectorAll('.ms-tk-star').forEach((s2) => { s2.onclick = () => { nilai = Number(s2.dataset.n); B().querySelectorAll('.ms-tk-star').forEach((x) => x.classList.toggle('on', Number(x.dataset.n) <= nilai)); }; }); B().querySelector('#ms-tk-yes').onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'closed', rating: nilai }); };
+      const ro = B().querySelector('#ms-tk-reopen'); if (ro) ro.onclick = () => aksi({ action: 'ticket_set_status', id: Number(id), status: 'open' });
+      if (poll) clearInterval(poll);
+      poll = setInterval(() => { if (!document.body.contains(ov)) { clearInterval(poll); return; } const a = document.activeElement; if (a && a.id === 'ms-tk-rep' && a.value) return; if (!tutupT) detail(id, true); }, 30000);
+    };
+
+    ov.querySelectorAll('.ms-tk-tab').forEach((b) => { b.onclick = () => { if (poll) { clearInterval(poll); poll = null; } if (b.dataset.t === 'tiket') daftar(); else if (b.dataset.t === 'baru') baru(); else faq(); }; });
     if (awal && awal.judul) baru(awal); else daftar();
+    tiketPost({ action: 'support_status' }).then((st) => { if (st.ok) { cache.st = st.j; setLive(!!st.j.admin_online); } });
   }
   window.__msTiket = tampilkanModalTiket;
 

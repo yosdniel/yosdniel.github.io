@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -194,4 +194,14 @@ r=await call('POST',{action:'ai_stats'},tok3);ok('ai stats user biasa 403',r.sta
 r=await call('POST',{action:'ai_stats'},tok2);ok('ai stats admin',r.success&&r.negatif===1);
 r=await call('POST',{action:'ai_log',event:'hapus_semua'},tok2);ok('ai log jenis tak dikenal 400',r.status===400);
 r=await call('POST',{action:'ai_log',event:'autopilot_action',target:'DEV1',detail:'ok'},tok2);ok('ai log tulis audit',r.success&&T.audit_log.some(a=>a.action==='ai:autopilot_action'));
+
+// ---- Autopilot terjadwal & pemakaian AI ----
+T.autopilot_reports.push({id:1,created_at:new Date().toISOString(),summary:'1 mendesak',findings:[{level:'danger',title:'x'}],counts:{total:1,danger:1,warn:0,info:0}});
+T.ai_usage.push({user_id:String(FID),day:new Date().toISOString().slice(0,10),n:7});
+r=await call('POST',{action:'autopilot_latest'},tok3);ok('autopilot_latest user biasa 403',r.status===403);
+r=await call('POST',{action:'autopilot_latest'},tok2);ok('autopilot_latest admin',r.success&&r.report&&r.report.counts.total===1);
+r=await call('POST',{action:'notifications'},tok2);ok('notifikasi admin memuat laporan autopilot',r.notifications.some(n=>n.view==='autopilot'&&n.level==='danger'));
+r=await call('POST',{action:'notifications'},tok3);ok('notifikasi user biasa tanpa autopilot',!r.notifications.some(n=>n.view==='autopilot'));
+r=await call('POST',{action:'ai_usage_stats'},tok2);ok('ai_usage_stats admin',r.success&&r.tujuh_hari===7);
+r=await call('POST',{action:'ai_usage_stats'},tok3);ok('ai_usage_stats user biasa 403',r.status===403);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

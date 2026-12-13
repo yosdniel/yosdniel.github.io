@@ -34,4 +34,31 @@ r=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{inlineD
 ok('inlineData non-gambar ditolak',r.st===400);
 r=await call({mode:'agent',scope:'portal',contents:[U],context:{memori:['suka kopi']}},jwt({sub:'9',username:'a',role:'user'}));
 ok('memori masuk instruksi sebagai data',/suka kopi/.test(sent.systemInstruction.parts[0].text));
+
+// ---- cache, ringkasan, streaming, kuota permanen ----
+let gcalls=0;const base=globalThis.fetch;
+globalThis.fetch=async(u,o)=>{if(String(u).includes('streamGenerateContent')){gcalls++;const enc=new TextEncoder();const chunks=['data: '+JSON.stringify({candidates:[{content:{parts:[{text:'Halo '}]}}]})+'\n','data: '+JSON.stringify({candidates:[{content:{parts:[{text:'dunia'}]}}]})+'\n'];let i=0;return{ok:true,status:200,body:{getReader:()=>({read:async()=>i<chunks.length?{done:false,value:enc.encode(chunks[i++])}:{done:true}})}}}
+ if(String(u).includes('generateContent'))gcalls++;return base(u,o)};
+reply=[{text:'jawaban cache'}];
+r=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{text:'apa kabar?'}]}]},jwt({sub:'c1',username:'a',role:'user'}));
+const before=gcalls;
+r=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{text:'apa kabar?'}]}]},jwt({sub:'c1',username:'a',role:'user'}));
+ok('cache: pertanyaan sama tidak memanggil model lagi',gcalls===before&&r.out.cached===true&&r.out.reply==='jawaban cache');
+reply=[{text:'Ringkasan: SMPN 3 lewat gerbang belakang'}];
+r=await call({mode:'summarize',contents:[{role:'user',parts:[{text:'SMPN 3 lewat gerbang belakang'}]},{role:'model',parts:[{text:'Oke'}]}]},jwt({sub:'c2',username:'a',role:'user'}));
+ok('ringkasan percakapan',r.st===200&&/SMPN 3/.test(r.out.summary));
+r=await call({mode:'summarize',contents:[]},jwt({sub:'c2',username:'a',role:'user'}));ok('ringkasan kosong 400',r.st===400);
+const lines=[];let st2=0;const hdr={};
+await h({method:'POST',headers:{authorization:'Bearer '+jwt({sub:'c3',username:'a',role:'user'})},body:{mode:'agent',scope:'portal',stream:true,contents:[{role:'user',parts:[{text:'tolong analisis panjang ya'}]}]}},{statusCode:0,setHeader(k,v){hdr[k]=v},status(c){st2=c;return this},json(o){lines.push(JSON.stringify(o));return this},write(x){lines.push(x.trim())},end(){}});
+const objs=lines.map(x=>JSON.parse(x));
+ok('streaming: potongan teks lalu done',objs[0].t==='Halo '&&objs[1].t==='dunia'&&objs[2].done&&objs[2].reply==='Halo dunia'&&/ndjson/.test(hdr['Content-Type']));
+// kuota permanen via REST
+process.env.SUPABASE_SERVICE_ROLE_KEY='srk';process.env.AI_DAILY_LIMIT='3';let store=0;
+const b2=globalThis.fetch;
+globalThis.fetch=async(u,o)=>{if(String(u).includes('/rest/v1/ai_usage')){if(!o||!o.method||o.method==='GET')return{ok:true,status:200,json:async()=>store?[{n:store}]:[]};store=JSON.parse(o.body).n;return{ok:true,status:201,json:async()=>({})}}return b2(u,o)};
+reply=[{text:'x'}];
+const tk=jwt({sub:'q1',username:'a',role:'user'});let last;
+for(let i=0;i<4;i++)last=await call({mode:'agent',scope:'portal',contents:[{role:'user',parts:[{text:'tanya '+i}]}]},tk);
+ok('kuota permanen: batas 3 lalu 429',last.st===429&&store===3);
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;delete process.env.AI_DAILY_LIMIT;
 console.log(f?f+' gagal':'0 gagal');process.exit(f?1:0)

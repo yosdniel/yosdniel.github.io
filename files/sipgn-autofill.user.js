@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.3.0
+// @version      3.4.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -1632,9 +1632,9 @@
     saran_pesan_selisih: (a) => { const L = (a.sekolah ? [dataPenugasan[agenCariIndex(a.sekolah)]] : dataPenugasan).filter(Boolean).map((d) => ({ d, s: hitungSelisihOmpreng(d) })).filter((x) => x.s.adaSelisih); return { sppg: dapatkanNamaSPPG() || '', hari: hariIniWIB(), daftar: L.slice(0, 15).map((x) => ({ sekolah: x.d.sekolah, dikirim: x.s.dikirim, kembali: x.s.kembali, dicuci: x.s.dicuci, kurang: Math.max(0, -x.s.selisihKembali), catatan: x.d.catatanSelisih || '' })) }; },
     jurnal_harian: () => ({ tanggal: hariIniWIB(), ringkasan: AGEN_IMPL.ringkasan_data(), selisih: AGEN_IMPL.analisis_selisih_ompreng(), catatanHariIni: ambilCatatanHari() || '', aktivitas: activityLogs.slice(0, 10) }),
     briefing_pagi: () => { const now = new Date(), m = now.getHours() * 60 + now.getMinutes(); const dekat = dataPenugasan.filter((d) => (d.statusProses || 'belum') === 'belum' && !sedangLibur(d) && jamKeMenit(d.batasWaktu) !== null && jamKeMenit(d.batasWaktu) - m <= 90).map((d) => ({ sekolah: d.sekolah, batas: d.batasWaktu, sisaMenit: jamKeMenit(d.batasWaktu) - m })).sort((a, b) => a.sisaMenit - b.sisaMenit); return { hari: hariIniWIB(), jamSekarang: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, ringkasan: AGEN_IMPL.ringkasan_data(), batasDekatBelumDiproses: dekat.slice(0, 15), konflik: AGEN_IMPL.audit_konflik(), catatanHariIni: ambilCatatanHari() || '', libur: AGEN_IMPL.daftar_libur().daftar.filter((x) => x.sedangLibur) }; },
-    simpan_memori: (a) => { const t = String(a.teks || '').trim().slice(0, 200); if (!t) return { galat: 'Teks kosong.' }; const m = agenMemMuat(); if (!m.includes(t)) m.push(t); agenMemSimpan(m.slice(-30)); return { tersimpan: true, total: Math.min(30, m.length) }; },
+    simpan_memori: (a) => { const t = String(a.teks || '').trim().slice(0, 200); if (!t) return { galat: 'Teks kosong.' }; const m = agenMemMuat(); if (!m.includes(t)) m.push(t); agenMemSimpan(m.slice(-30)); agenMemSinkron(true); return { tersimpan: true, total: Math.min(30, m.length) }; },
     lihat_memori: () => ({ memori: agenMemMuat() }),
-    lupakan_memori: async (a) => { let m = agenMemMuat(); if (a.semua && !a.kata_kunci) { if (!await agenMintaPersetujuan('Hapus semua memori AI', ['Seluruh memori akan dihapus.'])) return { status: 'ditolak_pengguna' }; m = []; } else { const k = String(a.kata_kunci || '').toLowerCase(); if (!k) return { galat: 'Sebutkan kata kunci.' }; m = m.filter((x) => !x.toLowerCase().includes(k)); } agenMemSimpan(m); return { sisa: m.length }; },
+    lupakan_memori: async (a) => { let m = agenMemMuat(); if (a.semua && !a.kata_kunci) { if (!await agenMintaPersetujuan('Hapus semua memori AI', ['Seluruh memori akan dihapus.'])) return { status: 'ditolak_pengguna' }; m = []; } else { const k = String(a.kata_kunci || '').toLowerCase(); if (!k) return { galat: 'Sebutkan kata kunci.' }; m = m.filter((x) => !x.toLowerCase().includes(k)); } agenMemSimpan(m); agenMemSinkron(true); return { sisa: m.length }; },
     tanya_klarifikasi: (a) => new Promise((resolve) => {
       const op = (a.pilihan || []).map(String).slice(0, 6); if (op.length < 2) return resolve({ galat: 'Butuh minimal 2 pilihan.' });
       const ov = buatOverlayModal('ms-ai-clarify');
@@ -1720,6 +1720,39 @@
     }
   };
 
+  function agenPostJson(url, payload, timeout) {
+    return new Promise((resolve) => {
+      const token = dapatkanAuthToken();
+      if (!token) return resolve(null);
+      GM_xmlhttpRequest({ method: 'POST', url, timeout: timeout || 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
+        onload: (r) => { try { const j = JSON.parse(r.responseText); resolve(r.status === 200 && j && j.success !== false ? j : null); } catch (e) { resolve(null); } },
+        onerror: () => resolve(null), ontimeout: () => resolve(null) });
+    });
+  }
+  let agenMemTersinkron = false;
+  async function agenMemSinkron(dorong) {
+    try {
+      const lokal = agenMemMuat();
+      if (!agenMemTersinkron) {
+        const r = await agenPostJson(getAuthApiUrl(), { action: 'ai_memory_get' });
+        agenMemTersinkron = true;
+        if (r && Array.isArray(r.items)) { const gab = [...new Set([...r.items.map(String), ...lokal])].slice(-30); agenMemSimpan(gab); if (gab.length !== r.items.length) await agenPostJson(getAuthApiUrl(), { action: 'ai_memory_set', items: gab }); return; }
+      }
+      if (dorong) await agenPostJson(getAuthApiUrl(), { action: 'ai_memory_set', items: agenMemMuat() });
+    } catch (e) { /* offline: memori lokal tetap dipakai */ }
+  }
+  async function agenKirimFeedback(rating, tanya, jawab) {
+    return agenPostJson(getAuthApiUrl(), { action: 'ai_feedback', rating, scope: 'userscript', question: String(tanya || '').slice(0, 300), answer: String(jawab || '').slice(0, 600) });
+  }
+  async function agenPadatkanRiwayat() {
+    if (aiAgenContents.length < 22) return;
+    let k = aiAgenContents.length - 8;
+    while (k < aiAgenContents.length && !(aiAgenContents[k].role === 'user' && aiAgenContents[k].parts[0] && aiAgenContents[k].parts[0].text)) k++;
+    if (k >= aiAgenContents.length - 1 || k < 4) return;
+    const r = await agenPostJson(getAiApiUrl(), { mode: 'summarize', contents: aiAgenContents.slice(0, k) }, 20000);
+    if (r && r.summary) aiAgenContents = [{ role: 'user', parts: [{ text: '[Ringkasan percakapan sebelumnya] ' + r.summary }] }, { role: 'model', parts: [{ text: 'Baik, aku ingat ringkasan itu.' }] }, ...aiAgenContents.slice(k)];
+  }
+
   function agenPanggilServer(contents, konteks) {
     return new Promise((resolve) => {
       const token = dapatkanAuthToken();
@@ -1740,6 +1773,8 @@
   }
 
   async function tanyaAgenAI(pertanyaan, gambar) {
+    await agenMemSinkron(false);
+    await agenPadatkanRiwayat();
     const kpmAktif = indexTerpilih >= 0 ? dataPenugasan[indexTerpilih] : null;
     const konteks = { versi: CURRENT_VERSION, halaman: location.pathname, sppg: dapatkanNamaSPPG(), totalKpm: dataPenugasan.length, kpmAktif: kpmAktif ? kpmAktif.sekolah : null, memori: agenMemMuat() };
     const partsUser = [{ text: String(pertanyaan).slice(0, 2000) }];
@@ -5584,6 +5619,16 @@
       bubble.className = msg.role === 'user' ? 'ms-ai-bubble-user' : 'ms-ai-bubble-bot';
       bubble.innerHTML = formatRichTextSimple(msg.text);
       messagesBox.appendChild(bubble);
+      if (msg.role === 'assistant' && msg.q) {
+        const fb = document.createElement('div');
+        fb.style.cssText = 'display:flex; gap:6px; margin:-3px 0 2px 4px; font-size:10px; align-items:center;';
+        if (msg.fb) fb.innerHTML = '<span style="opacity:.6;">Terima kasih atas umpan baliknya 🙏</span>';
+        else {
+          fb.innerHTML = '<button class="ms-btn ms-btn-ghost" data-fb="1" style="padding:1px 8px; font-size:11px;" title="Berguna">👍</button><button class="ms-btn ms-btn-ghost" data-fb="-1" style="padding:1px 8px; font-size:11px;" title="Kurang tepat">👎</button>';
+          fb.onclick = (e) => { const b = e.target.closest('[data-fb]'); if (!b) return; msg.fb = +b.dataset.fb; agenKirimFeedback(msg.fb, msg.q, msg.text); renderPanel(); };
+        }
+        messagesBox.appendChild(fb);
+      }
     });
 
     if (aiChatThinking) {
@@ -5606,7 +5651,7 @@
       renderPanel();
 
       const balasan = await tanyaAgenAI(q, lampiran.map((g) => ({ mimeType: g.mimeType, data: g.data })));
-      aiChatHistory.push({ role: 'assistant', text: balasan });
+      aiChatHistory.push({ role: 'assistant', text: balasan, q });
       aiChatThinking = false;
       renderPanel();
     };

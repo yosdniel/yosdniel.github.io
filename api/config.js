@@ -506,7 +506,7 @@ const AUTH_ACTIONS = {
   update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave,
   trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
   admin_transfer_device: F.adminTransferDevice,
-  ai_memory_get: F.aiMemoryGet, ai_memory_set: F.aiMemorySet, ai_feedback: F.aiFeedback, ai_stats: F.aiStats, ai_log: F.aiLog,
+  ai_memory_get: F.aiMemoryGet, ai_memory_set: F.aiMemorySet, ai_feedback: F.aiFeedback, ai_stats: F.aiStats, autopilot_latest: F.autopilotLatest, ai_usage_stats: F.aiUsageStats, ai_log: F.aiLog,
   notifications: F.notifications, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
   backup_versions: F.backupVersions, backup_version_get: F.backupVersionGet, backup_restore: F.backupRestore, backup_version_label: F.backupVersionLabel, backup_version_delete: F.backupVersionDelete,
   admin_dashboard: F.adminDashboard, admin_audit: F.adminAudit, admin_qris_list: F.adminQrisList, admin_qris_confirm: F.adminQrisConfirm

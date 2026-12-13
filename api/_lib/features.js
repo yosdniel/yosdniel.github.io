@@ -311,6 +311,12 @@ export async function notifications(req, body, sb, auth) {
     const { data: qp } = await sb.from('qris_payments').select('ref').eq('status', 'pending').gt('expires_at', new Date().toISOString());
     if (qp && qp.length) push('qris', 'warn', `${qp.length} pembayaran QRIS menunggu`, 'Cocokkan dengan mutasi lalu konfirmasi.', 'qris');
   }
+  if (['admin', 'developer'].includes(roleOf(user))) {
+    try {
+      const { data: rep } = await sb.from('autopilot_reports').select('id,created_at,summary,counts').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (rep && Date.now() - new Date(rep.created_at) < 36 * 3600e3 && (rep.counts?.total || 0) > 0) push('ap-' + rep.id, rep.counts.danger ? 'danger' : 'warn', `Autopilot: ${rep.counts.total} temuan`, rep.summary, 'autopilot', rep.created_at);
+    } catch { /* tabel belum ada */ }
+  }
   const rank = { danger: 0, warn: 1, ok: 2, info: 3 };
   list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at).localeCompare(String(a.at)));
   return { status: 200, body: { success: true, notifications: list.slice(0, 40) } };
@@ -506,4 +512,51 @@ export async function aiLog(req, body, sb, auth) {
   if (!AI_ACTIONS.includes(act)) throw new ApiError(400, 'VALIDATION', 'Jenis log AI tidak dikenal.');
   await auditLog(sb, req, user, 'ai:' + act, cleanStr(body.target, 120), { ringkas: cleanStr(body.detail, 300) });
   return { status: 200, body: { success: true } };
+}
+
+
+/* ================= AUTOPILOT SERVER (cron) ================= */
+export async function autopilotScan(sb) {
+  const today = todayWIB(), items = [];
+  const add = (level, kind, title, detail) => items.push({ level, kind, title, detail });
+  const [{ data: lics }, { data: qp }] = await Promise.all([
+    sb.from('licenses').select('device_id,status,exp_date,sppg_name').limit(5000),
+    sb.from('qris_payments').select('ref,device_id,amount,status,expires_at').eq('status', 'pending').limit(200)
+  ]);
+  (lics || []).forEach((l) => {
+    if (!l.exp_date || String(l.exp_date).startsWith('2099')) return;
+    const left = Math.ceil((new Date(String(l.exp_date).slice(0, 10) + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+    const nm = l.sppg_name || l.device_id, st = String(l.status || '').toLowerCase();
+    if (st === 'active' && left >= 0 && left <= 7) add(left <= 2 ? 'danger' : 'warn', 'reminder', `${nm} berakhir ${left === 0 ? 'hari ini' : left + ' hari lagi'}`, l.device_id);
+    else if (st === 'active' && left < 0 && left >= -14) add('info', 'winback', `${nm} berakhir ${-left} hari lalu`, l.device_id);
+    else if (st === 'inactive' && left >= 0) add('warn', 'activate', `Masa aktif berlaku tetapi nonaktif: ${nm}`, l.device_id);
+  });
+  const pend = (qp || []).filter((q) => new Date(q.expires_at) > new Date()), exp = (qp || []).length - pend.length;
+  if (pend.length) add('warn', 'qris', `${pend.length} QRIS menunggu konfirmasi`, 'Cocokkan dengan mutasi.');
+  if (exp) add('info', 'qris_expired', `${exp} QRIS kedaluwarsa belum ditutup`, 'Tutup lewat Autopilot.');
+  const counts = { total: items.length, danger: items.filter((i) => i.level === 'danger').length, warn: items.filter((i) => i.level === 'warn').length, info: items.filter((i) => i.level === 'info').length };
+  const summary = items.length ? `${counts.danger} mendesak, ${counts.warn} perlu perhatian, ${counts.info} info. Buka Autopilot untuk menindaklanjuti.` : 'Semua beres.';
+  const { error } = await sb.from('autopilot_reports').insert({ summary, findings: items.slice(0, 60), counts });
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan laporan autopilot.');
+  if (!error) { const { data: old } = await sb.from('autopilot_reports').select('id').order('created_at', { ascending: false }).range(30, 80); if (old && old.length) await sb.from('autopilot_reports').delete().in('id', old.map((o) => o.id)); }
+  await auditLog(sb, null, 'cron', 'ai:autopilot_run', 'cron', { ringkas: summary });
+  return { counts, summary, items };
+}
+export async function autopilotLatest(req, body, sb, auth) {
+  await requireRole(sb, auth, ['admin', 'developer']);
+  const { data, error } = await sb.from('autopilot_reports').select('id,created_at,summary,findings,counts').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat laporan autopilot.');
+  return { status: 200, body: { success: true, report: data || null } };
+}
+export async function aiUsageStats(req, body, sb, auth) {
+  await requireRole(sb, auth, ['admin', 'developer']);
+  const today = todayWIB(), since = addDays(today, -6);
+  const { data, error } = await sb.from('ai_usage').select('user_id,day,n').gte('day', since).limit(5000);
+  if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat pemakaian AI.');
+  const L = data || [], by = {}, perDay = {};
+  L.forEach((r) => { by[r.user_id] = (by[r.user_id] || 0) + r.n; perDay[r.day] = (perDay[r.day] || 0) + r.n; });
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const names = {};
+  if (top.length) { const { data: u } = await sb.from('user_accounts').select('id,username').in('id', top.map((t) => t[0])); (u || []).forEach((x) => { names[String(x.id)] = x.username; }); }
+  return { status: 200, body: { success: true, hari_ini: perDay[today] || 0, tujuh_hari: L.reduce((a, r) => a + r.n, 0), per_hari: perDay, teratas: top.map(([id, n]) => ({ pengguna: names[id] || id.slice(0, 8), n })) } };
 }

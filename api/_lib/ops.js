@@ -249,7 +249,7 @@ export async function promoCheck(req, body, sb) {
   const { data } = await sb.from('promo_codes').select('*').eq('code', code).maybeSingle();
   if (!data) return ok({ valid: false, message: 'Kode promo tidak ditemukan.' });
   const c = promoCalc(data, 100000);
-  return ok({ valid: c.ok, message: c.ok ? (data.kind === 'percent' ? `Diskon ${data.value}%` : `Potongan Rp ${Number(data.value).toLocaleString('id-ID')}`) : c.msg });
+  return ok({ valid: c.ok, kind: data.kind, value: data.value, message: c.ok ? (data.kind === 'percent' ? `Diskon ${data.value}%` : `Potongan Rp ${Number(data.value).toLocaleString('id-ID')}`) : c.msg });
 }
 
 /* ===================== KESEHATAN SISTEM & LOG GALAT ===================== */

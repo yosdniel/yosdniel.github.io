@@ -467,6 +467,20 @@ async function applyPromo() {
     }
   } catch (err) {}
 
+  try {
+    const pc = await fetch(API_URL.replace(/\/tokopay$/, '/config'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'promo_check', code }) }).then(r => r.json());
+    const pd = pc && (pc.data || pc);
+    if (pd && pd.valid === true) {
+      _appliedPromo = code;
+      _discountAmount = pd.kind === 'percent' ? Math.round(_baseAmount * (Number(pd.value) / 100)) : (Number(pd.value) || 0);
+      _finalAmount = Math.max(100, _baseAmount - _discountAmount);
+      promoMsg.className = 'text-[11px] font-semibold text-emerald-400';
+      promoMsg.textContent = `✔ Promo "${code}" aktif! Diskon ${fmt(_discountAmount)}`;
+      toast(`Promo berhasil! Diskon ${fmt(_discountAmount)}`);
+      return;
+    }
+  } catch (err) {}
+
   if (code === 'MINDSPACE20' || code === 'SIPGN') {
     _appliedPromo = code;
     _discountAmount = 5000;
@@ -759,6 +773,20 @@ async function applyPromo() {
     }
   } catch (err) {}
 
+  try {
+    const pc = await fetch(API_URL.replace(/\/tokopay$/, '/config'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'promo_check', code }) }).then(r => r.json());
+    const pd = pc && (pc.data || pc);
+    if (pd && pd.valid === true) {
+      _appliedPromo = code;
+      _discountAmount = pd.kind === 'percent' ? Math.round(_baseAmount * (Number(pd.value) / 100)) : (Number(pd.value) || 0);
+      _finalAmount = Math.max(100, _baseAmount - _discountAmount);
+      promoMsg.className = 'text-[11px] font-semibold text-emerald-400';
+      promoMsg.textContent = `✔ Promo "${code}" aktif! Diskon ${fmt(_discountAmount)}`;
+      toast(`Promo berhasil! Diskon ${fmt(_discountAmount)}`);
+      return;
+    }
+  } catch (err) {}
+
   if (code === 'MINDSPACE20' || code === 'SIPGN') {
     _appliedPromo = code;
     _discountAmount = 5000;
@@ -988,6 +1016,12 @@ window.MS_PALETTE=[
     var cq=$('btn-create-qr');if(!cq||$('btn-qris-alt'))return;
     var b=document.createElement('button');b.type='button';b.id='btn-qris-alt';b.className='w-full mt-2 text-xs font-bold text-slate-300 hover:text-white py-2.5 rounded-xl border border-slate-700 bg-slate-800/60 hover:bg-slate-700/70 transition';b.textContent='🏦 Bayar dengan QRIS cadangan (diverifikasi admin)';
     cq.parentNode.insertBefore(b,cq.nextSibling);
+    /* Metode pembayaran dipilih developer: tokopay | static | both (belum dipilih) */
+    post({action:'payment_config'}).then(function(c){
+      c=c.data||c;
+      if(c.mode==='static'){cq.style.display='none';b.className=cq.className;b.textContent='🚀 Buat QRIS Pembayaran';var h=document.createElement('div');h.className='text-center text-[11px] text-slate-400 mt-2';h.textContent='Pembayaran via '+(c.label||'QRIS')+' — aktif setelah admin memverifikasi mutasi.';b.parentNode.insertBefore(h,b.nextSibling)}
+      else if(c.mode==='tokopay'){b.style.display='none'}
+    }).catch(function(){});
     var box=document.createElement('div');box.id='alt-qris-box';box.className='hidden space-y-5 text-center';
     box.innerHTML='<div class="text-sm font-extrabold text-white">QRIS Cadangan</div><div class="bg-white p-3 rounded-2xl inline-block"><img id="alt-qr-img" alt="QRIS" class="w-56 h-56"></div>'+
      '<div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 max-w-sm mx-auto text-xs space-y-1.5"><div class="text-slate-400">Bayar <b>persis</b> sesuai nominal</div><div id="alt-amount" class="text-emerald-400 font-black text-2xl">Rp 0</div><div id="alt-note" class="text-[11px] text-slate-400"></div><div id="alt-count" class="text-[11px] text-amber-400 font-mono"></div></div>'+
@@ -1009,7 +1043,7 @@ window.MS_PALETTE=[
   function start(){
     var dev=$('input-device-id').value.trim().toUpperCase();if(!dev){toast('Masukkan Device ID terlebih dahulu.',false);return}
     var b=$('btn-qris-alt');b.disabled=true;b.textContent='Membuat QRIS...';
-    post({action:'qris_create',device_id:dev,paket_hari:_selectedHari}).then(function(d){
+    post({action:'qris_create',device_id:dev,paket_hari:_selectedHari,promo_code:(typeof _appliedPromo!=='undefined'&&_appliedPromo)||undefined}).then(function(d){
       alt={ref:d.ref,amount:d.amount,exp:new Date(d.expires_at).getTime(),dev:dev};
       var q=qrcode(0,'M');q.addData(d.payload);q.make();$('alt-qr-img').src=q.createDataURL(8,2);
       $('alt-amount').textContent=rp(d.amount);$('alt-note').textContent='Nominal sudah termasuk kode unik agar mudah dicocokkan.';

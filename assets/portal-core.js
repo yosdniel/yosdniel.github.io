@@ -54,7 +54,7 @@ P.render=async()=>{if(!P.user)return;let id=(location.hash.replace('#/','')||'ov
 P._tk=0;
 /* pages are expected to check `P._tk` is unchanged before touching DOM after awaits */
 P.stale=t=>t!==P._tk;
-function buildShell(){const items=P.nav.filter(n=>!n.role||n.role());let g='',html='';items.forEach(n=>{if(n.group!==g){g=n.group;html+='<div class="nav-g">'+h(g)+'</div>'}html+=`<button class="nav" data-p="${n.id}"><span>${n.icon}</span>${h(n.label)}<span class="bd hide" id="bd-${n.id}"></span></button>`});
+function buildShell(){const gOrder=[];P.nav.forEach(n=>{if(!gOrder.includes(n.group))gOrder.push(n.group)});const items=P.nav.filter(n=>!n.role||n.role()).map((n,i)=>[n,i]).sort((a,b)=>gOrder.indexOf(a[0].group)-gOrder.indexOf(b[0].group)||a[1]-b[1]).map(x=>x[0]);let g='',html='';items.forEach(n=>{if(n.group!==g){g=n.group;html+='<div class="nav-g">'+h(g)+'</div>'}html+=`<button class="nav" data-p="${n.id}"><span>${n.icon}</span>${h(n.label)}<span class="bd hide" id="bd-${n.id}"></span></button>`});
  $('#nav').innerHTML=html;const tabs=P.isAdmin()?[['overview','🏠','Beranda'],['clients','👥','Klien'],['qris','🧾','QRIS'],['more','☰','Menu']]:[['overview','🏠','Beranda'],['services','🔑','Layanan'],['backup','☁️','Backup'],['more','☰','Menu']];
  $('#tabs').innerHTML=tabs.map(t=>`<button data-p="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('');
  const u=P.user;$('#uname').textContent=u.username;$('#urole').textContent=({developer:'Developer',admin:'Admin',user:'Pengguna'})[u.role]||u.role;setAv($('#uav'))}

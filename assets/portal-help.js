@@ -14,7 +14,7 @@ const FAQ0=[
 ['Bagaimana memulihkan data dari backup cloud?','Buka Backup Cloud, pilih versi, lalu Pulihkan. Setiap backup menyimpan beberapa versi.'],
 ['Lupa password.','Di halaman login pilih "Lupa password", masukkan email, dan ikuti kode OTP yang dikirim.'],
 ['Apakah data saya aman?','Data KPM disimpan terenkripsi di perangkat. Backup cloud hanya dapat diakses akun Anda.']];
-const FAQ=(P.FAQ&&P.FAQ.length?P.FAQ:FAQ0);
+const FAQ=(P.FAQ&&P.FAQ.length?P.FAQ:FAQ0);P.FAQ=FAQ;
 const ago=P.ago;
 const link=(s)=>'mailto:'+MAIL+'?subject='+encodeURIComponent(s||'Bantuan MindHUB')+'&body='+encodeURIComponent('Username: @'+(P.user&&P.user.username||'')+'\n\nJelaskan masalah Anda:\n');
 
@@ -39,10 +39,25 @@ async function openTicket(id,staff){
       else if(x==='closeadm'){if(!sure){sure=true;return}sure=false;await P.capi('ticket_set_status',{id,status:'closed'});P.toast('Tiket ditutup','ok')}
       else if(x==='reopen'){await P.capi('ticket_set_status',{id,status:'open'});P.toast('Tiket dibuka ulang','ok')}
     })));
+    if(staff&&!closed)staffTools(m,t,id,d,paint);
     const box=$('#tk-msgs',m);if(box)box.scrollTop=box.scrollHeight;
   };
   await paint();
   timer=setInterval(()=>{if(!$('#ov')){clearInterval(timer);return}if(document.activeElement&&document.activeElement.id==='tk-msg'&&document.activeElement.value)return;paint()},30000);
+}
+async function staffTools(m,t,id,d,paint){
+  const ta=$('#tk-msg',m);if(!ta)return;
+  const bar=document.createElement('div');bar.className='row';bar.style.cssText='gap:6px;flex-wrap:wrap;margin:8px 0';
+  const sla=t.sla;
+  bar.innerHTML=`<select class="in" id="tk-can" style="width:auto;max-width:170px"><option value="">💬 Balasan cepat…</option></select><button class="btn g s" id="tk-ai2">✨ Draf AI</button><button class="btn g s" id="tk-as">${t.assigned_to?'👤 '+h(t.assigned_to):'🙋 Tangani'}</button><button class="btn g s" id="tk-mg">🔗 Gabung</button>${sla?`<span class="pill ${sla.breach?'er':''}">SLA ${sla.breach?'terlewat':'sisa '+h(String(sla.hours_left))+' jam'}</span>`:''}`;
+  ta.parentNode.insertBefore(bar,ta);
+  let can=[];try{can=(await P.capi('canned_list')).replies||[]}catch(e){}
+  const sel=$('#tk-can',bar);can.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.title;sel.appendChild(o)});
+  sel.onchange=()=>{const c=can.find(x=>String(x.id)===sel.value);if(c)ta.value=(ta.value?ta.value+'\n':'')+c.body.replace(/\{nama\}/g,t.username||'')};
+  $('#tk-ai2',bar).onclick=e=>P.busy(e.target,()=>P.try(async()=>{const msgs=(d.messages||[]).filter(x=>!x.internal).slice(-6).map(x=>(x.author_role==='admin'?'Admin: ':'Pengguna: ')+x.body).join('\n');
+    const r=await P.askAI('Tulis draf balasan dukungan yang sopan, singkat, dan jelas dalam bahasa Indonesia untuk tiket ini. Jangan menjanjikan hal yang tidak pasti. Hanya tulis isi balasan.\nJudul: '+t.subject+'\n'+msgs);ta.value=typeof r==='string'?r:(r&&r.text)||'';P.toast('Draf AI siap — periksa sebelum kirim','ok')}));
+  $('#tk-as',bar).onclick=e=>P.busy(e.target,()=>P.try(async()=>{await P.capi('ticket_assign',{id,to:t.assigned_to?'':P.user.username});P.toast('Diperbarui','ok');paint()}));
+  $('#tk-mg',bar).onclick=e=>P.busy(e.target,()=>P.try(async()=>{const c=prompt('Gabungkan tiket ini ke kode tiket (mis. TKT-XXXXXX):');if(!c)return;const l=await P.capi('admin_ticket_list',{q:c.trim()});const x=(l.tickets||[]).find(z=>z.code.toLowerCase()===c.trim().toLowerCase());if(!x)throw new Error('Tiket tujuan tidak ditemukan');await P.capi('ticket_merge',{id,into:x.id});P.toast('Tiket digabung','ok');P.closeModal()}));
 }
 P.openTicket=openTicket;
 
@@ -70,11 +85,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)startPing(
 setInterval(startPing,5000);
 R('tickets',{title:'Tiket Bantuan',role:isA,async render(pg,tk){
   const flt=P._tkf||'active';
-  const d=await P.capi('admin_ticket_list',{status:flt==='all'?undefined:flt});if(P.stale(tk))return;
+  const d=await P.capi('admin_ticket_list',flt==='mine'?{mine:true,status:'active'}:{status:flt==='all'?undefined:flt});if(P.stale(tk))return;
   const S=d.stats||{},T=d.tickets||[];
   pg.innerHTML=`<div class="grid g3 keep" style="margin-bottom:14px"><div class="card stat"><small>Terbuka</small><b>${S.open||0}</b></div><div class="card stat"><small>Diproses / menunggu</small><b>${(S.in_progress||0)+(S.waiting_user||0)}</b></div><div class="card stat"><small>Respons pertama</small><b>${d.avg_first_response_min==null?'-':d.avg_first_response_min+' mnt'}</b></div></div>
-  <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h3 style="margin:0">🎫 Antrean tiket${d.avg_rating?` · ⭐ ${d.avg_rating}`:''}</h3><select class="in" id="tf" style="width:auto">${[['active','Aktif'],['open','Terbuka'],['in_progress','Diproses'],['waiting_user','Menunggu pengguna'],['resolved','Selesai'],['closed','Ditutup'],['all','Semua']].map(x=>`<option value="${x[0]}" ${x[0]===flt?'selected':''}>${x[1]}</option>`).join('')}</select></div>
-  ${T.length?T.map(t=>`<div class="li" data-tk="${t.id}" style="cursor:pointer"><div style="flex:1"><b>${h(t.subject)}</b><div class="mu"><span class="mono">${h(t.code)}</span> · @${h(t.username)} · ${h(CAT[t.category]||t.category)}${t.priority==='tinggi'?' · 🔥 tinggi':''} · ${h(ago(t.updated_at))}</div></div>${pill(t.status)}</div>`).join(''):'<div class="empty">Tidak ada tiket.</div>'}</div>`;
+  <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h3 style="margin:0">🎫 Antrean tiket${d.avg_rating?` · ⭐ ${d.avg_rating}`:''}</h3><select class="in" id="tf" style="width:auto">${[['active','Aktif'],['mine','Tiket saya'],['open','Terbuka'],['in_progress','Diproses'],['waiting_user','Menunggu pengguna'],['resolved','Selesai'],['closed','Ditutup'],['all','Semua']].map(x=>`<option value="${x[0]}" ${x[0]===flt?'selected':''}>${x[1]}</option>`).join('')}</select></div>
+  ${T.length?T.map(t=>`<div class="li" data-tk="${t.id}" style="cursor:pointer"><div style="flex:1"><b>${h(t.subject)}</b><div class="mu"><span class="mono">${h(t.code)}</span> · @${h(t.username)} · ${h(CAT[t.category]||t.category)}${t.priority==='tinggi'?' · 🔥 tinggi':''} · ${h(ago(t.updated_at))}</div></div>${t.sla&&t.sla.state!=='ok'?`<span class="pill er">SLA ${t.sla.state==='breach'?'terlewat':'hampir'}</span>`:''}${t.assigned_to?`<span class="pill">@${h(t.assigned_to)}</span>`:''}${pill(t.status)}</div>`).join(''):'<div class="empty">Tidak ada tiket.</div>'}</div>`;
   $('#tf',pg).onchange=e=>{P._tkf=e.target.value;P.render()};
   pg.querySelectorAll('[data-tk]').forEach(el=>el.onclick=()=>openTicket(el.dataset.tk,true));
 }});

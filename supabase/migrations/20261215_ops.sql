@@ -18,3 +18,6 @@ alter table public.app_settings enable row level security;
 alter table public.canned_replies enable row level security;
 alter table public.promo_codes enable row level security;
 alter table public.client_errors enable row level security;
+
+-- Foto profil
+alter table if exists public.user_accounts add column if not exists avatar_url text;

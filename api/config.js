@@ -586,10 +586,15 @@ async function aDeviceHistory(req, body, sb, auth) {
 // ---------- AVATAR & RELEASE (menggantikan akses anon langsung dari browser) ----------
 async function aUpdateAvatar(req, body, sb, auth) {
   const img = String(body.avatar || body.avatar_url || '');
+  if (img === '') {
+    const { error: e0 } = await sb.from('user_accounts').update({ avatar_url: null }).eq('id', auth.sub);
+    if (e0) throw new ApiError(500, 'DB_ERROR', 'Gagal menghapus avatar: ' + String(e0.message || '').slice(0, 120));
+    return { status: 200, body: { success: true, message: 'Avatar dihapus.' } };
+  }
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(img)) throw new ApiError(400, 'VALIDATION', 'Format gambar tidak valid.');
   if (img.length > 400 * 1024) throw new ApiError(413, 'TOO_LARGE', 'Ukuran gambar terlalu besar (maks ~300 KB).');
   const { error } = await sb.from('user_accounts').update({ avatar_url: img }).eq('id', auth.sub);
-  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan avatar.');
+  if (error) throw new ApiError(500, 'DB_ERROR', /avatar_url/.test(String(error.message || '')) ? 'Kolom avatar_url belum ada di database. Jalankan migrasi 20261215_ops.sql.' : 'Gagal menyimpan avatar: ' + String(error.message || '').slice(0, 120));
   return { status: 200, body: { success: true, message: 'Avatar tersimpan.' } };
 }
 

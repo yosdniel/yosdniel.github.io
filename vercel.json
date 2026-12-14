@@ -1,7 +1,12 @@
 {
   "version": 2,
   "cleanUrls": true,
-  "crons": [{ "path": "/api/cron-autopilot", "schedule": "0 23 * * *" }],
+  "crons": [
+    {
+      "path": "/api/cron-autopilot",
+      "schedule": "0 23 * * *"
+    }
+  ],
   "trailingSlash": false,
   "headers": [
     {
@@ -46,6 +51,12 @@
           "value": "Content-Type, Authorization"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/user/:path*",
+      "destination": "/user/index.html"
     }
   ]
 }

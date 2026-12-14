@@ -49,8 +49,10 @@ P.chart=(cv,labels,series,opt)=>{opt=opt||{};const dpr=devicePixelRatio||1,w=cv.
  else{const k=series.length,bw=Math.max(2,Math.min(26,step/(k+.6)));series.forEach((s,si)=>{c.fillStyle=s.c;s.v.forEach((v,i)=>{const bh=ih*v/mx,x=pad.l+step*i+step/2-bw*k/2+si*bw,y=pad.t+ih-bh;c.beginPath();c.roundRect?c.roundRect(x,y,bw-1,bh,3):c.rect(x,y,bw-1,bh);c.fill()})})}};
 /* shell */
 P.register=(id,def)=>{P.pages[id]=def};
-P.go=id=>{if(location.hash==='#/'+id)P.render();else location.hash='#/'+id};
-P.render=async()=>{if(!P.user)return;let id=(location.hash.replace('#/','')||'overview').split('?')[0];let def=P.pages[id];if(!def||(def.role&&!def.role())){id='overview';def=P.pages.overview}P.cur=id;P.$$('.nav,#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));$('#top h1').textContent=def.title;document.title=def.title+' · MindHUB';const pg=$('#page');pg.innerHTML='<div class="grid"><div class="skel"></div><div class="skel"></div></div>';window.scrollTo(0,0);const tk=++P._tk;try{await def.render(pg,tk)}catch(e){if(tk===P._tk)pg.innerHTML='<div class="card"><div class="note er">'+h(e.message||'Gagal memuat halaman.')+'</div><div style="margin-top:12px"><button class="btn g s" onclick="P.render()">Coba lagi</button></div></div>'}};
+/* Routing berbasis path: /user/overview (tautan lama /user#/overview otomatis dialihkan) */
+P.path=()=>{if(/^#\//.test(location.hash)){const x=location.hash.slice(2);history.replaceState(null,'','/user/'+x)}return (location.pathname.replace(/^\/user\/?/,'').split('/')[0]||'').split('?')[0]};
+P.go=id=>{if(P.path()===id)P.render();else{history.pushState(null,'','/user/'+id);P.render()}};
+P.render=async()=>{if(!P.user)return;let id=P.path()||'overview';let def=P.pages[id];if(!def||(def.role&&!def.role())){id='overview';def=P.pages.overview}P.cur=id;P.$$('.nav,#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));$('#top h1').textContent=def.title;document.title=def.title+' · MindHUB';const pg=$('#page');pg.innerHTML='<div class="grid"><div class="skel"></div><div class="skel"></div></div>';window.scrollTo(0,0);const tk=++P._tk;try{await def.render(pg,tk)}catch(e){if(tk===P._tk)pg.innerHTML='<div class="card"><div class="note er">'+h(e.message||'Gagal memuat halaman.')+'</div><div style="margin-top:12px"><button class="btn g s" onclick="P.render()">Coba lagi</button></div></div>'}};
 P._tk=0;
 /* pages are expected to check `P._tk` is unchanged before touching DOM after awaits */
 P.stale=t=>t!==P._tk;
@@ -140,7 +142,7 @@ function palette(){
 P.loadBell=async()=>{try{const d=await P.capi('notifications');P.notes=d.notifications||[];const seen=Number(store.get('ms_nseen')||0);const unread=P.notes.filter(n=>new Date(n.at||0).getTime()>seen||n.level==='danger').length;const b=$('#bdot');b.textContent=unread;b.classList.toggle('hide',!unread)}catch(e){}};
 function toggleBell(){const b=$('#bell');if(!b.classList.contains('hide')){b.classList.add('hide');return}const L=P.notes||[];b.innerHTML='<div class="row" style="margin-bottom:8px"><b>Notifikasi</b><span class="sp"></span><button class="btn g s" id="bell-read">Tandai dibaca</button></div>'+(L.length?L.map((n,i)=>`<button class="nt ${h(n.level)}" data-ni="${i}"><b>${h(n.title)}</b><span>${h(n.text||n.body)}</span></button>`).join(''):'<div class="empty">Tidak ada notifikasi 🎉</div>');b.classList.remove('hide');b.onclick=e=>{if(e.target.closest('#bell-read')){store.set('ms_nseen',String(Date.now()),true);$('#bdot').classList.add('hide');b.classList.add('hide');return}const n=e.target.closest('.nt');if(n){const x=L[+n.dataset.ni];b.classList.add('hide');if(x&&(x.view||x.link)&&P.pages[x.view||x.link]&&(!P.pages[x.view||x.link].role||P.pages[x.view||x.link].role()))P.go(x.view||x.link)}}}
 /* start / stop */
-function showApp(){$('#auth').classList.add('hide');$('#app').classList.remove('hide');buildShell();P.loadBell();setInterval(P.loadBell,300000);if(!location.hash)location.hash='#/overview';P.render()}
+function showApp(){$('#auth').classList.add('hide');$('#app').classList.remove('hide');buildShell();P.loadBell();setInterval(P.loadBell,300000);if(!P.path())history.replaceState(null,'','/user/overview');P.render()}
 P.logout=async quiet=>{const t=P.tok;if(t&&!quiet)try{await fetch(CAPI,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({action:'logout'})})}catch(e){}store.del('mindhub_tk');store.del('mindhub_rt');P.tok='';P.user=null;P.cache={};location.hash='';$('#app').classList.add('hide');$('#auth').classList.remove('hide');P.authTab('login');if(quiet)P.toast('Sesi berakhir. Silakan login lagi.','er')};
 /* auth UI */
 let emailPending='';
@@ -163,7 +165,7 @@ function bindShell(){
  document.addEventListener('click',e=>{if(!e.target.closest('#bell')&&!e.target.closest('#btn-bell'))$('#bell').classList.add('hide')});
  $('#btn-pal').addEventListener('click',palette);$('#btn-out').addEventListener('click',()=>P.logout());
  $('#uchip').addEventListener('click',()=>P.go('profile'));
- addEventListener('hashchange',()=>{if(P.user)P.render()});
+ addEventListener('popstate',()=>{if(P.user)P.render()});addEventListener('hashchange',()=>{if(P.user)P.render()});
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&P.user){e.preventDefault();palette()}if(e.key==='Escape')P.closeModal()});
 }
 P.start=async()=>{bindAuth();bindShell();const u=new URLSearchParams(location.search);if(u.get('reset')){$('#rs-email').value=u.get('email')||'';P.authTab('reset')}

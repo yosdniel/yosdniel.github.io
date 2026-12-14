@@ -307,7 +307,7 @@ r=await call('POST',{action:'admin_device_limit_set',user_id:NID,tier:'keluarga'
 r=await call('POST',{action:'admin_device_limit_set',user_id:NID,tier:'keluarga',max_devices:5,note:'Paket Keluarga'},tokD);ok('device limit keluarga diset 5',r.success&&r.max_devices===5&&r.tier==='keluarga');
 r=await call('POST',{action:'me'},tok3);ok('me tampilkan max_devices=5',r.success&&r.user.max_devices===5&&r.user.device_tier==='keluarga');
 r=await call('POST',{action:'admin_device_limits_get'},tokD);ok('admin_device_limits_get muat baru2',r.success&&r.limits.some(l=>l.username==='baru2'&&l.max_devices===5));
-r=await call('POST',{action:'admin_user_search',q:'baru2'},tok2);ok('user_search muat max_devices',r.success&&r.results[0].user.max_devices===5);
+r=await call('POST',{action:'admin_user_search',q:'baru2'},tok2);ok('user_search muat max_devices',r.success&&(r.results.find(x=>x.user.username==='baru2')||{user:{}}).user.max_devices===5);
 for(const dv of ['DEVFAM01','DEVFAM02','DEVFAM03','DEVFAM04']){await call('POST',{action:'link_device',device_id:dv},tok3);}
 r=await call('POST',{action:'list_devices'},tok3);ok('keluarga bisa tautkan 5 perangkat',r.success&&r.devices.length===5&&r.max_devices===5);
 r=await call('POST',{action:'link_device',device_id:'DEVFAM05'},tok3);ok('batas 5 device keluarga ditolak',r.status===400&&r.code==='DEVICE_LIMIT');
@@ -322,4 +322,5 @@ r=await call('POST',{action:'device_history'},tok3);ok('device_history muat devi
 const otherSess=r.sessions.find(s=>!s.is_current&&s.state==='active');
 r=await call('POST',{action:'revoke_session',session_id:otherSess.id},tok3);ok('revoke_session keluarkan sesi lain',r.success&&!r.revoked_current);
 r=await call('POST',{action:'me'},tok3b);ok('token sesi yg dikeluarkan ditolak 401',r.status===401&&r.code==='SESSION_REVOKED');
+r=await call('POST',{action:'update_avatar',avatar:''},tok3);ok('hapus avatar (kosong) ok',r.success);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

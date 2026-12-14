@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.9.0
+// @version      3.9.1
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -3061,13 +3061,73 @@
   }
   window.__msTiket = tampilkanModalTiket;
 
-  /* Banner pemeliharaan (opsional, dari developer) */
-  setTimeout(() => {
-    try {
-      GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), headers: { 'Content-Type': 'application/json' }, data: JSON.stringify({ action: 'app_notice' }), timeout: 8000,
-        onload: (r) => { try { const m = (JSON.parse(r.responseText) || {}).maintenance; if (m && m.text && m.active !== false && !document.getElementById('ms-maint')) { const b = document.createElement('div'); b.id = 'ms-maint'; b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483000;background:#b45309;color:#fff;padding:6px 12px;font:600 12px sans-serif;text-align:center'; b.textContent = '🛠️ ' + m.text; bantuAppendKeBody(b); setTimeout(() => b.remove(), 20000); } } catch (e) {} }, onerror() {} });
-    } catch (e) {}
-  }, 4000);
+  /* ===== MODE PEMELIHARAAN (dikendalikan developer lewat portal) ===== */
+  let msMaintStaff = false, msMaintTimer = null, msMaintTick = null;
+  function msMaintHapus() {
+    ['ms-maint-modal', 'ms-maint'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
+    clearInterval(msMaintTick); msMaintTick = null; document.documentElement.style.overflow = '';
+  }
+  function msMaintModal(m) {
+    { const ex = document.getElementById('ms-maint-modal'); if (ex) { const t = document.getElementById('ms-mm-text'); if (t) t.textContent = m.text; if (ex.nextSibling) (document.body || document.documentElement).appendChild(ex); return; } }
+    const E = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ov = document.createElement('div'); ov.id = 'ms-maint-modal';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(900px 500px at 20% 10%,rgba(99,102,241,.35),transparent 60%),radial-gradient(700px 500px at 90% 90%,rgba(6,182,212,.28),transparent 60%),rgba(8,10,24,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;';
+    ov.innerHTML = `<style>@keyframes msmSpin{to{transform:rotate(360deg)}}@keyframes msmSpinR{to{transform:rotate(-360deg)}}@keyframes msmSheen{0%{background-position:-200% 0}100%{background-position:200% 0}}@keyframes msmIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){#ms-maint-modal *{animation:none!important}}#ms-mm-card{animation:msmIn .45s ease both}#ms-maint-modal button{min-height:48px}</style>
+      <div id="ms-mm-card" role="alertdialog" aria-modal="true" aria-labelledby="ms-mm-title" style="width:min(440px,100%);text-align:center;padding:30px 24px 22px;border-radius:26px;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2);">
+        <div style="position:relative;width:96px;height:96px;margin:0 auto 18px;">
+          <svg viewBox="0 0 24 24" width="96" height="96" style="position:absolute;inset:0;animation:msmSpin 9s linear infinite;filter:drop-shadow(0 6px 18px rgba(99,102,241,.7))"><path fill="#818cf8" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+          <svg viewBox="0 0 24 24" width="44" height="44" style="position:absolute;right:-10px;bottom:-6px;animation:msmSpinR 6s linear infinite;filter:drop-shadow(0 4px 12px rgba(6,182,212,.7))"><path fill="#22d3ee" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
+        </div>
+        <div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.08em;background:rgba(251,191,36,.18);color:#fcd34d;border:1px solid rgba(251,191,36,.35);">🛠️ PEMELIHARAAN SISTEM</div>
+        <h2 id="ms-mm-title" style="margin:14px 0 8px;font-size:24px;line-height:1.25;font-weight:800;">${E(m.title || 'Sedang Pemeliharaan')}</h2>
+        <p id="ms-mm-text" style="margin:0 0 16px;font-size:14px;line-height:1.6;color:rgba(255,255,255,.8);">${E(m.text)}</p>
+        <div id="ms-mm-eta" style="display:none;margin:0 auto 16px;padding:12px 14px;border-radius:16px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);">
+          <div style="font-size:11px;letter-spacing:.06em;color:rgba(255,255,255,.55);margin-bottom:4px;">ESTIMASI SELESAI</div>
+          <div id="ms-mm-cd" style="font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.04em;"></div>
+          <div id="ms-mm-at" style="font-size:12px;color:rgba(255,255,255,.55);margin-top:2px;"></div>
+        </div>
+        <div style="height:6px;border-radius:99px;margin:0 0 18px;background:linear-gradient(90deg,rgba(255,255,255,.08) 25%,rgba(129,140,248,.9) 50%,rgba(255,255,255,.08) 75%);background-size:200% 100%;animation:msmSheen 2.2s linear infinite;"></div>
+        <button id="ms-mm-recheck" type="button" style="width:100%;padding:12px 18px;border:0;border-radius:14px;font-weight:800;font-size:14px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#6366f1,#06b6d4);box-shadow:0 10px 28px rgba(99,102,241,.45);">🔄 Cek Status Sekarang</button>
+        <div id="ms-mm-msg" style="min-height:18px;margin-top:10px;font-size:12px;color:rgba(255,255,255,.6);"></div>
+        <button id="ms-mm-staff" type="button" style="margin-top:4px;width:100%;border:1px solid rgba(255,255,255,.16);background:transparent;color:rgba(255,255,255,.75);border-radius:14px;font-weight:700;font-size:12.5px;cursor:pointer;">🔑 Masuk sebagai Admin / Developer</button>
+        <div style="margin-top:14px;font-size:11px;color:rgba(255,255,255,.4);">Mindspace Studio · Data Anda aman dan tidak terpengaruh.</div>
+      </div>`;
+    (document.body || document.documentElement).appendChild(ov);
+    document.documentElement.style.overflow = 'hidden';
+    const eta = ov.querySelector('#ms-mm-eta'), cd = ov.querySelector('#ms-mm-cd');
+    if (m.to) {
+      const t = new Date(m.to).getTime();
+      eta.style.display = 'block';
+      ov.querySelector('#ms-mm-at').textContent = new Date(t).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB';
+      const tick = () => { const d = Math.max(0, Math.floor((t - Date.now()) / 1000)), p = (n) => String(n).padStart(2, '0'); cd.textContent = d ? `${p(Math.floor(d / 3600))}:${p(Math.floor(d % 3600 / 60))}:${p(d % 60)}` : 'Segera selesai…'; if (!d) msMaintCek(); };
+      tick(); msMaintTick = setInterval(tick, 1000);
+    }
+    ov.querySelector('#ms-mm-recheck').onclick = async () => { const msg = ov.querySelector('#ms-mm-msg'); msg.textContent = 'Memeriksa…'; const ok = await msMaintCek(); const e2 = document.getElementById('ms-mm-msg'); if (e2) e2.textContent = ok === false ? 'Belum bisa terhubung. Coba lagi sebentar.' : 'Masih dalam pemeliharaan.'; };
+    ov.querySelector('#ms-mm-staff').onclick = () => { msMaintStaff = true; msMaintHapus(); try { tampilkanToast('Silakan login. Hanya admin/developer yang dapat masuk saat pemeliharaan.', 'info'); } catch (e) {} };
+  }
+  function msMaintCek() {
+    return new Promise((resolve) => {
+      try {
+        const token = dapatkanAuthToken(), headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), headers, data: JSON.stringify({ action: 'app_notice' }), timeout: 8000,
+          onload: (r) => {
+            try {
+              const j = JSON.parse(r.responseText) || {}, m = j.maintenance;
+              if (token && j.exempt) msMaintStaff = true;
+              if (m && m.block && !j.exempt && !(msMaintStaff && !token)) { msMaintModal(m); resolve(true); return; }
+              const had = document.getElementById('ms-maint-modal'); if (had) msMaintHapus();
+              const old = document.getElementById('ms-maint');
+              if (m && m.text && m.active !== false) {
+                if (!old) { const b = document.createElement('div'); b.id = 'ms-maint'; b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483000;background:linear-gradient(90deg,#b45309,#d97706);color:#fff;padding:7px 12px;font:600 12px system-ui,sans-serif;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.3)'; b.textContent = '🛠️ ' + (m.block ? 'Mode pemeliharaan (akses admin) — ' : '') + m.text; bantuAppendKeBody(b); }
+              } else if (old) old.remove();
+              resolve(false);
+            } catch (e) { resolve(null); }
+          }, onerror() { resolve(null); }, ontimeout() { resolve(null); } });
+      } catch (e) { resolve(null); }
+    });
+  }
+  setTimeout(() => { msMaintCek(); msMaintTimer = setInterval(msMaintCek, 60000); }, 2500);
 
   function tampilkanModalKesehatan() {
     const overlay = buatOverlayModal('sipgn-health-modal');

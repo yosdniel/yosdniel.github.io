@@ -4,7 +4,7 @@
  * Migrasi: supabase/migrations/20261215_ops.sql
  */
 import crypto from 'node:crypto';
-import { ApiError, MAX_DEVICES_PER_ACCOUNT, cleanStr, clientIp, normalizeDeviceIds } from './core.js';
+import { ApiError, MAX_DEVICES_PER_ACCOUNT, cleanStr, clientIp, normalizeDeviceIds, authenticate } from './core.js';
 import { requireRole, auditLog, getSetting, setSetting, needPerm, flagOn, qrisEntries, paymentActive, qrisStaticToDynamic, ADMIN_PERMS, refCfg } from './features.js';
 import { sendMail } from './mail.js';
 
@@ -59,17 +59,30 @@ export async function devPaymentSelect(req, body, sb, auth) {
 }
 
 /* ===================== NOTICE publik: pemeliharaan + flag ===================== */
+/* Status pemeliharaan: aktif bila on && sekarang di dalam [from, to]. block = blokir penuh (modal userscript + 503 login/AI) kecuali admin/developer. */
+export function maintenanceView(m, now = Date.now()) {
+  if (!m || !m.on || !m.text) return null;
+  const from = m.from ? new Date(m.from).getTime() : 0, to = m.to ? new Date(m.to).getTime() : Infinity;
+  if (now > to) return null;
+  const active = now >= from;
+  return { title: String(m.title || 'Sedang Pemeliharaan').slice(0, 80), text: String(m.text).slice(0, 300), from: m.from || null, to: m.to || null, active, block: !!m.block && active };
+}
+export async function assertNotMaintenance(sb, role) {
+  const v = maintenanceView(await getSetting(sb, 'maintenance', null));
+  if (v && v.block && !staff.includes(String(role || 'user').toLowerCase())) {
+    throw new ApiError(503, 'MAINTENANCE', v.text, { maintenance: v });
+  }
+}
 export async function appNotice(req, body, sb) {
-  const m = await getSetting(sb, 'maintenance', null), now = Date.now();
-  let maintenance = null;
-  if (m && m.on && m.text) {
-    const from = m.from ? new Date(m.from).getTime() : 0, to = m.to ? new Date(m.to).getTime() : Infinity;
-    if (now <= to) maintenance = { text: String(m.text).slice(0, 300), from: m.from || null, to: m.to || null, active: now >= from };
+  const maintenance = maintenanceView(await getSetting(sb, 'maintenance', null));
+  let exempt = false;
+  if (maintenance && maintenance.block) {
+    try { const a = await authenticate(req, body, sb); const { data: u } = await sb.from('user_accounts').select('role').eq('id', a.sub).maybeSingle(); exempt = staff.includes(String((u && u.role) || a.role || '').toLowerCase()); } catch { /* tanpa token = pengguna biasa */ }
   }
   const defs = await getSetting(sb, 'flags', {}), seed = normDev(body.device_id) || clientIp(req);
   const flags = {};
   for (const k of Object.keys(defs)) flags[k] = await flagOn(sb, k, seed + k);
-  return ok({ maintenance, flags });
+  return ok({ maintenance, exempt, flags });
 }
 export async function adminFlagsGet(req, body, sb, auth) {
   await requireRole(sb, auth, ['developer']);
@@ -88,7 +101,7 @@ export async function adminFlagSet(req, body, sb, auth) {
 }
 export async function adminMaintenanceSet(req, body, sb, auth) {
   const user = await requireRole(sb, auth, staff); await needPerm(sb, user, 'broadcast');
-  const v = { on: !!body.on, text: cleanStr(body.text, 300), from: body.from ? new Date(body.from).toISOString() : null, to: body.to ? new Date(body.to).toISOString() : null };
+  const v = { on: !!body.on, block: !!body.block, title: cleanStr(body.title, 80), text: cleanStr(body.text, 300), from: body.from ? new Date(body.from).toISOString() : null, to: body.to ? new Date(body.to).toISOString() : null };
   if (v.on && !v.text) throw new ApiError(400, 'VALIDATION', 'Isi teks banner.');
   await setSetting(sb, 'maintenance', v, user.username);
   await auditLog(sb, req, user, 'maintenance_set', v.on ? 'on' : 'off', v);

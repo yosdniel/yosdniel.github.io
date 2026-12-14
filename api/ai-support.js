@@ -464,6 +464,19 @@ export default async function handler(req, res) {
       });
     }
 
+    try { /* pemeliharaan: blokir AI untuk pengguna biasa (admin/developer dikecualikan) */
+      const k = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      const role = String(authCheck.payload?.role || 'user').toLowerCase();
+      if (k && role !== 'admin' && role !== 'developer') {
+        const mr = await fetch(`${SB_URL()}/rest/v1/app_settings?key=eq.maintenance&select=value&limit=1`, { headers: { apikey: k, Authorization: 'Bearer ' + k } });
+        const m = (mr.ok ? await mr.json() : [])?.[0]?.value;
+        const now = Date.now();
+        if (m && m.on && m.block && m.text && (!m.from || now >= new Date(m.from).getTime()) && (!m.to || now <= new Date(m.to).getTime())) {
+          return res.status(503).json({ success: false, code: 'MAINTENANCE', error: String(m.text).slice(0, 300) });
+        }
+      }
+    } catch (e) { /* gagal cek = jangan blokir */ }
+
     if (body.mode === 'summarize') return handleSummarize(req, res, body, authCheck, GEMINI_API_KEY, modelList);
     if (body.mode === 'agent') return handleAgent(req, res, body, authCheck, GEMINI_API_KEY, modelList);
 

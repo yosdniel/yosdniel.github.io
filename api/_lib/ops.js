@@ -397,3 +397,24 @@ export async function adminChurn(req, body, sb, auth) {
   });
   return ok({ users: rows.sort((a, b) => b.risk - a.risk).slice(0, 50) });
 }
+
+/* ===================== LISENSI TIM (batas perangkat) & RIWAYAT PERANGKAT ===================== */
+export async function adminDeviceLimitSet(req, body, sb, auth) {
+  const me = await requireRole(sb, auth, staff); await needPerm(sb, me, 'users');
+  const username = cleanStr(body.username, 40);
+  const { data: u } = username ? await sb.from('user_accounts').select('id,username').eq('username', username).maybeSingle() : { data: null };
+  if (!u) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
+  const max = Math.round(Number(body.max));
+  if (!(max >= 1 && max <= 50)) throw new ApiError(400, 'VALIDATION', 'Batas harus 1-50.');
+  await setSetting(sb, 'limit:' + u.id, { max }, me.username);
+  await auditLog(sb, req, me, 'device_limit_set', u.username, { max });
+  return ok({ message: `Batas perangkat @${u.username} menjadi ${max}.`, max });
+}
+export async function deviceHistory(req, body, sb, auth) {
+  const u = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const { data } = await sb.from('auth_activity').select('event,ip,user_agent,meta,created_at').eq('user_id', String(u.id))
+    .in('event', ['device_linked', 'device_unlinked', 'login']).order('created_at', { ascending: false }).limit(60);
+  const want = normDev(body.device_id);
+  const rows = (data || []).filter(x => x.event === 'login' ? !want : (!want || normDev(x.meta && x.meta.device_id) === want));
+  return ok({ history: rows.map(x => ({ event: x.event, device_id: (x.meta && x.meta.device_id) || null, ip: x.ip, ua: String(x.user_agent || '').slice(0, 80), at: x.created_at })) });
+}

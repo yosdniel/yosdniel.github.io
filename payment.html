@@ -1019,9 +1019,11 @@ window.MS_PALETTE=[
     /* Metode pembayaran dipilih developer: tokopay | static | both (belum dipilih) */
     post({action:'payment_config'}).then(function(c){
       c=c.data||c;
-      if(c.mode==='static'){cq.style.display='none';b.className=cq.className;b.textContent='🚀 Buat QRIS Pembayaran';var h=document.createElement('div');h.className='text-center text-[11px] text-slate-400 mt-2';h.textContent='Pembayaran via '+(c.label||'QRIS')+' — aktif setelah admin memverifikasi mutasi.';b.parentNode.insertBefore(h,b.nextSibling)}
+      if(c.mode==='static'){cq.style.display='none';b.className='w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-extrabold py-4 px-6 rounded-2xl text-sm sm:text-base text-center transition';b.style.marginTop='0';b.textContent='🚀 Buat QRIS Pembayaran';var h=document.createElement('div');h.className='text-center text-[11px] text-slate-400 mt-2';h.textContent='Pembayaran via '+(c.label||'QRIS')+' — aktif setelah admin memverifikasi mutasi.';b.parentNode.insertBefore(h,b.nextSibling)}
       else if(c.mode==='tokopay'){b.style.display='none'}
     }).catch(function(){});
+    /* tombol ini tidak boleh ikut terkunci oleh status tombol Tokopay; validasi dilakukan saat diklik */
+    b.style.pointerEvents='auto';b.style.position='relative';b.style.zIndex='2';
     var box=document.createElement('div');box.id='alt-qris-box';box.className='hidden space-y-5 text-center';
     box.innerHTML='<div class="text-sm font-extrabold text-white">QRIS Cadangan</div><div class="bg-white p-3 rounded-2xl inline-block"><img id="alt-qr-img" alt="QRIS" class="w-56 h-56"></div>'+
      '<div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 max-w-sm mx-auto text-xs space-y-1.5"><div class="text-slate-400">Bayar <b>persis</b> sesuai nominal</div><div id="alt-amount" class="text-emerald-400 font-black text-2xl">Rp 0</div><div id="alt-note" class="text-[11px] text-slate-400"></div><div id="alt-count" class="text-[11px] text-amber-400 font-mono"></div></div>'+

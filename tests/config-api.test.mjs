@@ -302,4 +302,9 @@ r=await call('POST',{action:'weekly_summary'},tok2);ok('weekly summary',r.succes
 r=await call('POST',{action:'release_info'},tok3);ok('release info',r.success&&Array.isArray(r.releases));
 r=await call('POST',{action:'admin_reconcile'},tok2);ok('reconcile',r.success&&r.summary);
 r=await call('POST',{action:'admin_churn'},tok2);ok('churn',r.success&&Array.isArray(r.users));
+r=await call('POST',{action:'admin_device_limit_set',username:'baru2',max:5},tok2);ok('batas perangkat per pengguna',r.success&&r.max===5);
+r=await call('POST',{action:'list_devices'},tok3);ok('list_devices pakai batas khusus',r.success&&r.max_devices===5);
+r=await call('POST',{action:'admin_device_limit_set',username:'baru2',max:99},tok2);ok('batas >50 ditolak',r.status===400);
+r=await call('POST',{action:'device_history'},tok3);ok('riwayat perangkat',r.success&&Array.isArray(r.history));
+r=await call('POST',{action:'update_avatar',avatar:''},tok3);ok('hapus avatar (kosong) ok',r.success);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

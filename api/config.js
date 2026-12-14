@@ -31,6 +31,13 @@ const GENERIC_SENT = 'Jika email terdaftar, kode telah dikirim.';
 // HELPER DATA
 // ============================================================
 const roleOf = u => String(u.role || 'user').toLowerCase();
+async function limitOf(sb, uid) {
+  try {
+    const { data } = await sb.from('app_settings').select('value').eq('key', 'limit:' + uid).maybeSingle();
+    const m = Number(data && data.value && data.value.max);
+    return m >= 1 ? Math.min(50, Math.floor(m)) : MAX_DEVICES_PER_ACCOUNT;
+  } catch { return MAX_DEVICES_PER_ACCOUNT; }
+}
 
 function publicUser(u, deviceIds) {
   return {
@@ -147,7 +154,7 @@ async function aLogin(req, body, sb) {
 
   let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id);
   let newDevice = false;
-  if (deviceId && V.deviceId(deviceId) && !deviceIds.includes(deviceId) && deviceIds.length < MAX_DEVICES_PER_ACCOUNT) {
+  if (deviceId && V.deviceId(deviceId) && !deviceIds.includes(deviceId) && deviceIds.length < await limitOf(sb, user.id)) {
     try {
       const lic = await claimLicense(sb, { deviceId, user, allowCreate: false });
       if (lic) { deviceIds = [...deviceIds, deviceId]; newDevice = true; }
@@ -314,7 +321,7 @@ async function buildDevices(sb, user, ids) {
 async function aListDevices(req, body, sb, auth) {
   const user = await getUserById(sb, auth.sub);
   const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
-  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: MAX_DEVICES_PER_ACCOUNT } };
+  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: await limitOf(sb, user.id) } };
 }
 
 async function aDeviceLabel(req, body, sb, auth) {
@@ -343,8 +350,9 @@ async function aDeviceBinding(req, body, sb, auth) {
     if (!ids.includes(deviceId)) throw new ApiError(400, 'DEVICE_NOT_FOUND', `Device ID ${deviceId} tidak terdaftar pada akun ini.`, { device_ids: ids });
     ids = ids.filter(i => i !== deviceId);
   } else if (!ids.includes(deviceId)) {
-    if (ids.length >= MAX_DEVICES_PER_ACCOUNT) {
-      throw new ApiError(400, 'DEVICE_LIMIT', `Batas maksimal ${MAX_DEVICES_PER_ACCOUNT} Device ID telah tercapai (${ids.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`, { device_ids: ids, max_devices: MAX_DEVICES_PER_ACCOUNT });
+    const maxDev = await limitOf(sb, user.id);
+    if (ids.length >= maxDev) {
+      throw new ApiError(400, 'DEVICE_LIMIT', `Batas maksimal ${maxDev} Device ID telah tercapai (${ids.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`, { device_ids: ids, max_devices: MAX_DEVICES_PER_ACCOUNT });
     }
     ids.push(deviceId);
   }
@@ -362,9 +370,9 @@ async function aDeviceBinding(req, body, sb, auth) {
 
   return { status: 200, body: {
     success: true,
-    message: `Device ID ${deviceId} berhasil ${isUnlink ? 'dilepas' : 'ditautkan'} (${ids.length}/${MAX_DEVICES_PER_ACCOUNT} slot terpakai).`,
+    message: `Device ID ${deviceId} berhasil ${isUnlink ? 'dilepas' : 'ditautkan'} (${ids.length}/${await limitOf(sb, user.id)} slot terpakai).`,
     device_id: deviceId, device_ids: ids, is_linked: !isUnlink, user_id: isUnlink ? null : user.id,
-    max_devices: MAX_DEVICES_PER_ACCOUNT, user: updated, license
+    max_devices: await limitOf(sb, user.id), user: updated, license
   } };
 }
 
@@ -456,10 +464,15 @@ async function aActivity(req, body, sb, auth) {
 // ---------- AVATAR & RELEASE (menggantikan akses anon langsung dari browser) ----------
 async function aUpdateAvatar(req, body, sb, auth) {
   const img = String(body.avatar || body.avatar_url || '');
+  if (img === '') {
+    const { error: e0 } = await sb.from('user_accounts').update({ avatar_url: null }).eq('id', auth.sub);
+    if (e0) throw new ApiError(500, 'DB_ERROR', 'Gagal menghapus avatar: ' + String(e0.message || '').slice(0, 120));
+    return { status: 200, body: { success: true, message: 'Avatar dihapus.' } };
+  }
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(img)) throw new ApiError(400, 'VALIDATION', 'Format gambar tidak valid.');
   if (img.length > 400 * 1024) throw new ApiError(413, 'TOO_LARGE', 'Ukuran gambar terlalu besar (maks ~300 KB).');
   const { error } = await sb.from('user_accounts').update({ avatar_url: img }).eq('id', auth.sub);
-  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan avatar.');
+  if (error) throw new ApiError(500, 'DB_ERROR', /avatar_url/.test(String(error.message || '')) ? 'Kolom avatar_url belum ada di database. Jalankan migrasi 20261215_ops.sql.' : 'Gagal menyimpan avatar: ' + String(error.message || '').slice(0, 120));
   return { status: 200, body: { success: true, message: 'Avatar tersimpan.' } };
 }
 
@@ -518,7 +531,7 @@ const AUTH_ACTIONS = {
   admin_user_search: OPS.adminUserSearch, admin_promo_list: OPS.adminPromoList, admin_promo_save: OPS.adminPromoSave, admin_promo_delete: OPS.adminPromoDelete,
   admin_health: OPS.adminHealth, admin_error_groups: OPS.adminErrorGroups, admin_perms_list: OPS.adminPermsList, admin_perms_set: OPS.adminPermsSet,
   admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn, prefs_get: OPS.prefsGet, prefs_set: OPS.prefsSet, export_my_data: OPS.exportMyData,
-  referral_leaderboard: OPS.referralLeaderboard, weekly_summary: OPS.weeklySummary, release_info: OPS.releaseInfo,
+  admin_device_limit_set: OPS.adminDeviceLimitSet, device_history: OPS.deviceHistory, referral_leaderboard: OPS.referralLeaderboard, weekly_summary: OPS.weeklySummary, release_info: OPS.releaseInfo,
   ticket_assign: SUP.ticketAssign, ticket_merge: SUP.ticketMerge, canned_list: SUP.cannedList, canned_save: SUP.cannedSave, canned_delete: SUP.cannedDelete,
   support_status: SUP.supportStatus, ticket_create: SUP.ticketCreate, ticket_list: SUP.ticketList, ticket_get: SUP.ticketGet, ticket_reply: SUP.ticketReply, ticket_set_status: SUP.ticketSetStatus, admin_ticket_list: SUP.adminTicketList, admin_support_ping: SUP.adminSupportPing,
   admin_dashboard: F.adminDashboard, admin_audit: F.adminAudit, admin_qris_list: F.adminQrisList, admin_qris_confirm: F.adminQrisConfirm

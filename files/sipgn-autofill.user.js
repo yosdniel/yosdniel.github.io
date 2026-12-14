@@ -3061,82 +3061,6 @@
   }
   window.__msTiket = tampilkanModalTiket;
 
-  /* ===== ALAT PRO v3.9: checklist, jadwal besok, bermasalah, statistik, cari, tampilan ===== */
-  const PRO = {
-    get(k, d) { try { const v = localStorage.getItem('ms_pro_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem('ms_pro_' + k, JSON.stringify(v)); } catch (e) {} }
-  };
-  const PRO_CHECK = ['Porsi dihitung', 'Ompreng siap', 'Kurir & kendaraan siap', 'Berangkat'];
-  const proKey = (k) => `${k.sekolah || ''}|${k.ritase || ''}`;
-  function proSnapshot() {
-    const aktif = kpmAktifList(), tot = aktif.reduce((a, d) => a + hitungTotalPorsi(d), 0);
-    const st = PRO.get('stat', {}); st[hariIniWIB()] = { kpm: aktif.length, porsi: tot };
-    const ks = Object.keys(st).sort().slice(-60), out = {}; ks.forEach((x) => { out[x] = st[x]; }); PRO.set('stat', out);
-  }
-  function proBesok() {
-    const b = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-    return (Array.isArray(dataPenugasan) ? dataPenugasan : []).filter((d) => !sedangLibur(d, b)).map((d) => ({ sekolah: d.sekolah, ritase: d.ritase, batas: d.batasWaktu, porsi: hitungTotalPorsi(d), kurir: d.namaKurir, plat: d.platNomor })).concat([]).sort((a, c) => String(a.batas).localeCompare(String(c.batas)));
-  }
-  function proTeksBesok() {
-    const L = proBesok(), tgl = new Date(Date.now() + 864e5).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jakarta' });
-    return `Jadwal ${tgl}\n` + (L.length ? L.map((x, i) => `${i + 1}. ${x.sekolah} — ritase ${x.ritase}, batas ${x.batas}, ${x.porsi} porsi, ${x.kurir} (${x.plat})`).join('\n') + `\nTotal ${L.reduce((a, x) => a + x.porsi, 0)} porsi.` : 'Tidak ada pengiriman.');
-  }
-  function proGambarBesok() {
-    const t = proTeksBesok().split('\n'), c = document.createElement('canvas'); c.width = 900; c.height = 80 + t.length * 34;
-    const g = c.getContext('2d'); g.fillStyle = '#12142a'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.fillText(t[0], 24, 48);
-    g.font = '20px sans-serif'; t.slice(1).forEach((l, i) => g.fillText(l.slice(0, 80), 24, 90 + i * 34));
-    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'jadwal-besok.png'; document.body.appendChild(a); a.click(); a.remove();
-  }
-  function proTerapkanTampilan() {
-    const t = PRO.get('ui', { pad: 'normal' }); let st = document.getElementById('ms-pro-css');
-    if (!st) { st = document.createElement('style'); st.id = 'ms-pro-css'; (document.head || document.documentElement).appendChild(st); }
-    const z = t.pad === 'ringkas' ? 0.92 : t.pad === 'lega' ? 1.08 : 1;
-    st.textContent = `.ms-ui-root .ms-bento{zoom:${z};}`;
-  }
-  function tampilkanAlatPro(tab) {
-    const ov = buatOverlayModal('ms-pro-modal'), E = escapeHtml; let cur = tab || 'cek';
-    const box = document.createElement('div');
-    box.className = 'ms-bento'; box.style.cssText = 'width:min(560px,94vw);max-height:88vh;overflow:auto;padding:16px;background:var(--ms-surface,#fff);color:var(--ms-text-main);border-radius:18px;';
-    ov.appendChild(box); bantuAppendKeBody(ov);
-    ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.remove(); });
-    const tabs = [['cek', '✅ Checklist'], ['besok', '📅 Besok'], ['mslh', '⚠️ Bermasalah'], ['stat', '📊 Statistik'], ['cari', '🔎 Cari'], ['ui', '🎨 Tampilan']];
-    const btn = 'min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--ms-border,#ddd);background:transparent;color:inherit;font-weight:700;cursor:pointer;';
-    function gambar() {
-      const D = Array.isArray(dataPenugasan) ? dataPenugasan : [], hari = hariIniWIB();
-      let body = '';
-      if (cur === 'cek') {
-        const ck = PRO.get('cek', {}); if (ck.d !== hari) { ck.d = hari; ck.i = {}; }
-        const A = kpmAktifList();
-        body = A.length ? A.map((k) => { const key = proKey(k), v = ck.i[key] || []; return `<div style="margin:10px 0;padding:10px;border:1px solid var(--ms-border,#ddd);border-radius:12px"><b>${E(k.sekolah)}</b> <small>ritase ${E(k.ritase)} · ${hitungTotalPorsi(k)} porsi</small><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${PRO_CHECK.map((c, i) => `<label style="display:flex;gap:6px;align-items:center;min-height:36px"><input type="checkbox" data-k="${E(key)}" data-i="${i}" ${v[i] ? 'checked' : ''}> ${c}</label>`).join('')}</div></div>`; }).join('') : '<p>Tidak ada KPM aktif hari ini.</p>';
-        setTimeout(() => box.querySelectorAll('input[data-k]').forEach((c) => { c.onchange = () => { const a = ck.i[c.dataset.k] || [false, false, false, false]; a[+c.dataset.i] = c.checked; ck.i[c.dataset.k] = a; PRO.set('cek', ck); }; }), 0);
-      } else if (cur === 'besok') {
-        const L = proBesok();
-        body = `<pre style="white-space:pre-wrap;font:12px/1.5 inherit;margin:0 0 10px">${E(proTeksBesok())}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button style="${btn}" id="pro-cp">📋 Salin teks</button><button style="${btn}" id="pro-img">🖼️ Simpan gambar</button></div><p style="font-size:11px;opacity:.7">${L.length} KPM dijadwalkan besok (KPM yang libur besok otomatis dikecualikan).</p>`;
-        setTimeout(() => { const c = box.querySelector('#pro-cp'); if (c) { c.onclick = () => { try { navigator.clipboard.writeText(proTeksBesok()); c.textContent = '✔ Tersalin'; } catch (e) {} }; box.querySelector('#pro-img').onclick = proGambarBesok; } }, 0);
-      } else if (cur === 'mslh') {
-        const m = PRO.get('mslh', {}), hn = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'], dow = new Date().getDay();
-        body = (D.length ? D.map((k) => { const key = proKey(k), r = m[key] || { n: 0, h: [] }; const rep = r.h.filter((x) => x === dow).length >= 2; return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--ms-border,#eee)"><div style="flex:1"><b>${E(k.sekolah)}</b><div style="font-size:11px;opacity:.75">${r.n ? `${r.n}× bermasalah` + (r.h.length ? ' · hari: ' + [...new Set(r.h)].map((x) => hn[x]).join(', ') : '') : 'Belum pernah ditandai'}${rep ? ' ⚠️ sering di hari ' + hn[dow] : ''}</div></div><button style="${btn}" data-m="${E(key)}">Tandai hari ini</button><button style="${btn}" data-r="${E(key)}">Reset</button></div>`; }).join('') : '<p>Belum ada KPM.</p>');
-        setTimeout(() => { box.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { const r = m[b.dataset.m] || { n: 0, h: [] }; r.n++; r.h.push(dow); m[b.dataset.m] = r; PRO.set('mslh', m); gambar(); }; }); box.querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { delete m[b.dataset.r]; PRO.set('mslh', m); gambar(); }; }); }, 0);
-      } else if (cur === 'stat') {
-        proSnapshot(); const st = PRO.get('stat', {}), ks = Object.keys(st).sort().slice(-14), mx = Math.max(1, ...ks.map((x) => st[x].porsi)), tot = ks.reduce((a, x) => a + st[x].porsi, 0);
-        body = ks.length ? `<div style="display:flex;align-items:flex-end;gap:5px;height:130px">${ks.map((x) => `<div title="${x}: ${st[x].porsi} porsi" style="flex:1;text-align:center"><div style="background:var(--ms-cyan,#6366f1);height:${Math.max(4, st[x].porsi / mx * 110)}px;border-radius:4px 4px 0 0"></div><small style="font-size:9px">${x.slice(8)}</small></div>`).join('')}</div><p style="margin-top:10px">Total ${ks.length} hari: <b>${tot}</b> porsi · rata-rata <b>${Math.round(tot / ks.length)}</b>/hari · puncak <b>${mx}</b></p><p style="font-size:11px;opacity:.7">Data disimpan hanya di perangkat ini.</p>` : '<p>Belum ada data.</p>';
-      } else if (cur === 'cari') {
-        body = '<input id="pro-q" class="ms-input" placeholder="Cari sekolah, kurir, atau plat…" style="width:100%;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--ms-border,#ddd)"><div id="pro-r" style="margin-top:10px"></div>';
-        setTimeout(() => { const q = box.querySelector('#pro-q'), r = box.querySelector('#pro-r'); const p = () => { const v = q.value.toLowerCase().trim(); const L = D.filter((k) => !v || [k.sekolah, k.namaKurir, k.platNomor].join(' ').toLowerCase().includes(v)).slice(0, 30); r.innerHTML = L.map((k) => `<div style="padding:8px 0;border-bottom:1px solid var(--ms-border,#eee)"><b>${E(k.sekolah)}</b><div style="font-size:11px;opacity:.75">ritase ${E(k.ritase)} · ${E(k.batasWaktu)} · ${hitungTotalPorsi(k)} porsi · ${E(k.namaKurir)} (${E(k.platNomor)})${sedangLibur(k) ? ' · libur' : ''}</div></div>`).join('') || '<p>Tidak ada hasil.</p>'; }; q.oninput = p; p(); q.focus(); }, 0);
-      } else {
-        const u = PRO.get('ui', { pad: 'normal' });
-        body = `<p style="margin:0 0 8px">Kepadatan tampilan</p><div style="display:flex;gap:8px;flex-wrap:wrap">${['ringkas', 'normal', 'lega'].map((x) => `<button style="${btn}${u.pad === x ? 'background:var(--ms-cyan,#6366f1);color:#fff;' : ''}" data-p="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div><p style="margin:14px 0 8px">Tema</p><button style="${btn}" id="pro-th">🌓 Ganti terang/gelap</button>`;
-        setTimeout(() => { box.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { PRO.set('ui', { pad: b.dataset.p }); proTerapkanTampilan(); gambar(); }; }); const t = box.querySelector('#pro-th'); if (t) t.onclick = () => { const r = document.documentElement, g = r.getAttribute('data-ms-theme') !== 'dark'; r.setAttribute('data-ms-theme', g ? 'dark' : 'light'); PRO.set('theme', g ? 'dark' : 'light'); }; }, 0);
-      }
-      box.innerHTML = `<div style="display:flex;align-items:center;margin-bottom:10px"><b style="flex:1;font-size:15px">🧰 Alat Pro</b><button style="${btn}" id="pro-x">Tutup</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${tabs.map((t) => `<button style="${btn}${cur === t[0] ? 'background:var(--ms-cyan,#6366f1);color:#fff;' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div>${body}</div>`;
-      box.querySelector('#pro-x').onclick = () => ov.remove();
-      box.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { cur = b.dataset.t; gambar(); }; });
-    }
-    gambar();
-  }
-  window.__msPro = tampilkanAlatPro;
-  setTimeout(() => { try { proTerapkanTampilan(); proSnapshot(); const th = PRO.get('theme', ''); if (th) document.documentElement.setAttribute('data-ms-theme', th); } catch (e) {} }, 2500);
-  document.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); tampilkanAlatPro('cari'); } });
   /* Banner pemeliharaan (opsional, dari developer) */
   setTimeout(() => {
     try {
@@ -6276,12 +6200,6 @@
     tiketCard.innerHTML = `<div><div style="font-size:11.5px; font-weight:800;">🛟 Pusat Bantuan & Tiket</div><div style="font-size:10.5px; color:var(--ms-text-muted);">Hubungi admin; dibalas saat admin online. Juga lewat support@minduniverse.id</div></div><button id="ms-btn-tiket" class="ms-btn ms-btn-ghost" style="padding:6px 10px; font-size:10.5px;">Buka</button>`;
     container.appendChild(tiketCard);
     tiketCard.querySelector('#ms-btn-tiket').onclick = () => tampilkanModalTiket();
-    const proCard = document.createElement('div');
-    proCard.className = 'ms-bento';
-    proCard.style.cssText = 'padding: 12px; margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center; gap:10px;';
-    proCard.innerHTML = '<div><div style="font-size:11.5px; font-weight:800;">🧰 Alat Pro</div><div style="font-size:10.5px; color:var(--ms-text-muted);">Checklist, jadwal besok, penanda bermasalah, statistik, pencarian (Alt+F), tampilan.</div></div><button class="ms-btn" id="ms-btn-pro" style="min-height:46px;padding:8px 16px;">Buka</button>';
-    container.appendChild(proCard);
-    proCard.querySelector('#ms-btn-pro').onclick = () => tampilkanAlatPro();
     sehatCard.querySelector('#ms-btn-health').onclick = tampilkanModalKesehatan;
 
     if (availableUpdateRelease) {

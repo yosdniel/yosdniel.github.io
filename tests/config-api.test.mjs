@@ -5,10 +5,10 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
-const parse=(url)=>{const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
- for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
+let oc='';const parse=(url)=>{oc='';const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
+ for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){oc=v}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
 const match=(r,[k,op,v])=>{const x=r[k];switch(op){case'eq':return String(x)===v;case'neq':return String(x)!==v;case'is':return v==='null'?x==null:x!=null;case'gt':return x>v;case'gte':return x>=v;case'in':return v.replace(/^\(|\)$/g,'').split(',').map(s=>s.replace(/"/g,'')).includes(String(x));default:return true}};
 globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb.test'))throw new Error('net '+url);
  const {t,f,order,limit}=parse(url);const tab=T[t];const m=o.method||'GET';const HH=new Headers(o.headers||{});const pref=HH.get('prefer')||'';
@@ -23,7 +23,7 @@ globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb
   return R(single?(rows[0]??null):rows,single&&!rows.length?406:200,h)}
  const body=o.body?JSON.parse(o.body):null;
  if(m==='POST'){const arr=Array.isArray(body)?body:[body];const out=[];for(const b of arr){
-   if(pref.includes('merge-duplicates')){const ex=tab.find(r=>r.user_id===b.user_id&&r.device_id===b.device_id);if(ex){Object.assign(ex,b);out.push(ex);continue}}
+   if(pref.includes('merge-duplicates')){const cols=oc?oc.split(','):['user_id','device_id'];const ex=tab.find(r=>cols.every(c=>r[c]===b[c]));if(ex){Object.assign(ex,b);out.push(ex);continue}}
    const r={...b};if(!r.id&&t!=='user_devices'){r.id=['auth_otps','auth_sessions','licenses','user_accounts'].includes(t)?uuid():seq++}if(!r.created_at)r.created_at=new Date().toISOString();
    if(t==='user_accounts'){r.device_ids=r.device_ids||[];r.device_id=r.device_id||null}if(t==='auth_otps'){r.attempts=r.attempts||0;r.consumed_at=r.consumed_at||null}if(t==='auth_sessions'){r.revoked_at=null;r.last_used_at=r.created_at}
    tab.push(r);out.push(r)}
@@ -220,4 +220,86 @@ r=await call('POST',{action:'ticket_set_status',id:TID,status:'open'},tok3);ok('
 r=await call('POST',{action:'admin_ticket_list',status:'active'},tok2);ok('admin_ticket_list',r.success&&r.tickets.length===1);
 r=await call('POST',{action:'admin_ticket_list'},tok3);ok('admin_ticket_list user 403',r.status===403);
 r=await call('POST',{action:'admin_support_ping'},tok2);r=await call('POST',{action:'support_status'},tok3);ok('presence admin online',r.success&&r.admin_online===true&&r.email==='support@minduniverse.id');
+
+// ---- batch besar: ops ----
+const DVID=uuid();T.user_accounts.push({id:DVID,uuid:'888888',username:'devx',email:'d@x.id',password_hash:sha('Devx123456'),role:'developer',email_verified:true,device_ids:[],device_id:null});
+const tokD=(await call('POST',{action:'login',username:'devx',password:'Devx123456'})).token;
+
+r=await call('POST',{action:'payment_config'});ok('payment_config default mode both/legacy',r.success&&r.mode==='both');
+r=await call('POST',{action:'dev_payment_get'},tok2);ok('dev_payment_get admin ditolak',r.status===403);
+r=await call('POST',{action:'dev_payment_get'},tokD);ok('dev_payment_get developer',r.success&&r.options.some(o=>o.id==='tokopay'));
+r=await call('POST',{action:'dev_qris_save',label:'Toko A',payload:'ngawur'},tokD);ok('dev_qris_save payload tak valid ditolak',r.status===400);
+const _qs=(await import('../api/_lib/features.js'));
+const QV=STATIC;
+if(QV){r=await call('POST',{action:'dev_qris_save',label:'Toko A',payload:QV},tokD);ok('dev_qris_save valid',r.success);
+ r=await call('POST',{action:'dev_payment_get'},tokD);const qid=r.options.find(o=>o.label==='Toko A').id;ok('preview payload dimasker',!JSON.stringify(r).includes(QV));
+ r=await call('POST',{action:'dev_payment_select',active:qid},tokD);ok('pilih QRIS statis',r.success);
+ r=await call('POST',{action:'payment_config'});ok('payment_config mode static',r.mode==='static'&&r.label==='Toko A');
+ r=await call('POST',{action:'dev_qris_delete',id:qid},tokD);ok('hapus QRIS aktif ditolak',r.status===409);
+ r=await call('POST',{action:'dev_payment_select',active:'tokopay'},tokD);ok('pilih tokopay',r.success);
+ r=await call('POST',{action:'qris_create',device_id:'DEVF0001',paket_hari:30});ok('qris_create saat tokopay aktif ditolak',r.status===409&&r.code==='METHOD_DISABLED');
+ r=await call('POST',{action:'dev_payment_select',active:qid},tokD);
+}
+r=await call('POST',{action:'dev_payment_select',active:'tidakada'},tokD);ok('metode tak dikenal ditolak',r.status===400);
+// flags & notice
+r=await call('POST',{action:'admin_flag_set',name:'ai',on:false},tokD);ok('flag set',r.success&&r.flags.ai.on===false);
+r=await call('POST',{action:'app_notice',device_id:'X1'});ok('app_notice flag ai off',r.success&&r.flags.ai===false);
+r=await call('POST',{action:'admin_flag_set',name:'beta',on:true,percent:0},tokD);r=await call('POST',{action:'app_notice',device_id:'X1'});ok('flag percent 0 = off',r.flags.beta===false);
+r=await call('POST',{action:'admin_flag_set',name:'ai',remove:true},tokD);ok('flag dihapus',r.success&&!r.flags.ai);
+r=await call('POST',{action:'admin_maintenance_set',on:true,text:'Pemeliharaan malam ini'},tok2);ok('maintenance set oleh admin',r.success);
+r=await call('POST',{action:'app_notice'});ok('app_notice maintenance aktif',r.maintenance&&r.maintenance.text.includes('Pemeliharaan'));
+r=await call('POST',{action:'admin_rollout_set',percent:30},tokD);ok('rollout set',r.success&&r.rollout.percent===30);
+r=await call('POST',{action:'admin_rollout_set',percent:30},tok2);ok('rollout admin ditolak',r.status===403);
+// referral cfg & diag
+r=await call('POST',{action:'admin_referral_set',enabled:true,days:5,max_uses:10,new_days:0,require_unpaid:false},tokD);ok('referral cfg',r.success&&r.referral.days===5&&r.referral.new_days===0);
+r=await call('POST',{action:'admin_referral_diag'},tok2);ok('referral diag',r.success&&r.checks.every(c=>c.ok));
+r=await call('POST',{action:'referral_info'},tok2);ok('referral_info pakai cfg',r.success&&r.bonus_days===5&&r.max_uses===10);
+r=await call('POST',{action:'admin_referral_set',enabled:false},tokD);r=await call('POST',{action:'referral_info'},tok2);ok('referral nonaktif',r.success&&r.enabled===false);
+r=await call('POST',{action:'admin_referral_set',enabled:true,days:3,max_uses:20,new_days:14,require_unpaid:true},tokD);
+r=await call('POST',{action:'referral_leaderboard'},tok2);ok('leaderboard',r.success&&Array.isArray(r.top));
+// segmen & broadcast
+r=await call('POST',{action:'admin_segments'},tok2);ok('admin_segments',r.success&&typeof r.segments.semua==='number');
+r=await call('POST',{action:'admin_broadcast',title:'Halo',body:'Pengumuman uji',segment:'semua',preview:true},tok2);ok('broadcast preview',r.success&&typeof r.recipients==='number');
+r=await call('POST',{action:'admin_broadcast',title:'Halo',body:'Pengumuman uji',segment:'semua'},tok2);ok('broadcast kirim',r.success&&r.announcement.id);
+r=await call('POST',{action:'notifications'},tok3);ok('pengumuman masuk notifikasi',r.success&&(r.items||r.notifications||[]).some(n=>String(n.id).startsWith('ann-')));
+// prefs
+r=await call('POST',{action:'prefs_set',email:false,bell:true,types:{announce:false}},tok3);ok('prefs set',r.success&&r.prefs.email===false);
+r=await call('POST',{action:'notifications'},tok3);ok('prefs announce off menyaring',!(r.items||r.notifications||[]).some(n=>String(n.id).startsWith('ann-')));
+r=await call('POST',{action:'prefs_get'},tok3);ok('prefs get',r.prefs.types.announce===false);
+// pencarian
+r=await call('POST',{action:'admin_user_search',q:'fitur'},tok2);ok('cari pengguna',r.success&&r.results.length>=1);
+r=await call('POST',{action:'admin_user_search',q:'f'},tok2);ok('cari terlalu pendek',r.status===400);
+r=await call('POST',{action:'admin_user_search',q:'fitur'},tok3);ok('cari oleh user 403',r.status===403);
+// promo
+r=await call('POST',{action:'admin_promo_save',code:'HEMAT10',kind:'percent',value:10,max_uses:1},tok2);ok('promo save',r.success);
+r=await call('POST',{action:'promo_check',code:'HEMAT10'});ok('promo valid',r.valid===true);
+r=await call('POST',{action:'promo_check',code:'TIDAKADA'});ok('promo tak ada',r.valid===false);
+r=await call('POST',{action:'admin_promo_list'},tok2);ok('promo list',r.promos.length===1);
+r=await call('POST',{action:'admin_promo_delete',code:'HEMAT10'},tok2);r=await call('POST',{action:'admin_promo_list'},tok2);ok('promo delete',r.promos.length===0);
+// kesehatan & galat
+r=await call('POST',{action:'admin_health'},tok2);ok('health',r.success&&r.db===true&&r.env&&Array.isArray(r.problems));
+r=await call('POST',{action:'client_error',version:'3.8.0',message:'TypeError x',page:'distribution'});ok('client_error publik',r.success);
+r=await call('POST',{action:'admin_error_groups'},tok2);ok('error groups',r.success&&r.groups.length===1&&r.groups[0].count===1);
+// izin admin
+r=await call('POST',{action:'admin_perms_list'},tokD);ok('perms list',r.success&&r.admins.some(a=>a.username==='fitur'));
+r=await call('POST',{action:'admin_perms_set',user_id:FID,allow:['audit']},tokD);ok('perms set',r.success);
+r=await call('POST',{action:'admin_ticket_list'},tok2);ok('admin tanpa izin tiket ditolak',r.status===403&&r.code==='NO_PERMISSION');
+r=await call('POST',{action:'admin_qris_list'},tok2);ok('admin tanpa izin payments ditolak',r.status===403);
+r=await call('POST',{action:'admin_audit'},tok2);ok('admin dengan izin audit boleh',r.success);
+r=await call('POST',{action:'admin_perms_set',user_id:FID,allow:['tickets','payments','users','broadcast','audit']},tokD);ok('perms dipulihkan',r.success);
+r=await call('POST',{action:'admin_audit',export:true},tok2);ok('audit export csv',r.success&&r.csv.startsWith('waktu,aktor'));
+// tiket ekstra
+r=await call('POST',{action:'canned_save',title:'Sapaan',body:'Halo, kami cek dulu ya.'},tok2);ok('canned save',r.success);
+r=await call('POST',{action:'canned_list'},tok2);ok('canned list',r.replies.length===1);
+r=await call('POST',{action:'ticket_create',subject:'Tiket kedua uji',message:'Pesan kedua untuk uji gabung'},tok3);const T2=T.support_tickets[T.support_tickets.length-1].id;
+r=await call('POST',{action:'ticket_assign',id:T2,to:'fitur'},tok2);ok('ticket assign',r.success);
+r=await call('POST',{action:'admin_ticket_list',status:'active',mine:true},tok2);ok('filter tiket saya',r.success&&r.tickets.every(t=>t.assigned_to==='fitur'));
+r=await call('POST',{action:'ticket_merge',id:T2,into:T.support_tickets[0].id},tok2);ok('ticket merge',r.success);
+r=await call('POST',{action:'ticket_merge',id:T2,into:T2},tok2);ok('merge ke diri sendiri ditolak',r.status===400||r.status===409);
+// user
+r=await call('POST',{action:'export_my_data'},tok3);ok('export data',r.success&&r.profile.username==='baru2'&&Array.isArray(r.tickets));
+r=await call('POST',{action:'weekly_summary'},tok2);ok('weekly summary',r.success&&Array.isArray(r.devices));
+r=await call('POST',{action:'release_info'},tok3);ok('release info',r.success&&Array.isArray(r.releases));
+r=await call('POST',{action:'admin_reconcile'},tok2);ok('reconcile',r.success&&r.summary);
+r=await call('POST',{action:'admin_churn'},tok2);ok('churn',r.success&&Array.isArray(r.users));
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

@@ -325,6 +325,14 @@ async function handleAgent(req, res, body, authCheck, GEMINI_API_KEY, modelList)
   const role = String(authCheck.payload.role || 'user').toLowerCase();
   const scope = body.scope === 'userscript' ? 'userscript' : 'portal';
   if (!checkRateLimit('agent:' + (authCheck.payload.sub || user), 20)) return res.status(429).json({ success: false, error: 'Terlalu cepat. Tunggu beberapa detik lalu coba lagi.' });
+  try {
+    const k = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    if (k) {
+      const fr = await fetch(`${SB_URL()}/rest/v1/app_settings?key=eq.flags&select=value&limit=1`, { headers: { apikey: k, Authorization: 'Bearer ' + k } });
+      const fv = fr.ok ? await fr.json() : [];
+      if (fv?.[0]?.value?.ai && fv[0].value.ai.on === false) return res.status(503).json({ success: false, error: 'Asisten AI sedang dinonaktifkan sementara oleh admin.' });
+    }
+  } catch { /* abaikan */ }
   const dailyMax = Number(process.env.AI_DAILY_LIMIT || 400);
   const uid = String(authCheck.payload.sub || user);
   const contents = sanitizeContents(body.contents);

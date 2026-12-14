@@ -22,6 +22,7 @@ import {
 } from './_lib/core.js';
 import * as F from './_lib/features.js';
 import * as SUP from './_lib/support.js';
+import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
 const GENERIC_SENT = 'Jika email terdaftar, kode telah dikirim.';
@@ -497,7 +498,8 @@ const PUBLIC_ACTIONS = {
   login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
   resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword,
   qris_create: async (r, b, sb) => ({ status: 200, body: (await F.qrisCreate(r, b, sb)).body }),
-  qris_status: F.qrisStatus
+  qris_status: F.qrisStatus,
+  payment_config: F.paymentConfig, app_notice: OPS.appNotice, client_error: OPS.clientError, promo_check: OPS.promoCheck
 };
 const AUTH_ACTIONS = {
   me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity,
@@ -510,6 +512,14 @@ const AUTH_ACTIONS = {
   ai_memory_get: F.aiMemoryGet, ai_memory_set: F.aiMemorySet, ai_feedback: F.aiFeedback, ai_stats: F.aiStats, autopilot_latest: F.autopilotLatest, ai_usage_stats: F.aiUsageStats, ai_log: F.aiLog,
   notifications: F.notifications, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
   backup_versions: F.backupVersions, backup_version_get: F.backupVersionGet, backup_restore: F.backupRestore, backup_version_label: F.backupVersionLabel, backup_version_delete: F.backupVersionDelete,
+  dev_payment_get: OPS.devPaymentGet, dev_qris_save: OPS.devQrisSave, dev_qris_delete: OPS.devQrisDelete, dev_payment_select: OPS.devPaymentSelect,
+  admin_flags_get: OPS.adminFlagsGet, admin_flag_set: OPS.adminFlagSet, admin_maintenance_set: OPS.adminMaintenanceSet, admin_rollout_set: OPS.adminRolloutSet,
+  admin_referral_set: OPS.adminReferralSet, admin_referral_diag: OPS.adminReferralDiag, admin_segments: OPS.adminSegments, admin_broadcast: OPS.adminBroadcast,
+  admin_user_search: OPS.adminUserSearch, admin_promo_list: OPS.adminPromoList, admin_promo_save: OPS.adminPromoSave, admin_promo_delete: OPS.adminPromoDelete,
+  admin_health: OPS.adminHealth, admin_error_groups: OPS.adminErrorGroups, admin_perms_list: OPS.adminPermsList, admin_perms_set: OPS.adminPermsSet,
+  admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn, prefs_get: OPS.prefsGet, prefs_set: OPS.prefsSet, export_my_data: OPS.exportMyData,
+  referral_leaderboard: OPS.referralLeaderboard, weekly_summary: OPS.weeklySummary, release_info: OPS.releaseInfo,
+  ticket_assign: SUP.ticketAssign, ticket_merge: SUP.ticketMerge, canned_list: SUP.cannedList, canned_save: SUP.cannedSave, canned_delete: SUP.cannedDelete,
   support_status: SUP.supportStatus, ticket_create: SUP.ticketCreate, ticket_list: SUP.ticketList, ticket_get: SUP.ticketGet, ticket_reply: SUP.ticketReply, ticket_set_status: SUP.ticketSetStatus, admin_ticket_list: SUP.adminTicketList, admin_support_ping: SUP.adminSupportPing,
   admin_dashboard: F.adminDashboard, admin_audit: F.adminAudit, admin_qris_list: F.adminQrisList, admin_qris_confirm: F.adminQrisConfirm
 };

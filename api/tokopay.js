@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getJwtSecret } from './_lib/core.js';
+import { promoCalc } from './_lib/features.js';
 
 const API_REV = '2026-12-08-v2';
 
@@ -533,7 +534,18 @@ export default async function handler(req, res) {
   if (action === 'get_release' || action === 'check_version') {
     let releaseData = globalReleaseCache;
     try {
-      const relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases?select=*&order=created_at.desc&limit=1`, {
+      // Rilis bertahap: perangkat di luar persentase rollout menerima rilis sebelumnya (bila ada).
+      let relOffset = 0;
+      try {
+        const devQ = String(query?.dev || body?.device_id || '').trim().toUpperCase();
+        if (devQ) {
+          const rr = await fetch(`${SUPABASE_URL}/rest/v1/app_settings?key=eq.rollout&select=value&limit=1`, { headers: H(), cache: 'no-store' });
+          const rv = rr.ok ? await rr.json() : [];
+          const pct = Number(rv?.[0]?.value?.percent);
+          if (Number.isFinite(pct) && pct < 100) { let h = 0; for (let i = 0; i < devQ.length; i++) h = (h * 31 + devQ.charCodeAt(i)) >>> 0; if ((h % 100) >= pct) relOffset = 1; }
+        }
+      } catch { /* abaikan */ }
+      const relRes = await fetch(`${SUPABASE_URL}/rest/v1/releases?select=*&order=created_at.desc&limit=1&offset=${relOffset}`, {
         headers: H(),
         cache: 'no-store'
       });
@@ -1272,6 +1284,14 @@ export default async function handler(req, res) {
       return res.status(500).json({ success: false, error: 'Gagal memverifikasi Device ID.' });
     }
 
+    // Metode pembayaran dipilih developer: bila QRIS statis dipilih, jalur Tokopay dinonaktifkan.
+    try {
+      const pr = await fetch(`${SUPABASE_URL}/rest/v1/app_settings?key=eq.payment&select=value&limit=1`, { headers: H(), cache: 'no-store' });
+      const pv = pr.ok ? await pr.json() : [];
+      const act = pv?.[0]?.value?.active;
+      if (act && act !== 'tokopay') return res.status(409).json({ success: false, error: 'Metode ini tidak digunakan. Gunakan QRIS yang tersedia di halaman pembayaran.', message: 'Metode ini tidak digunakan. Muat ulang halaman pembayaran.' });
+    } catch { /* abaikan */ }
+
     // Harga SELALU dihitung server dari paket (nominal/reff_id dari klien diabaikan agar tidak bisa dimanipulasi)
     let nominal = 0;
     try {
@@ -1288,6 +1308,16 @@ export default async function handler(req, res) {
     }
     const promoCode = String(body.promo_code || '').trim().toUpperCase();
     if (promoCode === 'MINDSPACE20' || promoCode === 'SIPGN') nominal = Math.max(100, nominal - 5000);
+    else if (promoCode) {
+      try {
+        const pr = await fetch(`${SUPABASE_URL}/rest/v1/promo_codes?code=eq.${encodeURIComponent(promoCode)}&select=*&limit=1`, { headers: H(), cache: 'no-store' });
+        const row = pr.ok ? (await pr.json())?.[0] : null;
+        const pc = promoCalc(row, nominal);
+        if (!row || !pc.ok) return res.status(400).json({ success: false, error: pc.msg || 'Kode promo tidak ditemukan.', message: pc.msg || 'Kode promo tidak ditemukan.' });
+        nominal = Math.max(1000, nominal - pc.discount);
+        await fetch(`${SUPABASE_URL}/rest/v1/promo_codes?code=eq.${encodeURIComponent(promoCode)}`, { method: 'PATCH', headers: H({ 'Content-Type': 'application/json' }), body: JSON.stringify({ used_count: (row.used_count || 0) + 1 }) });
+      } catch { return res.status(400).json({ success: false, error: 'Kode promo tidak dapat diverifikasi.', message: 'Kode promo tidak dapat diverifikasi.' }); }
+    }
 
     const refIdOrder = `SIPGN__${cleanDevId}__${paketHariFix}__${Date.now()}`;
     const signature = crypto.createHash('md5').update(`${merchantId}${secretKey}${refIdOrder}`).digest('hex');

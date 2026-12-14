@@ -12,6 +12,49 @@ const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDa
 const normDev = v => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 const tableMissing = e => e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message || ''));
 
+/* ---------------- pengaturan aplikasi (app_settings) & izin admin ---------------- */
+export async function getSetting(sb, key, def = null) {
+  try {
+    const { data, error } = await sb.from('app_settings').select('value').eq('key', key).maybeSingle();
+    if (error) return def;
+    return data && data.value != null ? data.value : def;
+  } catch { return def; }
+}
+export async function setSetting(sb, key, value, by = '') {
+  const { error } = await sb.from('app_settings').upsert({ key, value, updated_at: new Date().toISOString(), updated_by: String(by || '').slice(0, 80) }, { onConflict: 'key' });
+  if (error) {
+    if (tableMissing(error)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261215_ops.sql dahulu.');
+    throw new ApiError(500, 'DB_ERROR', 'Gagal menyimpan pengaturan.');
+  }
+}
+export const ADMIN_PERMS = ['tickets', 'payments', 'users', 'broadcast', 'audit'];
+/** Developer selalu boleh. Admin boleh kecuali developer membatasi izinnya (perm:<id>.allow). */
+export async function needPerm(sb, user, perm) {
+  if (roleOf(user) === 'developer') return true;
+  const cfg = await getSetting(sb, 'perm:' + user.id, null);
+  if (cfg && Array.isArray(cfg.allow) && !cfg.allow.includes(perm)) throw new ApiError(403, 'NO_PERMISSION', `Anda tidak punya izin "${perm}". Hubungi developer.`);
+  return true;
+}
+export async function flagOn(sb, name, seed = '') {
+  const f = (await getSetting(sb, 'flags', {}))[name];
+  if (!f) return true;                       // flag belum diatur = aktif
+  if (f.on === false) return false;
+  const pct = Number(f.percent);
+  if (Number.isFinite(pct) && pct < 100) {
+    let h = 0; const t = String(seed || ''); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    return (h % 100) < pct;
+  }
+  return true;
+}
+/* ---------------- kode promo ---------------- */
+export function promoCalc(row, nominal) {
+  if (!row || row.active === false) return { ok: false, msg: 'Kode promo tidak aktif.' };
+  if (row.expires_at && new Date(row.expires_at) < new Date()) return { ok: false, msg: 'Kode promo sudah kedaluwarsa.' };
+  if (row.max_uses > 0 && row.used_count >= row.max_uses) return { ok: false, msg: 'Kuota kode promo habis.' };
+  const disc = row.kind === 'amount' ? Number(row.value) : Math.floor(nominal * Math.min(90, Number(row.value)) / 100);
+  return { ok: true, discount: Math.max(0, Math.min(disc, nominal - 1000)) };
+}
+
 /* ---------------- QRIS statis → dinamis ---------------- */
 export function crc16(str) {
   let crc = 0xFFFF;
@@ -105,9 +148,28 @@ async function priceFor(sb, days) {
 }
 
 /* ================= HANDLER PUBLIK ================= */
+/** Daftar QRIS statis: yang disimpan developer di DB + (opsional) QRIS_STATIC dari env Vercel. */
+export async function qrisEntries(sb) {
+  const list = await getSetting(sb, 'qris_list', []);
+  const out = (Array.isArray(list) ? list : []).filter(x => x && x.id && x.payload);
+  if (process.env.QRIS_STATIC && !out.some(x => x.id === 'env')) out.unshift({ id: 'env', label: 'QRIS bawaan (env Vercel)', payload: process.env.QRIS_STATIC, env: true });
+  return out;
+}
+/** Metode pembayaran aktif: 'tokopay' | id QRIS statis | null (belum dipilih developer = mode lama: keduanya tersedia). */
+export async function paymentActive(sb) { const c = await getSetting(sb, 'payment', null); return c && c.active ? String(c.active) : null; }
+export async function paymentConfig(req, body, sb) {
+  const active = await paymentActive(sb), entries = await qrisEntries(sb);
+  let mode = 'both', label = '';
+  if (active === 'tokopay') mode = 'tokopay';
+  else if (active) { const e = entries.find(x => x.id === active); if (e) { mode = 'static'; label = e.label || 'QRIS'; } }
+  return { status: 200, body: { success: true, mode, label, static_available: entries.length > 0 } };
+}
 export async function qrisCreate(req, body, sb) {
-  const staticQris = process.env.QRIS_STATIC;
-  if (!staticQris) throw new ApiError(503, 'QRIS_NOT_CONFIGURED', 'QRIS cadangan belum diaktifkan oleh admin.');
+  const active = await paymentActive(sb), entries = await qrisEntries(sb);
+  if (active === 'tokopay') throw new ApiError(409, 'METHOD_DISABLED', 'Pembayaran QRIS manual sedang tidak digunakan. Gunakan QRIS utama.');
+  const chosen = active ? entries.find(x => x.id === active) : entries[0];
+  const staticQris = chosen && chosen.payload;
+  if (!staticQris) throw new ApiError(503, 'QRIS_NOT_CONFIGURED', 'QRIS belum dikonfigurasi oleh developer.');
   const dev = normDev(body.device_id);
   const days = Number(body.paket_hari);
   if (!dev || !Number.isFinite(days) || days < 1) throw new ApiError(400, 'VALIDATION', 'Device ID dan paket wajib diisi.');
@@ -117,7 +179,15 @@ export async function qrisCreate(req, body, sb) {
   const { data: pend } = await sb.from('qris_payments').select('id').eq('device_id', dev).eq('status', 'pending')
     .gt('expires_at', new Date().toISOString());
   if ((pend || []).length >= 3) throw new ApiError(429, 'TOO_MANY_PENDING', 'Masih ada pembayaran QRIS yang menunggu. Selesaikan atau tunggu kedaluwarsa.');
-  const base = await priceFor(sb, days);
+  let base = await priceFor(sb, days);
+  const promoCode = cleanStr(body.promo_code, 30).toUpperCase();
+  if (promoCode) {
+    const { data: pr } = await sb.from('promo_codes').select('*').eq('code', promoCode).maybeSingle();
+    const pc = promoCalc(pr, base);
+    if (!pc.ok) throw new ApiError(400, 'PROMO_INVALID', pc.msg);
+    base -= pc.discount;
+    await sb.from('promo_codes').update({ used_count: (pr.used_count || 0) + 1 }).eq('code', promoCode);
+  }
   let amount = 0;
   for (let i = 0; i < 20 && !amount; i++) {
     const cand = base + 1 + crypto.randomInt(0, 99);   // kode unik 1-99 untuk pencocokan mutasi
@@ -242,23 +312,32 @@ export async function adminDashboard(req, body, sb, auth) {
     qris_pending: (qp || []).length, paid_devices_14d: paidDevs.size },
     chart: { days, revenue: revArr, new_users: days.map(d => nu[d]) }, expiring } };
 }
+const RISKY = ['perms_set', 'payment_method_selected', 'flag_set', 'rollout_set', 'qris_deleted', 'qris_saved', 'maintenance_set', 'promo_saved', 'promo_deleted', 'broadcast', 'referral_cfg'];
 export async function adminAudit(req, body, sb, auth) {
-  await requireRole(sb, auth, ['admin', 'developer']);
-  let q = sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(Math.min(300, Number(body.limit) || 100));
+  const me = await requireRole(sb, auth, ['admin', 'developer']); await needPerm(sb, me, 'audit');
+  const exp = body.export === true;
+  let q = sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(exp ? 2000 : Math.min(300, Number(body.limit) || 100));
   const f = cleanStr(body.q, 60).replace(/[%,()]/g, '');
   if (f) q = q.or(`action.ilike.%${f}%,actor.ilike.%${f}%,target.ilike.%${f}%`);
+  if (body.risky === true) q = q.in('action', RISKY);
   const { data, error } = await q;
   if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat log audit.');
-  return { status: 200, body: { success: true, logs: data || [] } };
+  const logs = (data || []).map(l => ({ ...l, risky: RISKY.includes(l.action) }));
+  if (exp) {
+    const esc = v => '"' + String(v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : v).replace(/"/g, '""') + '"';
+    const csv = ['waktu,aktor,peran,aksi,target,ip,berisiko,detail'].concat(logs.map(l => [l.created_at, l.actor, l.actor_role, l.action, l.target, l.ip, l.risky ? 'ya' : '', l.detail].map(esc).join(','))).join('\n');
+    return { status: 200, body: { success: true, csv } };
+  }
+  return { status: 200, body: { success: true, logs } };
 }
 export async function adminQrisList(req, body, sb, auth) {
-  await requireRole(sb, auth, ['admin', 'developer']);
+  const me = await requireRole(sb, auth, ['admin', 'developer']); await needPerm(sb, me, 'payments');
   const { data, error } = await sb.from('qris_payments').select('ref,device_id,paket_hari,amount,status,created_at,expires_at').order('created_at', { ascending: false }).limit(100);
   if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat data QRIS.');
   return { status: 200, body: { success: true, payments: data || [] } };
 }
 export async function adminQrisConfirm(req, body, sb, auth) {
-  const admin = await requireRole(sb, auth, ['admin', 'developer']);
+  const admin = await requireRole(sb, auth, ['admin', 'developer']); await needPerm(sb, admin, 'payments');
   const ref = cleanStr(body.ref, 20), reject = body.reject === true;
   const { data: p } = await sb.from('qris_payments').select('*').eq('ref', ref).maybeSingle();
   if (!p) throw new ApiError(404, 'NOT_FOUND', 'Pembayaran tidak ditemukan.');
@@ -299,7 +378,7 @@ export async function notifications(req, body, sb, auth) {
   } catch { /* abaikan */ }
   try {
     const c = await referralCredits(sb, user.id);
-    if (c.total > 0) push('refcredit', 'ok', `${c.total} bonus referral siap diklaim`, `Setara +${c.total * REF_DAYS} hari masa aktif.`, 'referral');
+    if (c.total > 0) push('refcredit', 'ok', `${c.total} bonus referral siap diklaim`, `Setara +${c.total * (await refCfg(sb)).days} hari masa aktif.`, 'rewards');
   } catch { /* tabel belum ada */ }
   const { data: rel } = await sb.from('releases').select('version,changelog,created_at,updated_at').order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (rel && rel.version) push('rel-' + rel.version, 'info', `Versi userscript terbaru v${rel.version}`, String(rel.changelog || '').split('\n').find((x) => x.trim()) || 'Lihat perubahan terbaru.', 'help', rel.updated_at || rel.created_at);
@@ -325,13 +404,29 @@ export async function notifications(req, body, sb, auth) {
       if (act && act.length) push('tk-admin', 'warn', `${act.length} tiket bantuan menunggu`, 'Balas saat Anda online.', 'tickets');
     }
   } catch { /* tabel belum ada */ }
+  try {
+    const { announcementsFor } = await import('./ops.js');
+    (await announcementsFor(sb, user)).slice(-5).forEach(an => push('ann-' + an.id, 'info', an.title, an.body, 'overview', an.at));
+    if (['admin', 'developer'].includes(roleOf(user))) {
+      const { data: risky } = await sb.from('audit_log').select('id').in('action', ['perms_set', 'payment_method_selected', 'flag_set', 'rollout_set', 'qris_deleted', 'maintenance_set']).gte('created_at', new Date(Date.now() - 864e5).toISOString()).limit(20);
+      if (risky && risky.length) push('risky', 'warn', `${risky.length} tindakan sensitif (24 jam)`, 'Periksa Log Audit.', 'audit');
+    }
+    const pf = await getSetting(sb, 'prefs:' + user.id, {});
+    if (pf.bell === false) list.length = 0;
+    else if (pf.types) { const keep = list.filter(n => !((String(n.id).startsWith('tk-') && pf.types.ticket === false) || (String(n.id).startsWith('ann-') && pf.types.announce === false) || (!String(n.id).startsWith('tk-') && !String(n.id).startsWith('ann-') && pf.types.license === false && ['services', 'rewards'].includes(n.view)))); list.length = 0; list.push(...keep); }
+  } catch { /* abaikan */ }
   const rank = { danger: 0, warn: 1, ok: 2, info: 3 };
   list.sort((a, b) => rank[a.level] - rank[b.level] || String(b.at).localeCompare(String(a.at)));
   return { status: 200, body: { success: true, notifications: list.slice(0, 40) } };
 }
 
 /* ================= REFERRAL ================= */
-const REF_DAYS = 3, REF_MAX_USES = 20;
+const REF_DEF = { enabled: true, days: 3, max_uses: 20, new_days: 14, require_unpaid: true };
+export async function refCfg(sb) {
+  const c = await getSetting(sb, 'referral', {});
+  return { enabled: c.enabled !== false, days: Math.min(30, Math.max(1, Number(c.days) || REF_DEF.days)), max_uses: Math.min(500, Math.max(1, Number(c.max_uses) || REF_DEF.max_uses)),
+    new_days: c.new_days === 0 ? 0 : Math.min(3650, Math.max(0, Number(c.new_days ?? REF_DEF.new_days))), require_unpaid: c.require_unpaid !== false };
+}
 const tblMiss = (e) => e && (tableMissing(e) || e.code === '42P01');
 async function ensureRefCode(sb, userId) {
   const { data: ex, error } = await sb.from('referrals').select('code').eq('user_id', String(userId)).maybeSingle();
@@ -341,6 +436,8 @@ async function ensureRefCode(sb, userId) {
     const code = 'MS' + crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6);
     const { error: ie } = await sb.from('referrals').insert({ user_id: String(userId), code });
     if (!ie) return code;
+    if (tblMiss(ie)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Tabel referrals belum ada (jalankan migrasi 20261212_features.sql).');
+    if (ie.code && !['23505'].includes(ie.code)) console.warn('referral insert:', ie.code, ie.message);
     const { data: again } = await sb.from('referrals').select('code').eq('user_id', String(userId)).maybeSingle();
     if (again) return again.code;
   }
@@ -355,16 +452,24 @@ async function referralCredits(sb, userId) {
   return { referrer: a, referee: b, total: a + b };
 }
 export async function referralInfo(req, body, sb, auth) {
+  await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const cfg = await refCfg(sb);
+  if (!cfg.enabled) return { status: 200, body: { success: true, enabled: false, message: 'Program referral sedang dinonaktifkan.' } };
   const code = await ensureRefCode(sb, auth.sub);
   const uid = String(auth.sub);
-  const { data: uses } = await sb.from('referral_uses').select('id,created_at').eq('referrer_id', uid).order('created_at', { ascending: false });
-  const { data: mine } = await sb.from('referral_uses').select('code,created_at').eq('referee_id', uid).maybeSingle();
-  const credits = await referralCredits(sb, uid);
-  return { status: 200, body: { success: true, code, bonus_days: REF_DAYS, max_uses: REF_MAX_USES, uses: (uses || []).length, credits: credits.total,
-    credit_days: credits.total * REF_DAYS, redeemed: mine ? { code: mine.code, at: mine.created_at } : null } };
+  const [u1, u2] = await Promise.all([
+    sb.from('referral_uses').select('id,created_at').eq('referrer_id', uid).order('created_at', { ascending: false }),
+    sb.from('referral_uses').select('code,created_at').eq('referee_id', uid).maybeSingle()]);
+  if (u1.error && tblMiss(u1.error)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Tabel referral_uses belum ada (jalankan migrasi 20261212_features.sql).');
+  const credits = await referralCredits(sb, uid), mine = u2.data;
+  return { status: 200, body: { success: true, enabled: true, code, bonus_days: cfg.days, max_uses: cfg.max_uses, uses: (u1.data || []).length, credits: credits.total,
+    credit_days: credits.total * cfg.days, redeemed: mine ? { code: mine.code, at: mine.created_at } : null,
+    rules: { new_days: cfg.new_days, require_unpaid: cfg.require_unpaid } } };
 }
 export async function referralRedeem(req, body, sb, auth) {
   const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const cfg = await refCfg(sb);
+  if (!cfg.enabled) throw new ApiError(403, 'DISABLED', 'Program referral sedang dinonaktifkan.');
   const code = cleanStr(body.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!/^MS[A-Z0-9]{6}$/.test(code)) throw new ApiError(400, 'VALIDATION', 'Format kode referral tidak valid.');
   const { data: owner, error } = await sb.from('referrals').select('user_id').eq('code', code).maybeSingle();
@@ -372,21 +477,21 @@ export async function referralRedeem(req, body, sb, auth) {
   if (!owner) throw new ApiError(404, 'NOT_FOUND', 'Kode referral tidak ditemukan.');
   if (String(owner.user_id) === String(user.id)) throw new ApiError(400, 'SELF_REFERRAL', 'Tidak dapat memakai kode sendiri.');
   const created = user.created_at ? new Date(user.created_at).getTime() : 0;
-  if (created && Date.now() - created > 14 * 864e5) throw new ApiError(403, 'NOT_NEW', 'Kode referral hanya untuk akun baru (maks 14 hari sejak daftar).');
+  if (cfg.new_days > 0 && created && Date.now() - created > cfg.new_days * 864e5) throw new ApiError(403, 'NOT_NEW', `Kode referral hanya untuk akun baru (maks ${cfg.new_days} hari sejak daftar).`);
   const { data: prior } = await sb.from('referral_uses').select('id').eq('referee_id', String(user.id)).maybeSingle();
   if (prior) throw new ApiError(409, 'ALREADY_USED', 'Anda sudah pernah memakai kode referral.');
   const owned = await ownedDevices(sb, user.id);
-  if (owned.length) { const { data: paid } = await sb.from('transactions').select('id').in('device_id', owned).limit(1); if (paid && paid.length) throw new ApiError(403, 'NOT_NEW', 'Kode referral hanya untuk pengguna yang belum pernah membayar.'); }
+  if (cfg.require_unpaid && owned.length) { const { data: paid } = await sb.from('transactions').select('id').in('device_id', owned).limit(1); if (paid && paid.length) throw new ApiError(403, 'NOT_NEW', 'Kode referral hanya untuk pengguna yang belum pernah membayar.'); }
   const { data: cnt } = await sb.from('referral_uses').select('id').eq('referrer_id', String(owner.user_id));
-  if ((cnt || []).length >= REF_MAX_USES) throw new ApiError(409, 'LIMIT', 'Kode ini sudah mencapai batas pemakaian.');
+  if ((cnt || []).length >= cfg.max_uses) throw new ApiError(409, 'LIMIT', 'Kode ini sudah mencapai batas pemakaian.');
   const { error: ie } = await sb.from('referral_uses').insert({ code, referrer_id: String(owner.user_id), referee_id: String(user.id), referrer_claimed: false, referee_claimed: false });
   if (ie) throw new ApiError(409, 'ALREADY_USED', 'Kode referral tidak dapat dipakai.');
   await auditLog(sb, req, user, 'referral_redeemed', code, {});
-  return { status: 200, body: { success: true, message: `Kode diterima. Anda dan pemilik kode mendapat bonus +${REF_DAYS} hari.` } };
+  return { status: 200, body: { success: true, message: `Kode diterima. Anda dan pemilik kode mendapat bonus +${cfg.days} hari.` } };
 }
 export async function referralClaim(req, body, sb, auth) {
   const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
-  const dev = normDev(body.device_id), uid = String(user.id);
+  const dev = normDev(body.device_id), uid = String(user.id), cfg = await refCfg(sb);
   const owned = await ownedDevices(sb, user.id);
   if (!dev || !owned.includes(dev)) throw new ApiError(403, 'NOT_OWNER', 'Pilih perangkat milik akun Anda.');
   const [a, b] = await Promise.all([
@@ -395,14 +500,14 @@ export async function referralClaim(req, body, sb, auth) {
   const n = ((a.data || []).length) + ((b.data || []).length);
   if (!n) throw new ApiError(409, 'NO_CREDIT', 'Tidak ada bonus referral untuk diklaim.');
   let exp;
-  try { exp = await extendLicense(sb, dev, n * REF_DAYS); }
+  try { exp = await extendLicense(sb, dev, n * cfg.days); }
   catch (e) {
     await sb.from('referral_uses').update({ referrer_claimed: false }).eq('referrer_id', uid).in('id', (a.data || []).map((x) => x.id));
     await sb.from('referral_uses').update({ referee_claimed: false }).eq('referee_id', uid).in('id', (b.data || []).map((x) => x.id));
     throw e;
   }
-  await auditLog(sb, req, user, 'referral_claimed', dev, { credits: n, days: n * REF_DAYS, exp });
-  return { status: 200, body: { success: true, days: n * REF_DAYS, exp_date: exp, message: `+${n * REF_DAYS} hari ditambahkan ke ${dev}.` } };
+  await auditLog(sb, req, user, 'referral_claimed', dev, { credits: n, days: n * cfg.days, exp });
+  return { status: 200, body: { success: true, days: n * cfg.days, exp_date: exp, message: `+${n * cfg.days} hari ditambahkan ke ${dev}.` } };
 }
 
 /* ================= BACKUP BERVERSI ================= */

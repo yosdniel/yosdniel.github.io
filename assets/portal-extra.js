@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const P=window.P,h=P.h,$=P.$,R=P.register;
-[['weekly','📅','Ringkasan Mingguan','Utama'],['downloads','⬇️','Pusat Unduhan','Akun'],['settings','🔔','Notifikasi & Data','Akun']].forEach(n=>P.nav.push({id:n[0],icon:n[1],label:n[2],group:n[3]}));
+[['weekly','📅','Ringkasan Mingguan','Utama'],['downloads','⬇️','Pusat Unduhan','Akun'],['devhistory','🖥️','Riwayat Perangkat','Akun'],['settings','🔔','Notifikasi & Data','Akun']].forEach(n=>P.nav.push({id:n[0],icon:n[1],label:n[2],group:n[3]}));
 const card=(t,b)=>`<div class="card" style="margin-bottom:14px"><h3>${t}</h3>${b}</div>`;
 const num=n=>Number(n||0).toLocaleString('id-ID');
 const delta=(a,b)=>{if(!b)return a?'<span class="ok">baru</span>':'<span class="mu">–</span>';const p=Math.round((a-b)/b*100);return `<span class="${p>=0?'ok':'er'}">${p>=0?'▲':'▼'} ${Math.abs(p)}%</span>`};
@@ -17,6 +17,25 @@ R('weekly',{title:'Ringkasan Mingguan',async render(pg,tk){
 R('downloads',{title:'Pusat Unduhan',async render(pg,tk){
   const d=await P.capi('release_info');if(P.stale(tk))return;const L=d.releases||[];
   pg.innerHTML=card('⬇️ Userscript SIPGN',`<div class="row" style="gap:8px;margin-bottom:12px"><a class="btn" href="/autofill/download">Unduh versi terbaru</a></div>`+(L.length?L.map((r,i)=>`<div class="li" style="align-items:flex-start"><div style="flex:1"><b>v${h(r.version)}</b> ${i===0?'<span class="pill ok">terbaru</span>':''}<div class="mu" style="white-space:pre-wrap;margin-top:4px">${h(r.changelog||'—')}</div></div><small class="mu">${r.updated_at?P.fdt(r.updated_at):''}</small></div>`).join(''):'<div class="empty">Belum ada catatan rilis.</div>'));
+}});
+
+const DH_EV={login:['🔐','Login'],logout:['🚪','Logout'],logout_all:['🚪','Keluar semua sesi'],login_failed:['⚠️','Login gagal'],device_linked:['🔗','Perangkat ditautkan'],device_unlinked:['✂️','Perangkat dilepas'],session_revoked:['🔒','Sesi dikeluarkan'],device_transferred:['🔁','Perangkat dimigrasi']};
+const dhIcon=e=>(DH_EV[e]||['•'])[0],dhLbl=e=>(DH_EV[e]||[0,String(e).replace(/_/g,' ')])[1];
+const uaIcon=p=>p&&p.device_type==='Mobile'?'📱':p&&p.device_type==='Tablet'?'📲':'💻';
+const stSess=s=>s.is_current?'<span class="pill ok">Sesi ini</span>':s.state==='active'?'<span class="pill in">Aktif</span>':s.state==='revoked'?'<span class="pill">Dikeluarkan</span>':'<span class="pill wa">Kedaluwarsa</span>';
+R('devhistory',{title:'Riwayat Perangkat',async render(pg,tk){
+  const d=await P.capi('device_history');if(P.stale(tk))return;
+  const devs=d.devices||[],sess=d.sessions||[],evs=d.events||[];
+  const linkedCnt=devs.filter(x=>x.linked_now).length,actSess=sess.filter(s=>s.state==='active').length;
+  pg.innerHTML=`<div class="grid g3 keep" style="margin-bottom:14px"><div class="card stat"><small>Tertaut saat ini</small><b>${linkedCnt}/${d.max_devices||3}</b></div><div class="card stat"><small>Riwayat Device ID</small><b>${devs.length}</b></div><div class="card stat"><small>Sesi aktif</small><b>${actSess}</b></div></div>`+
+  card('🔑 Perangkat Userscript (Device ID)',devs.length?devs.map(x=>`<div class="li" style="align-items:flex-start;flex-wrap:wrap"><span style="font-size:20px">${x.linked_now?'🟢':'⚪'}</span><div style="flex:1;min-width:190px"><b>${h(x.label||x.sppg_name||x.device_id)}</b> ${x.linked_now?'<span class="pill ok">Tertaut</span>':'<span class="pill">Pernah ditautkan</span>'} ${x.license_status?P.stBadge(x.license_status,null):''}<div class="mono mu" style="font-size:12px">${h(x.device_id)}${x.sppg_name?' · '+h(x.sppg_name):''}</div><div class="mu" style="font-size:12px">Pertama: ${x.first_seen?P.fdt(x.first_seen):'-'} · Terakhir: ${x.last_seen?P.ago(x.last_seen):'-'}${x.last_ip?' · IP '+h(x.last_ip):''}${x.unlinked_at&&!x.linked_now?' · Dilepas '+P.fdt(x.unlinked_at):''}</div></div>${x.linked_now?'<button class="btn g s" data-go="services">Kelola</button>':''}</div>`).join(''):'<div class="empty">Belum ada perangkat yang tercatat.</div>')+
+  card('💻 Riwayat browser & sesi login',sess.length?sess.map(s=>{const u=s.parsed_ua||{};return `<div class="li" style="flex-wrap:wrap"><span style="font-size:20px">${uaIcon(u)}</span><div style="flex:1;min-width:190px"><b>${h(u.browser||'Browser')} · ${h(u.os||'OS')}</b> ${stSess(s)}${s.device_id?` <span class="pill mono">${h(s.device_id)}</span>`:''}<div class="mu" style="font-size:12px">IP ${h(s.ip||'-')} · Login ${P.fdt(s.created_at)} · Aktif ${P.ago(s.last_used_at)}</div></div>${s.state==='active'&&!s.is_current?`<button class="btn d s" data-rev="${h(s.id)}">Keluarkan</button>`:''}</div>`}).join(''):'<div class="empty">Belum ada riwayat sesi.</div>')+
+  card('🕘 Linimasa aktivitas perangkat',evs.length?evs.slice(0,25).map(a=>{const u=a.parsed_ua||{};return `<div class="li"><span>${dhIcon(a.event)}</span><div style="flex:1"><b>${h(dhLbl(a.event))}</b>${a.device_id?` <span class="pill mono">${h(a.device_id)}</span>`:''}<div class="mu" style="font-size:12px">${h(u.browser||'')} · ${h(u.os||'')} · IP ${h(a.ip||'-')}</div></div><span class="mu" style="font-size:12px">${P.fdt(a.created_at)}</span></div>`}).join(''):'<div class="empty">Belum ada aktivitas perangkat.</div>');
+  pg.onclick=e=>{
+    const g=e.target.closest('[data-go]');if(g)return P.go(g.dataset.go);
+    const rv=e.target.closest('[data-rev]');
+    if(rv)P.busy(rv,async()=>{if(!await P.confirm('Keluarkan sesi?','Perangkat ini akan keluar dan harus login ulang.','Keluarkan',true))return;await P.try(async()=>{await P.capi('revoke_session',{session_id:rv.dataset.rev});P.toast('Sesi dikeluarkan','ok');P.render()})});
+  };
 }});
 
 R('settings',{title:'Notifikasi & Data',async render(pg,tk){

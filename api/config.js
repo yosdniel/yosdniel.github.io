@@ -15,7 +15,7 @@
  * ============================================================
  */
 import {
-  API_VERSION, MAX_DEVICES_PER_ACCOUNT, ApiError, V, cleanStr, sendJson, sendError, applyCors, clientIp,
+  API_VERSION, MAX_DEVICES_PER_ACCOUNT, ApiError, V, cleanStr, sendJson, sendError, applyCors, clientIp, userAgent,
   getSupabaseAdmin, getSupabaseUrl, getJwtSecret, isMissingTable, normalizeDeviceIds,
   hashPasswordCanonical, verifyPassword, enforceLimit, recordAttempt, clearAttempts,
   issueOtp, checkOtp, createSession, signAccessToken, rotateRefresh, authenticate, logActivity, bestEffort, ACCESS_TTL
@@ -32,11 +32,13 @@ const GENERIC_SENT = 'Jika email terdaftar, kode telah dikirim.';
 // ============================================================
 const roleOf = u => String(u.role || 'user').toLowerCase();
 
-function publicUser(u, deviceIds) {
+function publicUser(u, deviceIds, limitInfo = null) {
+  const maxDev = typeof limitInfo === 'number' ? limitInfo : (limitInfo?.max_devices || MAX_DEVICES_PER_ACCOUNT);
   return {
     id: u.id, uuid: u.uuid || u.uid || null, uid: u.uuid || u.uid || null, username: u.username, email: u.email,
     role: roleOf(u), avatar_url: u.avatar_url || null, email_verified: u.email_verified ?? u.is_verified ?? null,
-    device_ids: deviceIds, max_devices: MAX_DEVICES_PER_ACCOUNT, expired_at: u.expired_at || null,
+    device_ids: deviceIds, max_devices: maxDev, device_tier: limitInfo?.tier || (maxDev <= 3 ? 'personal' : maxDev <= 5 ? 'keluarga' : maxDev <= 10 ? 'tim' : 'kustom'),
+    device_limit_note: limitInfo?.note || '', expired_at: u.expired_at || null,
     created_at: u.created_at || null, last_active: u.last_active || null
   };
 }
@@ -101,6 +103,43 @@ async function touchDevice(sb, userId, deviceId, label) {
   } catch (e) { /* tabel opsional */ }
 }
 
+function parseUserAgent(ua) {
+  const s = String(ua || '');
+  if (!s) return { browser: 'Tidak diketahui', os: 'Tidak diketahui', device_type: 'Desktop' };
+  let browser = 'Browser';
+  if (/Edg\//i.test(s)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(s)) browser = 'Opera';
+  else if (/Chrome\/|CriOS\//i.test(s)) browser = 'Chrome';
+  else if (/Firefox\/|FxiOS\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s) && !/Chrome/i.test(s)) browser = 'Safari';
+  else if (/Tampermonkey|Violentmonkey|Userscript/i.test(s)) browser = 'Userscript';
+  let os = 'Lainnya';
+  if (/Windows/i.test(s)) os = 'Windows';
+  else if (/Android/i.test(s)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(s)) os = 'iOS';
+  else if (/Mac OS X|Macintosh/i.test(s)) os = 'macOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  const device_type = /Mobi|Android|iPhone/i.test(s) ? 'Mobile' : (/iPad|Tablet/i.test(s) ? 'Tablet' : 'Desktop');
+  return { browser, os, device_type };
+}
+
+async function recordDeviceHistory(sb, userId, deviceId, patch = {}) {
+  if (!userId || !deviceId) return;
+  try {
+    const key = 'devhist:' + userId;
+    const cur = await F.getSetting(sb, key, []);
+    const list = Array.isArray(cur) ? cur.filter(x => x && x.device_id) : [];
+    const now = new Date().toISOString();
+    const cleanPatch = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    const idx = list.findIndex(x => x.device_id === deviceId);
+    const prev = idx >= 0 ? list[idx] : { device_id: deviceId, first_seen: now };
+    const next = { ...prev, ...cleanPatch, device_id: deviceId, first_seen: prev.first_seen || now, last_seen: cleanPatch.last_seen || now };
+    if (idx >= 0) list[idx] = next;
+    else list.unshift(next);
+    await F.setSetting(sb, key, list.slice(0, 30), 'system');
+  } catch { /* best effort */ }
+}
+
 async function revokeSessions(sb, userId, exceptSid = null) {
   try {
     let q = sb.from('auth_sessions').update({ revoked_at: new Date().toISOString() }).eq('user_id', String(userId)).is('revoked_at', null);
@@ -145,9 +184,11 @@ async function aLogin(req, body, sb) {
   const patch = {};
   if (check.legacy && 'password_hash' in user) patch.password_hash = hashPasswordCanonical(password);
 
-  let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const maxDevices = lim.max_devices;
+  let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id, maxDevices);
   let newDevice = false;
-  if (deviceId && V.deviceId(deviceId) && !deviceIds.includes(deviceId) && deviceIds.length < MAX_DEVICES_PER_ACCOUNT) {
+  if (deviceId && V.deviceId(deviceId) && !deviceIds.includes(deviceId) && deviceIds.length < maxDevices) {
     try {
       const lic = await claimLicense(sb, { deviceId, user, allowCreate: false });
       if (lic) { deviceIds = [...deviceIds, deviceId]; newDevice = true; }
@@ -162,13 +203,16 @@ async function aLogin(req, body, sb) {
     await sb.from('user_accounts').update({ ...devicePatch(user, deviceIds), ...patch }).eq('id', user.id);
   } catch (e) { console.warn('login update:', e.message); }
 
-  if (deviceId && deviceIds.includes(deviceId)) await touchDevice(sb, user.id, deviceId);
+  if (deviceId && deviceIds.includes(deviceId)) {
+    await touchDevice(sb, user.id, deviceId);
+    await recordDeviceHistory(sb, user.id, deviceId, { linked_now: true, last_ip: ip, last_ua: userAgent(req) });
+  }
   const { sid, refresh } = await createSession(sb, req, user, deviceId);
   const token = signAccessToken(user, deviceIds, sid);
   await logActivity(sb, req, user.id, 'login', { device_id: deviceId || null });
   if (newDevice) await notify(user, 'device_linked', { device_id: deviceId, ip });
 
-  return { status: 200, body: { success: true, message: 'Login berhasil.', token, refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, deviceIds) } };
+  return { status: 200, body: { success: true, message: 'Login berhasil.', token, refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, deviceIds, lim) } };
 }
 
 async function aRefresh(req, body, sb) {
@@ -176,8 +220,9 @@ async function aRefresh(req, body, sb) {
   if (!rt) throw new ApiError(400, 'VALIDATION', 'refresh_token wajib diisi.');
   const { session, refresh } = await rotateRefresh(sb, rt);
   const user = await getUserById(sb, session.user_id);
-  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
-  return { status: 200, body: { success: true, token: signAccessToken(user, ids, session.id), refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, ids) } };
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
+  return { status: 200, body: { success: true, token: signAccessToken(user, ids, session.id), refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, ids, lim) } };
 }
 
 async function limitOtp(sb, req, email) {
@@ -289,9 +334,10 @@ async function aResetPassword(req, body, sb) {
 // ============================================================
 async function aMe(req, body, sb, auth) {
   const user = await getUserById(sb, auth.sub);
-  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
   const devices = await buildDevices(sb, user, ids);
-  return { status: 200, body: { success: true, user: publicUser(user, ids), devices } };
+  return { status: 200, body: { success: true, user: publicUser(user, ids, lim), devices } };
 }
 
 async function buildDevices(sb, user, ids) {
@@ -313,8 +359,9 @@ async function buildDevices(sb, user, ids) {
 
 async function aListDevices(req, body, sb, auth) {
   const user = await getUserById(sb, auth.sub);
-  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
-  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: MAX_DEVICES_PER_ACCOUNT } };
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
+  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: lim.max_devices, tier: lim.tier, note: lim.note } };
 }
 
 async function aDeviceLabel(req, body, sb, auth) {
@@ -322,10 +369,12 @@ async function aDeviceLabel(req, body, sb, auth) {
   const label = cleanStr(body.label, 32);
   if (!V.label(label)) throw new ApiError(400, 'VALIDATION', 'Nama perangkat 1-32 karakter.');
   const user = await getUserById(sb, auth.sub);
-  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const ids = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
   if (!ids.includes(deviceId)) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device ID tidak terdaftar pada akun ini.');
   const { error } = await sb.from('user_devices').upsert({ user_id: String(user.id), device_id: deviceId, label }, { onConflict: 'user_id,device_id' });
   if (error) throw new ApiError(isMissingTable(error) ? 503 : 500, isMissingTable(error) ? 'MIGRATION_REQUIRED' : 'DB_ERROR', 'Gagal menyimpan nama perangkat.');
+  await recordDeviceHistory(sb, user.id, deviceId, { label, linked_now: true });
   return { status: 200, body: { success: true, message: 'Nama perangkat disimpan.', device_id: deviceId, label } };
 }
 
@@ -337,14 +386,16 @@ async function aDeviceBinding(req, body, sb, auth) {
   if (!V.deviceId(deviceId)) throw new ApiError(400, 'VALIDATION', 'Format Device ID tidak valid.');
 
   const user = await getUserById(sb, auth.sub);
-  let ids = normalizeDeviceIds(user.device_ids ?? user.device_id);
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const maxDevices = lim.max_devices;
+  let ids = normalizeDeviceIds(user.device_ids ?? user.device_id, maxDevices);
 
   if (isUnlink) {
     if (!ids.includes(deviceId)) throw new ApiError(400, 'DEVICE_NOT_FOUND', `Device ID ${deviceId} tidak terdaftar pada akun ini.`, { device_ids: ids });
     ids = ids.filter(i => i !== deviceId);
   } else if (!ids.includes(deviceId)) {
-    if (ids.length >= MAX_DEVICES_PER_ACCOUNT) {
-      throw new ApiError(400, 'DEVICE_LIMIT', `Batas maksimal ${MAX_DEVICES_PER_ACCOUNT} Device ID telah tercapai (${ids.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`, { device_ids: ids, max_devices: MAX_DEVICES_PER_ACCOUNT });
+    if (ids.length >= maxDevices) {
+      throw new ApiError(400, 'DEVICE_LIMIT', `Batas maksimal ${maxDevices} Device ID telah tercapai (${ids.join(', ')}). Unlink salah satu perangkat terlebih dahulu.`, { device_ids: ids, max_devices: maxDevices });
     }
     ids.push(deviceId);
   }
@@ -355,16 +406,23 @@ async function aDeviceBinding(req, body, sb, auth) {
     .select('id, uid, uuid, username, email, role, device_ids').maybeSingle();
   if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memperbarui daftar perangkat.');
 
-  if (isUnlink) { try { await sb.from('user_devices').delete().eq('user_id', String(user.id)).eq('device_id', deviceId); } catch { /* opsional */ } }
-  else await touchDevice(sb, user.id, deviceId, cleanStr(body.label, 32) || null);
+  const nowIso = new Date().toISOString();
+  const lbl = cleanStr(body.label, 32) || undefined;
+  if (isUnlink) {
+    try { await sb.from('user_devices').delete().eq('user_id', String(user.id)).eq('device_id', deviceId); } catch { /* opsional */ }
+    await recordDeviceHistory(sb, user.id, deviceId, { linked_now: false, unlinked_at: nowIso, last_ip: clientIp(req), last_ua: userAgent(req) });
+  } else {
+    await touchDevice(sb, user.id, deviceId, lbl || null);
+    await recordDeviceHistory(sb, user.id, deviceId, { linked_now: true, linked_at: nowIso, unlinked_at: null, label: lbl, last_ip: clientIp(req), last_ua: userAgent(req) });
+  }
   await logActivity(sb, req, user.id, isUnlink ? 'device_unlinked' : 'device_linked', { device_id: deviceId });
   await notify(user, isUnlink ? 'device_unlinked' : 'device_linked', { device_id: deviceId, ip: clientIp(req) });
 
   return { status: 200, body: {
     success: true,
-    message: `Device ID ${deviceId} berhasil ${isUnlink ? 'dilepas' : 'ditautkan'} (${ids.length}/${MAX_DEVICES_PER_ACCOUNT} slot terpakai).`,
+    message: `Device ID ${deviceId} berhasil ${isUnlink ? 'dilepas' : 'ditautkan'} (${ids.length}/${maxDevices} slot terpakai).`,
     device_id: deviceId, device_ids: ids, is_linked: !isUnlink, user_id: isUnlink ? null : user.id,
-    max_devices: MAX_DEVICES_PER_ACCOUNT, user: updated, license
+    max_devices: maxDevices, tier: lim.tier, user: updated, license
   } };
 }
 
@@ -452,6 +510,78 @@ async function aActivity(req, body, sb, auth) {
   return { status: 200, body: { success: true, activity: data || [] } };
 }
 
+async function aRevokeSession(req, body, sb, auth) {
+  const sid = cleanStr(body.session_id, 64);
+  if (!sid) throw new ApiError(400, 'VALIDATION', 'session_id wajib diisi.');
+  const { data: s, error } = await sb.from('auth_sessions').select('id,user_id,device_id,revoked_at')
+    .eq('id', sid).eq('user_id', String(auth.sub)).maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Tabel sesi belum tersedia.');
+    throw new ApiError(500, 'DB_ERROR', 'Gagal memeriksa sesi.');
+  }
+  if (!s) throw new ApiError(404, 'NOT_FOUND', 'Sesi tidak ditemukan.');
+  if (!s.revoked_at) {
+    await sb.from('auth_sessions').update({ revoked_at: new Date().toISOString() }).eq('id', sid);
+    await logActivity(sb, req, auth.sub, 'session_revoked', { session_id: sid, device_id: s.device_id || null });
+  }
+  return { status: 200, body: { success: true, message: 'Sesi perangkat dikeluarkan.', session_id: sid, revoked_current: sid === auth.sid } };
+}
+
+async function aDeviceHistory(req, body, sb, auth) {
+  const user = await getUserById(sb, auth.sub);
+  const lim = await OPS.getDeviceLimitInfo(sb, user);
+  const linkedIds = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
+  const uid = String(user.id);
+  const [{ data: uDevs }, { data: sessRows }, { data: actRows }, storedHist] = await Promise.all([
+    sb.from('user_devices').select('device_id,label,last_seen,created_at').eq('user_id', uid),
+    sb.from('auth_sessions').select('id,device_id,ip,user_agent,created_at,last_used_at,expires_at,revoked_at').eq('user_id', uid).order('last_used_at', { ascending: false }).limit(30),
+    sb.from('auth_activity').select('event,ip,user_agent,meta,created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(50),
+    F.getSetting(sb, 'devhist:' + uid, [])
+  ]);
+  const devMap = new Map();
+  const touchEntry = (id, patch) => {
+    const dev = String(id || '').trim().toUpperCase();
+    if (!dev) return;
+    const prev = devMap.get(dev) || { device_id: dev, label: null, sppg_name: null, linked_now: false, license_status: null, exp_date: null, first_seen: null, last_seen: null, linked_at: null, unlinked_at: null, last_ip: null, last_ua: null };
+    const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+    const next = { ...prev, ...clean };
+    if (prev.first_seen && clean.first_seen && prev.first_seen < clean.first_seen) next.first_seen = prev.first_seen;
+    if (prev.last_seen && clean.last_seen && prev.last_seen > clean.last_seen) next.last_seen = prev.last_seen;
+    devMap.set(dev, next);
+  };
+  (Array.isArray(storedHist) ? storedHist : []).forEach(x => touchEntry(x.device_id, x));
+  (uDevs || []).forEach(d => touchEntry(d.device_id, { label: d.label, first_seen: d.created_at, last_seen: d.last_seen || d.created_at, linked_now: true }));
+  linkedIds.forEach(id => touchEntry(id, { linked_now: true }));
+  (sessRows || []).forEach(s => { if (s.device_id) touchEntry(s.device_id, { first_seen: s.created_at, last_seen: s.last_used_at || s.created_at, last_ip: s.ip, last_ua: s.user_agent }); });
+  const devEvents = ['login', 'logout', 'logout_all', 'login_failed', 'device_linked', 'device_unlinked', 'session_revoked', 'device_transferred'];
+  const events = (actRows || []).filter(a => devEvents.includes(a.event)).map(a => {
+    const did = a.meta?.device_id ? String(a.meta.device_id).toUpperCase() : null;
+    if (did) touchEntry(did, { first_seen: a.created_at, last_seen: a.created_at, last_ip: a.ip, last_ua: a.user_agent, ...(a.event === 'device_linked' ? { linked_at: a.created_at } : {}), ...(a.event === 'device_unlinked' ? { unlinked_at: a.created_at } : {}) });
+    return { event: a.event, device_id: did, ip: a.ip || null, parsed_ua: parseUserAgent(a.user_agent), meta: a.meta || {}, created_at: a.created_at };
+  });
+  const allDevIds = [...devMap.keys()];
+  if (allDevIds.length) {
+    const { data: lics } = await sb.from('licenses').select('device_id,status,exp_date,sppg_name').in('device_id', allDevIds);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+    (lics || []).forEach(l => {
+      let st = l.status || 'inactive';
+      if (st === 'active' && l.exp_date && String(l.exp_date).slice(0, 10) < today) st = 'expired';
+      touchEntry(l.device_id, { sppg_name: l.sppg_name || null, license_status: st, exp_date: l.exp_date || null });
+    });
+  }
+  const devices = [...devMap.values()].map(d => ({ ...d, linked_now: linkedIds.includes(d.device_id), parsed_ua: d.last_ua ? parseUserAgent(d.last_ua) : null }))
+    .sort((a, b) => Number(b.linked_now) - Number(a.linked_now) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')));
+  const nowMs = Date.now();
+  const sessions = (sessRows || []).map(s => ({
+    id: s.id, is_current: s.id === auth.sid,
+    state: s.revoked_at ? 'revoked' : (new Date(s.expires_at).getTime() < nowMs ? 'expired' : 'active'),
+    device_id: s.device_id || null, ip: s.ip || null, user_agent: s.user_agent || '',
+    parsed_ua: parseUserAgent(s.user_agent), created_at: s.created_at, last_used_at: s.last_used_at || s.created_at,
+    expires_at: s.expires_at, revoked_at: s.revoked_at || null
+  }));
+  return { status: 200, body: { success: true, devices, sessions, events, max_devices: lim.max_devices, tier: lim.tier } };
+}
+
 
 // ---------- AVATAR & RELEASE (menggantikan akses anon langsung dari browser) ----------
 async function aUpdateAvatar(req, body, sb, auth) {
@@ -502,7 +632,7 @@ const PUBLIC_ACTIONS = {
   payment_config: F.paymentConfig, app_notice: OPS.appNotice, client_error: OPS.clientError, promo_check: OPS.promoCheck
 };
 const AUTH_ACTIONS = {
-  me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity,
+  me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity, device_history: aDeviceHistory, revoke_session: aRevokeSession,
   change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
   change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,
   link_device: aDeviceBinding, unlink_device: aDeviceBinding, list_devices: aListDevices, device_label: aDeviceLabel,
@@ -517,7 +647,9 @@ const AUTH_ACTIONS = {
   admin_referral_set: OPS.adminReferralSet, admin_referral_diag: OPS.adminReferralDiag, admin_segments: OPS.adminSegments, admin_broadcast: OPS.adminBroadcast,
   admin_user_search: OPS.adminUserSearch, admin_promo_list: OPS.adminPromoList, admin_promo_save: OPS.adminPromoSave, admin_promo_delete: OPS.adminPromoDelete,
   admin_health: OPS.adminHealth, admin_error_groups: OPS.adminErrorGroups, admin_perms_list: OPS.adminPermsList, admin_perms_set: OPS.adminPermsSet,
-  admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn, prefs_get: OPS.prefsGet, prefs_set: OPS.prefsSet, export_my_data: OPS.exportMyData,
+  admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn,
+  admin_device_limits_get: OPS.adminDeviceLimitsGet, admin_device_limit_set: OPS.adminDeviceLimitSet, admin_default_device_limit_set: OPS.adminDefaultDeviceLimitSet,
+  prefs_get: OPS.prefsGet, prefs_set: OPS.prefsSet, export_my_data: OPS.exportMyData,
   referral_leaderboard: OPS.referralLeaderboard, weekly_summary: OPS.weeklySummary, release_info: OPS.releaseInfo,
   ticket_assign: SUP.ticketAssign, ticket_merge: SUP.ticketMerge, canned_list: SUP.cannedList, canned_save: SUP.cannedSave, canned_delete: SUP.cannedDelete,
   support_status: SUP.supportStatus, ticket_create: SUP.ticketCreate, ticket_list: SUP.ticketList, ticket_get: SUP.ticketGet, ticket_reply: SUP.ticketReply, ticket_set_status: SUP.ticketSetStatus, admin_ticket_list: SUP.adminTicketList, admin_support_ping: SUP.adminSupportPing,

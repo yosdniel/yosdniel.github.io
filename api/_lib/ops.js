@@ -4,7 +4,7 @@
  * Migrasi: supabase/migrations/20261215_ops.sql
  */
 import crypto from 'node:crypto';
-import { ApiError, cleanStr, clientIp } from './core.js';
+import { ApiError, MAX_DEVICES_PER_ACCOUNT, cleanStr, clientIp, normalizeDeviceIds } from './core.js';
 import { requireRole, auditLog, getSetting, setSetting, needPerm, flagOn, qrisEntries, paymentActive, qrisStaticToDynamic, ADMIN_PERMS, refCfg } from './features.js';
 import { sendMail } from './mail.js';
 
@@ -212,7 +212,8 @@ export async function adminUserSearch(req, body, sb, auth) {
     const devs = (lic || []).map(l => normDev(l.device_id));
     let trx = [];
     if (devs.length) trx = (await sb.from('transactions').select('device_id,amount,paket_hari,created_at').in('device_id', devs).order('created_at', { ascending: false }).limit(5)).data || [];
-    out.push({ user: { id: u.id, username: u.username, email: u.email, role: u.role, created_at: u.created_at }, licenses: lic || [], tickets: tk || [], transactions: trx });
+    const lim = await getDeviceLimitInfo(sb, u);
+    out.push({ user: { id: u.id, username: u.username, email: u.email, role: u.role, created_at: u.created_at, max_devices: lim.max_devices, device_tier: lim.tier, device_limit_note: lim.note, device_limit_custom: lim.custom }, licenses: lic || [], tickets: tk || [], transactions: trx });
   }
   return ok({ results: out });
 }
@@ -396,4 +397,105 @@ export async function adminChurn(req, body, sb, auth) {
     if (risk >= 40) rows.push({ id: u.id, username: u.username, email: u.email, exp: best || null, risk: Math.min(100, risk), why });
   });
   return ok({ users: rows.sort((a, b) => b.risk - a.risk).slice(0, 50) });
+}
+
+/* ===================== BATAS PERANGKAT KELUARGA / TIM ===================== */
+export const DEVICE_TIERS = { personal: 3, keluarga: 5, tim: 10 };
+const inferTier = (n) => (n <= 3 ? 'personal' : n <= 5 ? 'keluarga' : n <= 10 ? 'tim' : 'kustom');
+const clampLim = (v, fb, max = 50) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : fb;
+};
+
+export async function getDefaultDeviceLimit(sb) {
+  const d = await getSetting(sb, 'device_limit_default', null);
+  return clampLim(d?.max_devices, MAX_DEVICES_PER_ACCOUNT, 20);
+}
+
+export async function getDeviceLimitInfo(sb, user) {
+  const defMax = await getDefaultDeviceLimit(sb);
+  const cfg = user?.id ? await getSetting(sb, 'devlimit:' + user.id, null) : null;
+  const colMax = user?.max_devices != null ? clampLim(user.max_devices, 0, 50) : 0;
+  const maxDevices = cfg && cfg.max_devices != null ? clampLim(cfg.max_devices, defMax, 50) : (colMax || defMax);
+  const tier = ['personal', 'keluarga', 'tim', 'kustom'].includes(cfg?.tier) ? cfg.tier : inferTier(maxDevices);
+  return { max_devices: maxDevices, tier, note: cfg?.note ? String(cfg.note) : '', custom: !!(cfg && cfg.max_devices != null), default_max: defMax, updated_at: cfg?.updated_at || null, updated_by: cfg?.updated_by || null };
+}
+
+export async function adminDeviceLimitsGet(req, body, sb, auth) {
+  const me = await requireRole(sb, auth, staff); await needPerm(sb, me, 'users');
+  const default_max = await getDefaultDeviceLimit(sb);
+  const idx = await getSetting(sb, 'devlimit_index', []);
+  const ids = [...new Set((Array.isArray(idx) ? idx : []).map(x => String(x)).filter(Boolean))].slice(0, 200);
+  if (!ids.length) return ok({ default_max, limits: [], tiers: DEVICE_TIERS });
+  const keys = ids.map(id => 'devlimit:' + id);
+  const [{ data: cfgs }, { data: users }] = await Promise.all([
+    sb.from('app_settings').select('key,value,updated_at,updated_by').in('key', keys),
+    sb.from('user_accounts').select('id,username,email,role,device_ids,device_id').in('id', ids)
+  ]);
+  const uMap = new Map((users || []).map(u => [String(u.id), u]));
+  const limits = (cfgs || []).map(c => {
+    const uid = String(c.key).replace(/^devlimit:/, '');
+    const u = uMap.get(uid);
+    const v = c.value || {};
+    if (!u || v.max_devices == null) return null;
+    const max_devices = clampLim(v.max_devices, default_max, 50);
+    const devs = normalizeDeviceIds(u.device_ids ?? u.device_id, max_devices);
+    return {
+      user_id: u.id, username: u.username, email: u.email, role: u.role,
+      used_devices: devs.length, max_devices,
+      tier: ['personal', 'keluarga', 'tim', 'kustom'].includes(v.tier) ? v.tier : inferTier(max_devices),
+      note: v.note || '', updated_at: v.updated_at || c.updated_at || null, updated_by: v.updated_by || c.updated_by || null
+    };
+  }).filter(Boolean);
+  return ok({ default_max, limits, tiers: DEVICE_TIERS });
+}
+
+export async function adminDeviceLimitSet(req, body, sb, auth) {
+  const me = await requireRole(sb, auth, staff); await needPerm(sb, me, 'users');
+  const uid = cleanStr(body.user_id, 60);
+  if (!uid) throw new ApiError(400, 'VALIDATION', 'user_id wajib diisi.');
+  const { data: u } = await sb.from('user_accounts').select('id,username,email,role,device_ids,device_id').eq('id', uid).maybeSingle();
+  if (!u) throw new ApiError(404, 'USER_NOT_FOUND', 'Pengguna tidak ditemukan.');
+
+  const idx = await getSetting(sb, 'devlimit_index', []);
+  const set = new Set(Array.isArray(idx) ? idx.map(String) : []);
+
+  if (body.reset === true) {
+    await sb.from('app_settings').delete().eq('key', 'devlimit:' + u.id);
+    set.delete(String(u.id));
+    await setSetting(sb, 'devlimit_index', [...set], me.username);
+    const default_max = await getDefaultDeviceLimit(sb);
+    await auditLog(sb, req, me, 'device_limit_set', u.username, { reset: true, max_devices: default_max });
+    return ok({ message: `Batas perangkat @${u.username} dikembalikan ke default (${default_max}).`, user_id: u.id, max_devices: default_max, tier: inferTier(default_max), custom: false });
+  }
+
+  const tierIn = cleanStr(body.tier, 20).toLowerCase();
+  let maxDevices;
+  if (body.max_devices != null && body.max_devices !== '') {
+    const raw = Number(body.max_devices);
+    if (!Number.isFinite(raw) || raw < 1 || raw > 50) throw new ApiError(400, 'VALIDATION', 'Batas perangkat harus 1–50.');
+    maxDevices = Math.round(raw);
+  } else if (tierIn in DEVICE_TIERS) {
+    maxDevices = DEVICE_TIERS[tierIn];
+  } else {
+    throw new ApiError(400, 'VALIDATION', 'Isi jumlah maksimal perangkat (1–50) atau pilih paket.');
+  }
+  const tier = ['personal', 'keluarga', 'tim', 'kustom'].includes(tierIn) ? tierIn : inferTier(maxDevices);
+  const note = cleanStr(body.note, 120);
+  const val = { max_devices: maxDevices, tier, note, updated_at: new Date().toISOString(), updated_by: me.username };
+  await setSetting(sb, 'devlimit:' + u.id, val, me.username);
+  set.add(String(u.id));
+  await setSetting(sb, 'devlimit_index', [...set], me.username);
+  await auditLog(sb, req, me, 'device_limit_set', u.username, { max_devices: maxDevices, tier, note });
+  return ok({ message: `Batas perangkat @${u.username} diatur ke ${maxDevices} slot (${tier}).`, user_id: u.id, username: u.username, max_devices: maxDevices, tier, note, custom: true });
+}
+
+export async function adminDefaultDeviceLimitSet(req, body, sb, auth) {
+  const me = await requireRole(sb, auth, ['developer']);
+  const raw = Number(body.max_devices);
+  if (!Number.isFinite(raw) || raw < 1 || raw > 20) throw new ApiError(400, 'VALIDATION', 'Batas default harus antara 1 dan 20.');
+  const max_devices = Math.round(raw);
+  await setSetting(sb, 'device_limit_default', { max_devices }, me.username);
+  await auditLog(sb, req, me, 'device_limit_default_set', String(max_devices), {});
+  return ok({ message: `Batas perangkat default diubah menjadi ${max_devices}.`, default_max: max_devices });
 }

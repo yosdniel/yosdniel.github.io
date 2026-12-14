@@ -61,8 +61,81 @@ function buildShell(){const gOrder=[];P.nav.forEach(n=>{if(!gOrder.includes(n.gr
 function setAv(el){const u=P.user;el.innerHTML=u.avatar_url?`<img src="${h(u.avatar_url)}" alt="">`:h((u.username||'?')[0].toUpperCase())}
 P.refreshAv=()=>{P.$$('.av.me').forEach(setAv)};
 P.moreMenu=()=>{const items=P.nav.filter(n=>!n.role||n.role());P.modal('<h2>Menu</h2><div class="grid">'+items.map(n=>`<button class="li" data-p="${n.id}"><span style="font-size:20px">${n.icon}</span><b>${h(n.label)}</b></button>`).join('')+'<button class="li" id="mm-out"><span style="font-size:20px">🚪</span><b class="er">Keluar</b></button></div>',o=>{o.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){P.closeModal();P.go(b.dataset.p)}if(e.target.closest('#mm-out')){P.closeModal();P.logout()}})})};
-/* palette (Ctrl+K) */
-function palette(){const items=P.nav.filter(n=>!n.role||n.role());const o=P.modal('<input class="in" id="pk" placeholder="Cari halaman…"><div id="pkl" style="margin-top:10px"></div>');const paint=q=>{$('#pkl',o).innerHTML=items.filter(n=>n.label.toLowerCase().includes(q.toLowerCase())).map(n=>`<button class="li" style="width:100%" data-p="${n.id}">${n.icon} <b>${h(n.label)}</b></button>`).join('')||'<div class="empty">Tidak ada hasil</div>'};paint('');$('#pk',o).addEventListener('input',e=>paint(e.target.value));$('#pk',o).addEventListener('keydown',e=>{if(e.key==='Enter'){const b=$('#pkl [data-p]',o);if(b){P.closeModal();P.go(b.dataset.p)}}});o.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){P.closeModal();P.go(b.dataset.p)}})}
+/* palette — pencarian global (Ctrl+K) */
+P.searchProviders=[];
+function palette(){
+ const navItems=P.nav.filter(n=>!n.role||n.role());
+ const o=P.modal('<div class="row" style="gap:8px"><input class="in" id="pk" placeholder="Cari halaman, perangkat, tiket, transaksi, FAQ…" style="flex:1"></div><div id="pks" class="mu" style="font-size:11px;margin-top:6px"></div><div id="pkl" style="margin-top:8px;max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:6px"></div>');
+ const inp=$('#pk',o),listEl=$('#pkl',o),stEl=$('#pks',o);
+ const pc=P._palCache=P._palCache||{};
+ const fresh=k=>pc[k]&&Date.now()-pc[k].at<30000;
+ let curIdx=0,rendered=[],alive=true,userHits=[],userTimer=null;
+ const preload=async()=>{
+  const tasks=[];
+  if(!fresh('devs'))tasks.push((P.devs?P.devs():P.capi('list_devices').then(d=>d.devices||[])).then(v=>{pc.devs={v:v||[],at:Date.now()}}).catch(()=>{}));
+  if(!fresh('tickets'))tasks.push(P.capi(P.isAdmin()?'admin_ticket_list':'ticket_list',P.isAdmin()?{status:'all'}:{}).then(d=>{pc.tickets={v:d.tickets||[],at:Date.now()}}).catch(()=>{}));
+  if(!fresh('trx'))tasks.push(P.capi('my_transactions').then(d=>{pc.trx={v:d.transactions||[],at:Date.now()}}).catch(()=>{}));
+  if(P.isAdmin()&&!fresh('lics'))tasks.push(P.vapi('get_all_licenses').then(d=>{pc.lics={v:d.licenses||[],at:Date.now()}}).catch(()=>{}));
+  if(P.isAdmin()&&!fresh('promos'))tasks.push(P.capi('admin_promo_list').then(d=>{pc.promos={v:d.promos||[],at:Date.now()}}).catch(()=>{}));
+  if(tasks.length){stEl.textContent='Memuat indeks pencarian…';await Promise.all(tasks);if(alive)paint(inp.value)}
+ };
+ const build=q=>{
+  const ql=q.trim().toLowerCase(),out=[];
+  const add=(group,icon,title,sub,badge,run)=>out.push({group,icon,title,sub,badge,run});
+  navItems.filter(n=>!ql||n.label.toLowerCase().includes(ql)||n.id.toLowerCase().includes(ql)||(n.group||'').toLowerCase().includes(ql))
+   .slice(0,ql?6:8).forEach(n=>add('Halaman',n.icon,n.label,n.group||'',null,()=>P.go(n.id)));
+  if(ql){
+   ((pc.devs&&pc.devs.v)||[]).filter(d=>[d.device_id,d.label,d.sppg_name,d.status].join(' ').toLowerCase().includes(ql))
+    .slice(0,5).forEach(d=>add('Perangkat','🔑',d.label||d.sppg_name||d.device_id,d.device_id+(d.sppg_name?' · '+d.sppg_name:''),d.status,()=>P.go('services')));
+   ((pc.tickets&&pc.tickets.v)||[]).filter(t=>[t.code,t.subject,t.category,t.device_id,t.username].join(' ').toLowerCase().includes(ql))
+    .slice(0,5).forEach(t=>add('Tiket','🎫',t.subject,t.code+(t.username?' · @'+t.username:'')+' · '+t.status,t.status,()=>{if(P.openTicket)P.openTicket(t.id,P.isAdmin());else P.go(P.isAdmin()?'tickets':'help')}));
+   ((pc.trx&&pc.trx.v)||[]).filter(t=>[t.receipt_no,t.device_id,t.paket_hari,t.amount].join(' ').toLowerCase().includes(ql))
+    .slice(0,4).forEach(t=>add('Transaksi','🧾',t.receipt_no||t.device_id,t.device_id+' · '+t.paket_hari+' hari · '+P.rp(t.amount),t.status,()=>P.go('history')));
+   (P.FAQ||[]).filter(f=>(f[0]+' '+f[1]).toLowerCase().includes(ql))
+    .slice(0,4).forEach(f=>add('FAQ','❓',f[0],f[1].slice(0,90)+(f[1].length>90?'…':''),null,()=>{try{sessionStorage.setItem('ms_faq_q',q.trim())}catch(e){}P.go('help')}));
+   if(P.isAdmin()){
+    ((pc.lics&&pc.lics.v)||[]).filter(l=>[l.device_id,l.sppg_name,l.client_name,l.status].join(' ').toLowerCase().includes(ql))
+     .slice(0,5).forEach(l=>add('Klien & Lisensi','📋',l.sppg_name||l.client_name||l.device_id,l.device_id+' · '+(l.exp_date||'-'),l.status,()=>{try{sessionStorage.setItem('ms_open',l.device_id)}catch(e){}P.go('clients')}));
+    ((pc.promos&&pc.promos.v)||[]).filter(p=>[p.code,p.note].join(' ').toLowerCase().includes(ql))
+     .slice(0,3).forEach(p=>add('Kode Promo','🏷️',p.code,(p.kind==='percent'?p.value+'%':P.rp(p.value))+(p.note?' · '+p.note:''),p.active?'aktif':'nonaktif',()=>P.go('promos')));
+    userHits.slice(0,5).forEach(r=>{const u=r.user;add('Pengguna','👤','@'+u.username,(u.email||'')+' · '+(r.licenses||[]).length+'/'+(u.max_devices||3)+' perangkat',u.role,()=>{try{sessionStorage.setItem('ms_usearch_q',u.username)}catch(e){}P.go('usersearch')})});
+   }
+   (P.searchProviders||[]).forEach(fn=>{try{const ex=fn(ql);if(Array.isArray(ex))ex.forEach(x=>add(x.group||'Lainnya',x.icon||'•',x.title,x.sub||'',x.badge||null,x.run))}catch(e){}});
+  }
+  return out;
+ };
+ const paint=q=>{
+  if(!alive||!$('#pkl',o))return;
+  rendered=build(q);
+  if(curIdx>=rendered.length)curIdx=0;
+  if(!rendered.length){listEl.innerHTML='<div class="empty">Tidak ada hasil</div>';stEl.textContent=q.trim()?'':'Ketik untuk mencari di seluruh portal (↑↓ pilih, Enter buka)';return}
+  let grp='',html='';
+  rendered.forEach((it,i)=>{
+   if(it.group!==grp){grp=it.group;html+=`<div class="nav-g" style="padding:6px 4px 2px">${h(grp)}</div>`}
+   const on=i===curIdx?'border-color:var(--br);background:var(--s3);':'';
+   html+=`<button class="li" style="width:100%;text-align:left;margin:0;${on}" data-pi="${i}"><span style="font-size:17px">${it.icon}</span><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.title)}</b>${it.sub?`<div class="mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.sub)}</div>`:''}</div>${it.badge?`<span class="pill">${h(it.badge)}</span>`:''}</button>`;
+  });
+  listEl.innerHTML=html;
+  stEl.textContent=q.trim()?`${rendered.length} hasil ditemukan (↑↓ pilih, Enter buka)`:'Akses cepat · ketik untuk mencari halaman, perangkat, tiket, transaksi, FAQ';
+ };
+ const runAt=i=>{const it=rendered[i];if(!it)return;P.closeModal();it.run()};
+ paint('');preload();
+ inp.addEventListener('input',e=>{
+  const q=e.target.value;curIdx=0;userHits=[];paint(q);
+  clearTimeout(userTimer);
+  if(P.isAdmin()&&q.trim().length>=2){
+   userTimer=setTimeout(async()=>{try{const d=await P.capi('admin_user_search',{q:q.trim()});if(alive&&inp.value.trim()===q.trim()){userHits=d.results||[];paint(inp.value)}}catch(e){}},250);
+  }
+ });
+ inp.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();if(rendered.length){curIdx=(curIdx+1)%rendered.length;paint(inp.value);const el=listEl.querySelector(`[data-pi="${curIdx}"]`);if(el)el.scrollIntoView({block:'nearest'})}}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(rendered.length){curIdx=(curIdx-1+rendered.length)%rendered.length;paint(inp.value);const el=listEl.querySelector(`[data-pi="${curIdx}"]`);if(el)el.scrollIntoView({block:'nearest'})}}
+  else if(e.key==='Enter'){e.preventDefault();runAt(curIdx)}
+ });
+ o.addEventListener('click',e=>{const b=e.target.closest('[data-pi]');if(b)runAt(+b.dataset.pi)});
+ const mo=new MutationObserver(()=>{if(!document.body.contains(o)){alive=false;clearTimeout(userTimer);mo.disconnect()}});
+ mo.observe(document.body,{childList:true});
+}
 /* bell */
 P.loadBell=async()=>{try{const d=await P.capi('notifications');P.notes=d.notifications||[];const seen=Number(store.get('ms_nseen')||0);const unread=P.notes.filter(n=>new Date(n.at||0).getTime()>seen||n.level==='danger').length;const b=$('#bdot');b.textContent=unread;b.classList.toggle('hide',!unread)}catch(e){}};
 function toggleBell(){const b=$('#bell');if(!b.classList.contains('hide')){b.classList.add('hide');return}const L=P.notes||[];b.innerHTML='<div class="row" style="margin-bottom:8px"><b>Notifikasi</b><span class="sp"></span><button class="btn g s" id="bell-read">Tandai dibaca</button></div>'+(L.length?L.map((n,i)=>`<button class="nt ${h(n.level)}" data-ni="${i}"><b>${h(n.title)}</b><span>${h(n.text||n.body)}</span></button>`).join(''):'<div class="empty">Tidak ada notifikasi 🎉</div>');b.classList.remove('hide');b.onclick=e=>{if(e.target.closest('#bell-read')){store.set('ms_nseen',String(Date.now()),true);$('#bdot').classList.add('hide');b.classList.add('hide');return}const n=e.target.closest('.nt');if(n){const x=L[+n.dataset.ni];b.classList.add('hide');if(x&&(x.view||x.link)&&P.pages[x.view||x.link]&&(!P.pages[x.view||x.link].role||P.pages[x.view||x.link].role()))P.go(x.view||x.link)}}}

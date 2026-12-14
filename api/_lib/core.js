@@ -107,14 +107,15 @@ export const V = {
 };
 export const cleanStr = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
-export function normalizeDeviceIds(raw) {
+export function normalizeDeviceIds(raw, max = MAX_DEVICES_PER_ACCOUNT) {
   let list = [];
   if (Array.isArray(raw)) list = raw;
   else if (typeof raw === 'string' && raw.trim()) {
     try { const p = JSON.parse(raw); list = Array.isArray(p) ? p : [raw]; } catch { list = [raw]; }
   }
   const clean = list.map(i => String(i || '').trim().toUpperCase()).filter(Boolean);
-  return [...new Set(clean)].slice(0, MAX_DEVICES_PER_ACCOUNT);
+  const cap = Number.isFinite(Number(max)) && Number(max) > 0 ? Math.min(50, Math.round(Number(max))) : MAX_DEVICES_PER_ACCOUNT;
+  return [...new Set(clean)].slice(0, cap);
 }
 
 // ---------- PASSWORD ----------

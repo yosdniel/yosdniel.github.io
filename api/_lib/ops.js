@@ -65,11 +65,11 @@ export function maintenanceView(m, now = Date.now()) {
   const from = m.from ? new Date(m.from).getTime() : 0, to = m.to ? new Date(m.to).getTime() : Infinity;
   if (now > to) return null;
   const active = now >= from;
-  return { title: String(m.title || 'Sedang Pemeliharaan').slice(0, 80), text: String(m.text).slice(0, 300), from: m.from || null, to: m.to || null, active, block: !!m.block && active };
+  return { title: String(m.title || 'Sedang Pemeliharaan').slice(0, 80), text: String(m.text).slice(0, 300), from: m.from || null, to: m.to || null, active, block: !!m.block && active, portal: m.portal !== false };
 }
-export async function assertNotMaintenance(sb, role) {
+export async function assertNotMaintenance(sb, role, client) {
   const v = maintenanceView(await getSetting(sb, 'maintenance', null));
-  if (v && v.block && !staff.includes(String(role || 'user').toLowerCase())) {
+  if (v && v.block && (v.portal || client === 'userscript') && !staff.includes(String(role || 'user').toLowerCase())) {
     throw new ApiError(503, 'MAINTENANCE', v.text, { maintenance: v });
   }
 }
@@ -82,7 +82,7 @@ export async function appNotice(req, body, sb) {
   const defs = await getSetting(sb, 'flags', {}), seed = normDev(body.device_id) || clientIp(req);
   const flags = {};
   for (const k of Object.keys(defs)) flags[k] = await flagOn(sb, k, seed + k);
-  return ok({ maintenance, exempt, flags });
+  return ok({ maintenance, exempt, flags, server_now: Date.now() });
 }
 export async function adminFlagsGet(req, body, sb, auth) {
   await requireRole(sb, auth, ['developer']);
@@ -101,7 +101,7 @@ export async function adminFlagSet(req, body, sb, auth) {
 }
 export async function adminMaintenanceSet(req, body, sb, auth) {
   const user = await requireRole(sb, auth, staff); await needPerm(sb, user, 'broadcast');
-  const v = { on: !!body.on, block: !!body.block, title: cleanStr(body.title, 80), text: cleanStr(body.text, 300), from: body.from ? new Date(body.from).toISOString() : null, to: body.to ? new Date(body.to).toISOString() : null };
+  const v = { on: !!body.on, block: !!body.block, portal: body.portal !== false, title: cleanStr(body.title, 80), text: cleanStr(body.text, 300), from: body.from ? new Date(body.from).toISOString() : null, to: body.to ? new Date(body.to).toISOString() : null };
   if (v.on && !v.text) throw new ApiError(400, 'VALIDATION', 'Isi teks banner.');
   await setSetting(sb, 'maintenance', v, user.username);
   await auditLog(sb, req, user, 'maintenance_set', v.on ? 'on' : 'off', v);

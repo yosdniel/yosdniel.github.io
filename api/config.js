@@ -175,7 +175,7 @@ async function aLogin(req, body, sb) {
     throw new ApiError(401, 'AUTH_INVALID', 'Username atau password salah.');
   }
   await clearAttempts(sb, 'login_fail', idKey);
-  await OPS.assertNotMaintenance(sb, user.role);
+  await OPS.assertNotMaintenance(sb, user.role, cleanStr(body.client, 20));
 
   if ((user.email_verified ?? user.is_verified) === false) {
     throw new ApiError(403, 'EMAIL_NOT_VERIFIED', 'Akun belum diverifikasi. Silakan verifikasi email Anda.', { email: user.email });

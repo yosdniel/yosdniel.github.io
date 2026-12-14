@@ -601,6 +601,7 @@
         },
         data: JSON.stringify({
           action: 'login',
+          client: 'userscript',
           username: username,
           password: password,
           device_id: devId,

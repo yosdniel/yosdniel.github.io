@@ -471,7 +471,7 @@ export default async function handler(req, res) {
         const mr = await fetch(`${SB_URL()}/rest/v1/app_settings?key=eq.maintenance&select=value&limit=1`, { headers: { apikey: k, Authorization: 'Bearer ' + k } });
         const m = (mr.ok ? await mr.json() : [])?.[0]?.value;
         const now = Date.now();
-        if (m && m.on && m.block && m.text && (!m.from || now >= new Date(m.from).getTime()) && (!m.to || now <= new Date(m.to).getTime())) {
+        if (m && m.on && m.block && m.text && (m.portal !== false || body.scope === 'userscript') && (!m.from || now >= new Date(m.from).getTime()) && (!m.to || now <= new Date(m.to).getTime())) {
           return res.status(503).json({ success: false, code: 'MAINTENANCE', error: String(m.text).slice(0, 300) });
         }
       }

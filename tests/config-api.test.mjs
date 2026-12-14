@@ -332,4 +332,16 @@ r=await call('POST',{action:'login',username:'fitur',password:'Fitur12345'});ok(
 r=await call('POST',{action:'admin_maintenance_set',on:true,block:false,text:'Hanya banner'},tok2);
 r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('banner saja tidak memblokir login',r.success);
 r=await call('POST',{action:'admin_maintenance_set',on:false,text:''},tok2);
+r=await call('POST',{action:'admin_maintenance_set',on:true,block:true,portal:false,text:'Hanya userscript',to:new Date(Date.now()+36e5).toISOString()},tok2);
+r=await call('POST',{action:'app_notice'});ok('app_notice: portal tetap terbuka',r.maintenance.block===true&&r.maintenance.portal===false&&typeof r.server_now==='number'&&Math.abs(r.server_now-Date.now())<5000);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('login portal tetap boleh (portal terbuka)',r.success);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456',client:'userscript'});ok('login userscript 503 (portal terbuka)',r.status===503&&r.code==='MAINTENANCE');
+r=await call('POST',{action:'login',username:'fitur',password:'Fitur12345',client:'userscript'});ok('admin login userscript boleh',r.success);
+r=await call('POST',{action:'admin_maintenance_set',on:true,block:true,text:'Selesai',to:new Date(Date.now()-1000).toISOString()},tok2);
+r=await call('POST',{action:'app_notice'});ok('lewat waktu selesai = tidak aktif tepat waktu',r.maintenance===null);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456',client:'userscript'});ok('setelah waktu selesai login userscript normal',r.success);
+r=await call('POST',{action:'admin_maintenance_set',on:true,block:true,text:'Nanti',from:new Date(Date.now()+36e5).toISOString(),to:new Date(Date.now()+72e5).toISOString()},tok2);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('terjadwal belum mulai: login normal',r.success);
+r=await call('POST',{action:'app_notice'});ok('terjadwal: active=false & block=false',r.maintenance&&r.maintenance.active===false&&r.maintenance.block===false);
+r=await call('POST',{action:'admin_maintenance_set',on:false,text:''},tok2);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

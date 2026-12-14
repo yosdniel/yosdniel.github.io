@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.9.1
+// @version      3.9.2
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -619,6 +619,7 @@
         },
         data: JSON.stringify({
           action: 'login',
+          client: 'userscript',
           username: username,
           password: password,
           device_id: devId,
@@ -1472,6 +1473,7 @@
         },
         data: JSON.stringify({
           prompt: pertanyaan,
+          scope: 'userscript',
           token: token,
           context: konteks,
           device_id: dapatkanDeviceID()
@@ -1887,7 +1889,7 @@
     let k = aiAgenContents.length - 8;
     while (k < aiAgenContents.length && !(aiAgenContents[k].role === 'user' && aiAgenContents[k].parts[0] && aiAgenContents[k].parts[0].text)) k++;
     if (k >= aiAgenContents.length - 1 || k < 4) return;
-    const r = await agenPostJson(getAiApiUrl(), { mode: 'summarize', contents: aiAgenContents.slice(0, k) }, 20000);
+    const r = await agenPostJson(getAiApiUrl(), { mode: 'summarize', scope: 'userscript', contents: aiAgenContents.slice(0, k) }, 20000);
     if (r && r.summary) aiAgenContents = [{ role: 'user', parts: [{ text: '[Ringkasan percakapan sebelumnya] ' + r.summary }] }, { role: 'model', parts: [{ text: 'Baik, aku ingat ringkasan itu.' }] }, ...aiAgenContents.slice(k)];
   }
 
@@ -3062,10 +3064,11 @@
   window.__msTiket = tampilkanModalTiket;
 
   /* ===== MODE PEMELIHARAAN (dikendalikan developer lewat portal) ===== */
-  let msMaintStaff = false, msMaintTimer = null, msMaintTick = null;
+  let msMaintStaff = false, msMaintTimer = null, msMaintTick = null, msMaintOff = 0, msMaintAt = null;
+  const msNow = () => Date.now() + msMaintOff; /* jam server (dikoreksi selisih jam perangkat) */
   function msMaintHapus() {
     ['ms-maint-modal', 'ms-maint'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
-    clearInterval(msMaintTick); msMaintTick = null; document.documentElement.style.overflow = '';
+    clearTimeout(msMaintTick); msMaintTick = null; document.documentElement.style.overflow = '';
   }
   function msMaintModal(m) {
     { const ex = document.getElementById('ms-maint-modal'); if (ex) { const t = document.getElementById('ms-mm-text'); if (t) t.textContent = m.text; if (ex.nextSibling) (document.body || document.documentElement).appendChild(ex); return; } }
@@ -3099,8 +3102,14 @@
       const t = new Date(m.to).getTime();
       eta.style.display = 'block';
       ov.querySelector('#ms-mm-at').textContent = new Date(t).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB';
-      const tick = () => { const d = Math.max(0, Math.floor((t - Date.now()) / 1000)), p = (n) => String(n).padStart(2, '0'); cd.textContent = d ? `${p(Math.floor(d / 3600))}:${p(Math.floor(d % 3600 / 60))}:${p(d % 60)}` : 'Segera selesai…'; if (!d) msMaintCek(); };
-      tick(); msMaintTick = setInterval(tick, 1000);
+      const p2 = (n) => String(n).padStart(2, '0');
+      const tick = () => {
+        const left = t - msNow(), d = Math.max(0, Math.ceil(left / 1000));
+        cd.textContent = d ? `${p2(Math.floor(d / 3600))}:${p2(Math.floor(d % 3600 / 60))}:${p2(d % 60)}` : 'Menyelesaikan…';
+        if (left <= 0) { msMaintCek(); msMaintTick = setTimeout(tick, 3000); return; } /* sudah lewat: cek server berulang sampai benar-benar selesai */
+        msMaintTick = setTimeout(tick, 1000 - (msNow() % 1000) + 8); /* selaras detik server, tanpa drift */
+      };
+      tick();
     }
     ov.querySelector('#ms-mm-recheck').onclick = async () => { const msg = ov.querySelector('#ms-mm-msg'); msg.textContent = 'Memeriksa…'; const ok = await msMaintCek(); const e2 = document.getElementById('ms-mm-msg'); if (e2) e2.textContent = ok === false ? 'Belum bisa terhubung. Coba lagi sebentar.' : 'Masih dalam pemeliharaan.'; };
     ov.querySelector('#ms-mm-staff').onclick = () => { msMaintStaff = true; msMaintHapus(); try { tampilkanToast('Silakan login. Hanya admin/developer yang dapat masuk saat pemeliharaan.', 'info'); } catch (e) {} };
@@ -3108,12 +3117,14 @@
   function msMaintCek() {
     return new Promise((resolve) => {
       try {
-        const token = dapatkanAuthToken(), headers = { 'Content-Type': 'application/json' };
+        const token = dapatkanAuthToken(), headers = { 'Content-Type': 'application/json' }, t0 = Date.now();
         if (token) headers['Authorization'] = `Bearer ${token}`;
         GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), headers, data: JSON.stringify({ action: 'app_notice' }), timeout: 8000,
           onload: (r) => {
             try {
               const j = JSON.parse(r.responseText) || {}, m = j.maintenance;
+              if (j.server_now) msMaintOff = Number(j.server_now) - (t0 + Date.now()) / 2;
+              clearTimeout(msMaintAt); if (m) { const nx = [m.from, m.to].map((x) => (x ? new Date(x).getTime() - msNow() : -1)).filter((x) => x > 0).sort((a, b) => a - b)[0]; if (nx && nx < 2147483000) msMaintAt = setTimeout(msMaintCek, nx + 400); }
               if (token && j.exempt) msMaintStaff = true;
               if (m && m.block && !j.exempt && !(msMaintStaff && !token)) { msMaintModal(m); resolve(true); return; }
               const had = document.getElementById('ms-maint-modal'); if (had) msMaintHapus();

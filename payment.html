@@ -1019,7 +1019,7 @@ window.MS_PALETTE=[
     /* Metode pembayaran dipilih developer: tokopay | static | both (belum dipilih) */
     post({action:'payment_config'}).then(function(c){
       c=c.data||c;
-      if(c.mode==='static'){cq.style.display='none';b.className='w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-extrabold py-4 px-6 rounded-2xl text-sm sm:text-base text-center transition';b.style.marginTop='0';b.textContent='🚀 Buat QRIS Pembayaran';var h=document.createElement('div');h.className='text-center text-[11px] text-slate-400 mt-2';h.textContent='Pembayaran via '+(c.label||'QRIS')+' — aktif setelah admin memverifikasi mutasi.';b.parentNode.insertBefore(h,b.nextSibling)}
+      if(c.mode==='static'){cq.style.display='none';b.className='w-full bg-gradient-to-r from-brand-500 to-indigo-600 hover:from-brand-600 hover:to-indigo-700 active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-2xl text-sm sm:text-base text-center transition shadow-xl shadow-brand-500/30';b.style.marginTop='24px';b.textContent='🚀 Buat QRIS Pembayaran';var h=document.createElement('div');h.className='text-center text-[11px] text-slate-400 mt-2';h.style.marginTop='12px';h.textContent='Pembayaran via '+(c.label||'QRIS')+' — aktif setelah admin memverifikasi mutasi.';b.parentNode.insertBefore(h,b.nextSibling)}
       else if(c.mode==='tokopay'){b.style.display='none'}
     }).catch(function(){});
     /* tombol ini tidak boleh ikut terkunci oleh status tombol Tokopay; validasi dilakukan saat diklik */

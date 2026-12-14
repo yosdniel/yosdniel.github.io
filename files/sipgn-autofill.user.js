@@ -2933,7 +2933,9 @@
 .ms-tk-b{max-width:84%;padding:8px 11px;border-radius:15px;white-space:pre-wrap;word-break:break-word;line-height:1.45}.ms-tk-b.me{align-self:flex-end;background:linear-gradient(135deg,color-mix(in srgb,var(--ms-cyan) 35%,transparent),color-mix(in srgb,var(--ms-violet,#a78bfa) 35%,transparent));border-bottom-right-radius:5px}
 .ms-tk-b.ad{align-self:flex-start;background:rgba(99,102,241,.13);border:1px solid rgba(99,102,241,.2);border-bottom-left-radius:5px}.ms-tk-b.sy{align-self:center;background:transparent;color:var(--ms-text-muted);font-size:10px;text-align:center}
 .ms-tk-meta{font-size:9.5px;color:var(--ms-text-muted);margin-bottom:2px}.ms-tk-foot{padding:10px 18px 14px;border-top:1px solid var(--ms-border)}
-.ms-tk-in{width:100%;box-sizing:border-box}.ms-tk-star{font-size:22px;cursor:pointer;opacity:.35}.ms-tk-star.on{opacity:1}`;
+.ms-tk-in{width:100%;box-sizing:border-box}.ms-tk-box .ms-btn:not(#ms-tk-x){min-height:46px !important;height:auto !important;padding:12px 16px !important;font-size:12.5px !important;font-weight:800 !important;display:flex !important;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;line-height:1.2}
+#ms-tk-x{min-width:36px;min-height:36px}
+.ms-tk-star{font-size:22px;cursor:pointer;opacity:.35}.ms-tk-star.on{opacity:1}`;
     document.head.appendChild(st);
   }
   function tampilkanModalTiket(awal) {

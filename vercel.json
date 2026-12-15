@@ -54,6 +54,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/s/:code", "destination": "/api/go?code=:code" },
     { "source": "/login", "destination": "/portal/index.html" },
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },

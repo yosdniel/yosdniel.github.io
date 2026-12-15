@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[],client_versions:[],release_hashes:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[],client_versions:[],release_hashes:[],short_links:[],link_clicks:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 let oc='';const parse=(url)=>{oc='';const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){oc=v}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -391,4 +391,28 @@ r=await call('POST',{action:'admin_hold_set',device_id:'MANUAL01',hold:true,reas
 r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('hold manual ditahan',r.blocked===true&&r.reason==='hold');
 r=await call('POST',{action:'admin_hold_set',device_id:'MANUAL01',hold:false},tok2);r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('lepas hold',r.blocked===false);
 r=await call('POST',{action:'admin_integrity_list'},tok2);ok('daftar integritas',r.success&&r.clients.length>=3&&r.hashes.length===1&&r.versions['3.10.0']>=1);
+
+/* ---- shortlink ---- */
+const {default:goH}=await import('../api/go.js');
+const goCall=async(code,headers={})=>{let out={};const res={s:200,h:{},setHeader(k,v){this.h[k]=v},status(c){this.s=c;return this},json(d){out={status:this.s,...d}},send(b){out={status:this.s,body:b,h:this.h}},end(){out={status:this.s,h:this.h}}};await goH({query:{code},headers:{'user-agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 17) AppleWebKit Safari/605','x-forwarded-for':'5.5.5.5',...headers}},res);return out};
+r=await call('POST',{action:'link_create',url:'https://example.com/a'},tok3);ok('link_create ditolak non-developer',r.status===403);
+r=await call('POST',{action:'link_create',url:'https://example.com/a'},tok2);ok('link_create ditolak admin biasa',r.status===403);
+const fu2=T.user_accounts.find(x=>x.username==='fitur');const role2=fu2.role;fu2.role='developer';
+r=await call('POST',{action:'link_create',url:'https://example.com/promo?x=1',title:'Promo'},tok2);ok('link acak 4 karakter',r.success&&/^[a-z0-9]{4}$/.test(r.code)&&r.short_url.endsWith('/s/'+r.code));const c1=r.code;
+r=await call('POST',{action:'link_create',url:'https://example.com/k',code:'Hemat-26'},tok2);ok('link kustom huruf kecil',r.success&&r.code==='hemat-26');
+r=await call('POST',{action:'link_create',url:'https://example.com/k2',code:'hemat-26'},tok2);ok('kode kembar ditolak',r.status===409);
+r=await call('POST',{action:'link_create',url:'https://example.com/k',code:'login'},tok2);ok('kode dicadangkan ditolak',r.status===400);
+r=await call('POST',{action:'link_create',url:'javascript:alert(1)'},tok2);ok('skema berbahaya ditolak',r.status===400);
+r=await call('POST',{action:'link_create',url:'http://localhost:3000/x'},tok2);ok('alamat lokal ditolak',r.status===400);
+r=await call('POST',{action:'link_create',url:'https://example.com/k',code:'a b'},tok2);ok('kode kustom tidak valid',r.status===400);
+let g=await goCall(c1,{referer:'https://www.google.com/search?q=x','x-vercel-ip-country':'ID'});ok('redirect 302',g.status===302&&g.h.Location==='https://example.com/promo?x=1'&&g.h['Cache-Control']==='no-store');
+await goCall(c1,{referer:'https://t.co/abc'});await goCall(c1,{'user-agent':'WhatsApp/2.23 bot'});
+g=await goCall('zzzz');ok('kode tak ada = 404',g.status===404);
+r=await call('POST',{action:'link_stats',code:c1},tok2);ok('statistik klik (bot dikecualikan)',r.success&&r.total===2&&r.bots===1&&r.unique===1&&r.today===2&&r.referers[0].n>=1&&r.countries.some(x=>x.name==='ID')&&r.devices[0].name==='Ponsel'&&r.series.length===30);
+r=await call('POST',{action:'link_update',code:c1,active:false},tok2);g=await goCall(c1);ok('nonaktif = 404',r.success&&g.status===404);
+r=await call('POST',{action:'link_update',code:c1,active:true,url:'https://example.com/baru'},tok2);g=await goCall(c1);ok('update URL tujuan',g.status===302&&g.h.Location==='https://example.com/baru');
+T.short_links.find(x=>x.code===c1).expires_at=new Date(Date.now()-1000).toISOString();g=await goCall(c1);ok('kedaluwarsa = 410',g.status===410);
+r=await call('POST',{action:'link_list'},tok2);ok('daftar link',r.success&&r.links.length===2);
+r=await call('POST',{action:'link_delete',code:c1},tok2);r=await call('POST',{action:'link_list'},tok2);ok('hapus link & klik',r.links.length===1&&!T.link_clicks.some(x=>x.code===c1));
+fu2.role=role2;
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

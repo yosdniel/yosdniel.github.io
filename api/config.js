@@ -24,6 +24,7 @@ import * as F from './_lib/features.js';
 import * as SUP from './_lib/support.js';
 import * as PRO from './_lib/pro.js';
 import * as INT from './_lib/integrity.js';
+import * as SL from './_lib/shortlinks.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -652,6 +653,7 @@ const AUTH_ACTIONS = {
   trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
   admin_transfer_device: F.adminTransferDevice,
   admin_policy_get: INT.policyGet, dev_policy_set: INT.policySet, admin_integrity_list: INT.integrityList, dev_release_register: INT.releaseRegister, dev_release_status: INT.releaseStatus, admin_hold_set: INT.holdSet,
+  link_create: SL.linkCreate, link_list: SL.linkList, link_update: SL.linkUpdate, link_delete: SL.linkDelete, link_stats: SL.linkStats,
   calendar_month: PRO.calendarMonth, templates_list: PRO.templatesList, template_save: PRO.templateSave, template_delete: PRO.templateDelete,
   telegram_get: PRO.telegramGet, telegram_link: PRO.telegramLink, telegram_unlink: PRO.telegramUnlink,
   admin_view_as: PRO.adminViewAs, admin_ai_quality: PRO.adminAiQuality,

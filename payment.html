@@ -255,6 +255,7 @@ async function checkDevice() {
   try {
     const res = await fetch(`${API_URL}?action=check_license&device_id=${encodeURIComponent(devId)}`, {
       method: 'GET',
+      headers: { 'X-MS-Client': 'web' },
       cache: 'no-store'
     });
     
@@ -554,6 +555,7 @@ async function checkDevice() {
   try {
     const res = await fetch(`${API_URL}?action=check_license&device_id=${encodeURIComponent(devId)}`, {
       method: 'GET',
+      headers: { 'X-MS-Client': 'web' },
       cache: 'no-store'
     });
     
@@ -931,7 +933,7 @@ function startPolling() {
     try {
       const devIdCurrent = document.getElementById('input-device-id').value.trim().toUpperCase();
       
-      const res = await fetch(`${API_URL}?reff_id=${encodeURIComponent(_reffId)}&device_id=${encodeURIComponent(devIdCurrent)}`, { cache: 'no-store' });
+      const res = await fetch(`${API_URL}?reff_id=${encodeURIComponent(_reffId)}&device_id=${encodeURIComponent(devIdCurrent)}`, { cache: 'no-store', headers: { 'X-MS-Client': 'web' } });
       const json = await res.json();
       const d = json.data || json;
       const rawStatusStr = String(json.status || d.status || json.raw_status || d.raw_status || '').toLowerCase();
@@ -941,7 +943,7 @@ function startPolling() {
 
       if (!isPaid) {
         try {
-          const licCheckRes = await fetch(`${API_URL}?action=check_license&device_id=${encodeURIComponent(devIdCurrent)}`, { cache: 'no-store' });
+          const licCheckRes = await fetch(`${API_URL}?action=check_license&device_id=${encodeURIComponent(devIdCurrent)}`, { cache: 'no-store', headers: { 'X-MS-Client': 'web' } });
           if (licCheckRes.ok) {
             const licJson = await licCheckRes.json();
             const licData = licJson.data || licJson.license || licJson;

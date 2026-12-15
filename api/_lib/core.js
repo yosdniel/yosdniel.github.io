@@ -83,7 +83,7 @@ export function applyCors(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-MS-Integrity');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-MS-Integrity, X-MS-Version, X-MS-Hash, X-MS-Client');
   res.setHeader('Access-Control-Max-Age', '600');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

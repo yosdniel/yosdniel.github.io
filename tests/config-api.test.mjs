@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[]};let seq=1;
+const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[],client_versions:[],release_hashes:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 let oc='';const parse=(url)=>{oc='';const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){oc=v}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -32,7 +32,7 @@ globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb
  if(m==='DELETE'){for(const r of rows)tab.splice(tab.indexOf(r),1);return R(null,204)}
  return R(null,200)};
 const {default:h}=await import('../api/config.js');
-let ip=1;const call=async(method,body,tok,q={},origin)=>{let out;const hd={'x-forwarded-for':'9.9.9.'+ip};if(tok)hd.authorization='Bearer '+tok;if(origin)hd.origin=origin;const heads={};
+let ip=1;const call=async(method,body,tok,q={},origin,xh)=>{let out;const hd={'x-forwarded-for':'9.9.9.'+ip,...(xh||{})};if(tok)hd.authorization='Bearer '+tok;if(origin)hd.origin=origin;const heads={};
  const res={s:200,setHeader(k,v){heads[k]=v},status(c){this.s=c;return this},json(d){out={status:this.s,heads,...d};return this},end(){out={status:this.s,heads}}};
  await h({method,query:q,body,headers:hd},res);return out};
 const R=[];const ok=(n,c)=>R.push((c?'PASS ':'FAIL ')+n);
@@ -356,4 +356,39 @@ r=await call('POST',{action:'prefs_set',weekly:true,email:true},tok3);ok('prefs 
 r=await call('POST',{action:'admin_view_as',username:'baru2'},tok2);ok('view_as baca-saja',r.success&&r.readonly===true&&r.user.username==='baru2');
 r=await call('POST',{action:'admin_view_as',username:'baru2'},tok3);ok('view_as ditolak untuk user',r.status===403);
 r=await call('POST',{action:'admin_ai_quality'},tok2);ok('kualitas AI',r.success&&Array.isArray(r.per_day));
+
+/* ---- integritas & versi minimum ---- */
+const {hashBody,normalizeBody,semverCmp}=await import('../api/_lib/integrity.js');
+ok('semver bandingkan',semverCmp('3.10.0','3.9.3')>0&&semverCmp('2.0.2','3.0')<0&&semverCmp('3.0','3.0.0')===0);
+const src1='// ==UserScript==\r\n// @version 3.10.0\r\n// ==/UserScript==\r\nconsole.log(1);  \r\n';
+ok('hash tahan CRLF & spasi akhir',hashBody(src1)===hashBody('// ==UserScript==\n// @version 9\n// ==/UserScript==\nconsole.log(1);\n')&&normalizeBody(src1)==='console.log(1);');
+const H1=hashBody(src1);
+r=await call('POST',{action:'dev_release_register',source:src1+'x'.repeat(1100)},tok2);ok('daftar rilis hanya developer',r.status===403);
+r=await call('POST',{action:'dev_policy_set',min_version:'3.0'},tok2);ok('kebijakan hanya developer',r.status===403);
+r=await call('POST',{action:'admin_policy_get'},tok2);ok('kebijakan default longgar',r.success&&r.policy.legacy==='allow'&&r.policy.integrity==='log');
+/* peran developer untuk tes: ubah 'fitur' sementara */
+const fu=T.user_accounts.find(x=>x.username==='fitur');const oldRole=fu.role;fu.role='developer';
+r=await call('POST',{action:'dev_policy_set',min_version:'abc'},tok2);ok('versi tidak valid ditolak',r.status===400);
+r=await call('POST',{action:'dev_policy_set',min_version:'3.0',legacy:'hold',integrity:'hold',tolerance:2,exempt_devices:['dev-test']},tok2);ok('developer set kebijakan',r.success&&r.policy.min_version==='3.0'&&r.policy.legacy==='hold');
+const bigSrc=src1+'y'.repeat(1200);
+r=await call('POST',{action:'dev_release_register',source:'// ==UserScript==\n// @version 3.10.0\n// ==/UserScript==\n'+'y'.repeat(1200)},tok2);ok('daftar rilis resmi',r.success&&r.version==='3.10.0');
+const HOK=hashBody('// ==UserScript==\n// @version 3.10.0\n// ==/UserScript==\n'+'y'.repeat(1200));
+fu.role=oldRole;
+const DV='ABCD1234';
+r=await call('POST',{action:'client_check',device_id:DV});ok('klien legacy (tanpa versi) di-hold saat legacy=hold',r.blocked===true&&r.reason==='outdated');
+r=await call('POST',{action:'client_check',device_id:DV},null,{},undefined,{'x-ms-version':'2.5.0'});ok('versi < minimum ditahan',r.blocked===true);
+r=await call('POST',{action:'client_check',device_id:DV},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('versi baru + hash resmi lolos',r.blocked===false&&r.hash_ok===true);
+const bad='f'.repeat(64);
+r=await call('POST',{action:'client_check',device_id:DV},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':bad});ok('hash beda #1 masih toleransi',r.blocked===false&&r.hash_ok===false);
+r=await call('POST',{action:'client_check',device_id:DV},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':bad});ok('hash beda #2 = hold otomatis',r.blocked===true&&r.reason==='tamper');
+r=await call('POST',{action:'client_check',device_id:DV},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('hash resmi kembali = hold integritas dibersihkan',r.blocked===false);
+r=await call('POST',{action:'client_check',device_id:'DEV-TEST'});ok('Device ID pengecualian tidak di-hold',r.blocked===false&&r.exempt===true);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456',client:'userscript',device_id:'ZZZZ9999'});ok('login userscript legacy ditahan (403 CLIENT_HOLD)',r.status===403&&r.code==='CLIENT_HOLD');
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456',client:'userscript',device_id:'ZZZZ9999'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('login userscript versi baru lolos',r.success);
+r=await call('POST',{action:'login',username:'fitur',password:'Fitur12345',client:'userscript'});ok('admin tidak pernah ditahan login',r.success);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('login portal tidak terpengaruh',r.success);
+r=await call('POST',{action:'admin_hold_set',device_id:'MANUAL01',hold:true,reason:'uji'},tok2);ok('admin hold manual',r.success);
+r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('hold manual ditahan',r.blocked===true&&r.reason==='hold');
+r=await call('POST',{action:'admin_hold_set',device_id:'MANUAL01',hold:false},tok2);r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('lepas hold',r.blocked===false);
+r=await call('POST',{action:'admin_integrity_list'},tok2);ok('daftar integritas',r.success&&r.clients.length>=3&&r.hashes.length===1&&r.versions['3.10.0']>=1);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

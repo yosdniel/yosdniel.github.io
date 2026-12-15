@@ -15,7 +15,7 @@ function setCorsHeaders(req, res) {
   }
 
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MS-Integrity');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MS-Integrity, X-MS-Version, X-MS-Hash, X-MS-Client');
   res.setHeader('Access-Control-Max-Age', '86400');
 }
 
@@ -464,6 +464,16 @@ export default async function handler(req, res) {
       });
     }
 
+    try { /* versi minimum: hanya klien yang melaporkan versi */
+      const ver = String(req.headers['x-ms-version'] || '').trim();
+      const r0 = String(authCheck.payload?.role || 'user').toLowerCase();
+      if (ver && r0 !== 'admin' && r0 !== 'developer' && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        const { getSupabaseAdmin } = await import('./_lib/core.js');
+        const { getPolicy, semverCmp } = await import('./_lib/integrity.js');
+        const pol = await getPolicy(getSupabaseAdmin());
+        if (semverCmp(ver, pol.min_version) < 0) return res.status(503).json({ success: false, code: 'CLIENT_OUTDATED', error: pol.message || 'Perbarui userscript ke versi terbaru.' });
+      }
+    } catch (e) { console.warn('[ai version gate]', e.message); }
     try { /* pemeliharaan: blokir AI untuk pengguna biasa (admin/developer dikecualikan) */
       const k = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
       const role = String(authCheck.payload?.role || 'user').toLowerCase();

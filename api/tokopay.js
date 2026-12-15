@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { getJwtSecret } from './_lib/core.js';
+import { getJwtSecret, getSupabaseAdmin } from './_lib/core.js';
+import { evaluateClient, holdBody } from './_lib/integrity.js';
 import { promoCalc } from './_lib/features.js';
 
 const API_REV = '2026-12-08-v2';
@@ -503,7 +504,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Admin-Key, X-MS-Integrity'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Admin-Key, X-MS-Integrity, X-MS-Version, X-MS-Hash, X-MS-Client'
   );
 
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -677,6 +678,16 @@ export default async function handler(req, res) {
       return res.status(200).json({ api_rev: API_REV, valid: false, msg: 'Device ID tidak ditemukan.', message: 'Device ID tidak ditemukan.' });
     }
     const cleanDevId = normalizeDeviceId(device_id);
+
+    // Gerbang versi/integritas userscript (klien web payment.html menandai X-MS-Client: web)
+    try {
+      const isWeb = String(req.headers['x-ms-client'] || '').toLowerCase() === 'web';
+      const reported = !!req.headers['x-ms-version'];
+      if (!isWeb && (reported || action === 'check_status')) {
+        const g = await evaluateClient(getSupabaseAdmin(), req, { deviceId: cleanDevId, role: jwtPayload?.role, kind: 'userscript' });
+        if (g.blocked) return res.status(200).json({ api_rev: API_REV, ...holdBody(g) });
+      }
+    } catch (e) { console.warn('[client gate]', e.message); }
 
     try {
       const lic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, cleanDevId);

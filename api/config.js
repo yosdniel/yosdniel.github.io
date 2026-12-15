@@ -23,6 +23,7 @@ import {
 import * as F from './_lib/features.js';
 import * as SUP from './_lib/support.js';
 import * as PRO from './_lib/pro.js';
+import * as INT from './_lib/integrity.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -177,6 +178,10 @@ async function aLogin(req, body, sb) {
   }
   await clearAttempts(sb, 'login_fail', idKey);
   await OPS.assertNotMaintenance(sb, user.role, cleanStr(body.client, 20));
+  if (body.client === 'userscript' || req.headers['x-ms-integrity'] || req.headers['x-ms-version']) {
+    const g = await INT.evaluateClient(sb, req, { deviceId, role: user.role, kind: 'userscript' });
+    if (g.blocked) throw new ApiError(403, 'CLIENT_HOLD', g.message, { reason: g.reason, update_url: g.policy.update_url });
+  }
 
   if ((user.email_verified ?? user.is_verified) === false) {
     throw new ApiError(403, 'EMAIL_NOT_VERIFIED', 'Akun belum diverifikasi. Silakan verifikasi email Anda.', { email: user.email });
@@ -632,7 +637,7 @@ async function aReleaseSave(req, body, sb, auth) {
 // ROUTER
 // ============================================================
 const PUBLIC_ACTIONS = {
-  login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
+  client_check: INT.clientCheck, login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
   resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword,
   qris_create: async (r, b, sb) => ({ status: 200, body: (await F.qrisCreate(r, b, sb)).body }),
   qris_status: F.qrisStatus,
@@ -646,6 +651,7 @@ const AUTH_ACTIONS = {
   update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave,
   trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
   admin_transfer_device: F.adminTransferDevice,
+  admin_policy_get: INT.policyGet, dev_policy_set: INT.policySet, admin_integrity_list: INT.integrityList, dev_release_register: INT.releaseRegister, dev_release_status: INT.releaseStatus, admin_hold_set: INT.holdSet,
   calendar_month: PRO.calendarMonth, templates_list: PRO.templatesList, template_save: PRO.templateSave, template_delete: PRO.templateDelete,
   telegram_get: PRO.telegramGet, telegram_link: PRO.telegramLink, telegram_unlink: PRO.telegramUnlink,
   admin_view_as: PRO.adminViewAs, admin_ai_quality: PRO.adminAiQuality,

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.9.3
+// @version      3.10.0
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -147,7 +147,33 @@
    * ============================================================================ */
   const CURRENT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script)
     ? GM_info.script.version
-    : '3.1.0';
+    : '3.10.0';
+
+  /* Pelaporan versi & sidik integritas ke server MindHUB (hanya hash badan skrip; tidak ada data pengguna). */
+  let _msHash = '';
+  const _msHashReady = (async () => {
+    try {
+      const src = (typeof GM_info !== 'undefined' && GM_info.scriptSource) || '';
+      if (!src || !(window.crypto && crypto.subtle)) return;
+      let t = String(src).replace(/\r\n?/g, '\n').replace(/\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==\s*/, '');
+      t = t.split('\n').map(l => l.replace(/\s+$/, '')).join('\n').trim();
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+      _msHash = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { /* abaikan */ }
+  })();
+  const msXhr = (opts) => {
+    const go = () => {
+      try {
+        if (/^https:\/\/([^/]*\.)?(vercel\.app|minduniverse\.id)\//.test(String(opts.url || ''))) {
+          opts.headers = Object.assign({}, opts.headers, { 'X-MS-Version': CURRENT_VERSION });
+          if (_msHash) opts.headers['X-MS-Hash'] = _msHash;
+        }
+      } catch (e) { /* abaikan */ }
+      return GM_xmlhttpRequest(opts);
+    };
+    if (_msHash) return go();
+    Promise.race([_msHashReady, new Promise(r => setTimeout(r, 1500))]).then(go);
+  };
 
   const LICENSE_STORAGE_KEY = 'sipgn_license_key';
   const DEVICE_STORAGE_KEY = 'sipgn_device_id';
@@ -384,7 +410,7 @@
       const headers = { 'Cache-Control': 'no-cache, no-store' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'GET',
         url: `${getVercelApiUrl()}?action=get_release&dev=${encodeURIComponent(String(secureGetGM(DEVICE_STORAGE_KEY, '') || ''))}&_t=${Date.now()}`,
         headers,
@@ -610,7 +636,7 @@
     return new Promise((resolve, reject) => {
       const devId = dapatkanDeviceID();
       const sig = _0xVault.sign(`${username}|${devId}`);
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'POST',
         url: getAuthApiUrl(),
         headers: {
@@ -672,7 +698,7 @@
       };
 
       const kirimRequestLink = (targetUrl) => new Promise((resReq, rejReq) => {
-        GM_xmlhttpRequest({
+        msXhr({
           method: 'POST',
           url: targetUrl,
           headers: {
@@ -1128,7 +1154,7 @@
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    GM_xmlhttpRequest({
+    msXhr({
       method: 'POST',
       url: getVercelApiUrl(),
       headers: headers,
@@ -1463,7 +1489,7 @@
         return resolve('⚠️ Sesi login MindHUB tidak ditemukan. Silakan buka tab **⚙️ Sistem → Logout** lalu login ulang.');
       }
 
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'POST',
         url: getAiApiUrl(),
         timeout: 20000,
@@ -1864,7 +1890,7 @@
     return new Promise((resolve) => {
       const token = dapatkanAuthToken();
       if (!token) return resolve(null);
-      GM_xmlhttpRequest({ method: 'POST', url, timeout: timeout || 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
+      msXhr({ method: 'POST', url, timeout: timeout || 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
         onload: (r) => { try { const j = JSON.parse(r.responseText); resolve(r.status === 200 && j && j.success !== false ? j : null); } catch (e) { resolve(null); } },
         onerror: () => resolve(null), ontimeout: () => resolve(null) });
     });
@@ -1897,7 +1923,7 @@
     return new Promise((resolve) => {
       const token = dapatkanAuthToken();
       if (!token) return resolve({ galat: 'login', pesan: '⚠️ Sesi login MindHUB tidak ditemukan. Buka tab **⚙️ Sistem → Logout** lalu login ulang.' });
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'POST', url: getAiApiUrl(), timeout: 40000,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         data: JSON.stringify({ mode: 'agent', scope: 'userscript', contents: contents.map((c, i) => ({ role: c.role, parts: c.parts.map((p) => (p.inlineData && i < contents.length - 1 ? { text: '[gambar sebelumnya]' } : (p.functionResponse && i < contents.length - 6 ? { functionResponse: { name: p.functionResponse.name, response: { dipadatkan: true } } } : p))) })), tools: AGEN_TOOLS_DECL, context: konteks }),
@@ -2556,7 +2582,7 @@
       const token = dapatkanAuthToken();
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'POST',
         url: getVercelApiUrl(),
         headers,
@@ -2663,7 +2689,7 @@
         dataKPM: data,
       };
       const token = dapatkanAuthToken();
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'POST',
         url: getVercelApiUrl(),
         headers: {
@@ -2908,7 +2934,7 @@
     return new Promise((resolve) => {
       const token = dapatkanAuthToken();
       if (!token) return resolve({ ok: false, sesi: true, pesan: 'Belum login. Masuk dahulu.' });
-      GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), timeout: 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
+      msXhr({ method: 'POST', url: getAuthApiUrl(), timeout: 25000, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, data: JSON.stringify(payload),
         onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch (e) { /* abaikan */ } resolve(j && j.success !== false && r.status === 200 ? { ok: true, j } : { ok: false, sesi: r.status === 401, pesan: (j && (j.message || j.error)) || 'Gagal memproses (kode ' + r.status + ').' }); },
         onerror: () => resolve({ ok: false, pesan: 'Tidak bisa terhubung ke server.' }), ontimeout: () => resolve({ ok: false, pesan: 'Waktu habis.' }) });
     });
@@ -3127,7 +3153,7 @@
       try {
         const token = dapatkanAuthToken(), headers = { 'Content-Type': 'application/json' }, t0 = Date.now();
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        GM_xmlhttpRequest({ method: 'POST', url: getAuthApiUrl(), headers, data: JSON.stringify({ action: 'app_notice' }), timeout: 8000,
+        msXhr({ method: 'POST', url: getAuthApiUrl(), headers, data: JSON.stringify({ action: 'app_notice' }), timeout: 8000,
           onload: (r) => {
             try {
               const j = JSON.parse(r.responseText) || {}, m = j.maintenance;
@@ -3202,7 +3228,7 @@
     // 6. server (asinkron)
     const t0 = performance.now();
     try {
-      GM_xmlhttpRequest({ method: 'GET', url: `${getVercelApiUrl()}?action=get_release&_t=${Date.now()}`, timeout: 8000,
+      msXhr({ method: 'GET', url: `${getVercelApiUrl()}?action=get_release&_t=${Date.now()}`, timeout: 8000,
         onload: (r) => { add(r.status === 200 ? 'ok' : 'bad', 'Server', r.status === 200 ? `Terhubung (${Math.round(performance.now() - t0)} ms)` : `HTTP ${r.status}`); render(); },
         onerror: () => { add('bad', 'Server', 'Tidak dapat dihubungi.'); render(); },
         ontimeout: () => { add('bad', 'Server', 'Waktu habis.'); render(); } });
@@ -3377,7 +3403,7 @@
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    GM_xmlhttpRequest({
+    msXhr({
       method: 'POST',
       url: getVercelApiUrl(),
       headers,
@@ -3451,7 +3477,7 @@
     const headers = { 'Cache-Control': 'no-cache, no-store' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    GM_xmlhttpRequest({
+    msXhr({
       method: 'GET',
       url: `${getVercelApiUrl()}?action=get_backup&device_id=${encodeURIComponent(dapatkanDeviceID())}&_t=${Date.now()}`,
       headers,
@@ -6469,7 +6495,7 @@
       const headers = { 'Cache-Control': 'no-cache, no-store' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      GM_xmlhttpRequest({
+      msXhr({
         method: 'GET',
         url: `${getVercelApiUrl()}?action=check_status&device_id=${encodeURIComponent(devId)}&_t=${Date.now()}`,
         headers,

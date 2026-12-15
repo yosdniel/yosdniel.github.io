@@ -54,6 +54,9 @@
     }
   ],
   "rewrites": [
+    { "source": "/login", "destination": "/user/index.html" },
+    { "source": "/portal", "destination": "/user/index.html" },
+    { "source": "/portal/:path*", "destination": "/user/index.html" },
     {
       "source": "/user/:path*",
       "destination": "/user/index.html"

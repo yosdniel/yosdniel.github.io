@@ -168,7 +168,7 @@ function bindShell(){
  addEventListener('popstate',()=>{if(P.user)P.render()});addEventListener('hashchange',()=>{if(P.user)P.render()});
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&P.user){e.preventDefault();palette()}if(e.key==='Escape')P.closeModal()});
 }
-P.start=async()=>{bindAuth();bindShell();const u=new URLSearchParams(location.search);if(u.get('reset')){$('#rs-email').value=u.get('email')||'';P.authTab('reset')}
+P.start=async()=>{try{const dp=sessionStorage.getItem('ms_deep');if(dp){sessionStorage.removeItem('ms_deep');history.replaceState(null,'',dp)}}catch(e){}bindAuth();bindShell();const u=new URLSearchParams(location.search);if(u.get('reset')){$('#rs-email').value=u.get('email')||'';P.authTab('reset')}
  P.tok=store.get('mindhub_tk');if(!P.tok&&!store.get('mindhub_rt')){if(location.pathname!=='/login')history.replaceState(null,'','/login'+location.search);return}
  try{let d;try{d=await P.capi('me')}catch(e){if(!(await tryRefresh()))throw e;d=await P.capi('me')}P.user=d.user;P.devicesMe=d.devices;showApp()}catch(e){P.logout(true)}};
 })();

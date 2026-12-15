@@ -54,12 +54,12 @@
     }
   ],
   "rewrites": [
-    { "source": "/login", "destination": "/user/index.html" },
-    { "source": "/portal", "destination": "/user/index.html" },
-    { "source": "/portal/:path*", "destination": "/user/index.html" },
+    { "source": "/login", "destination": "/portal/index.html" },
+    { "source": "/portal", "destination": "/portal/index.html" },
+    { "source": "/portal/:path*", "destination": "/portal/index.html" },
     {
       "source": "/user/:path*",
-      "destination": "/user/index.html"
+      "destination": "/portal/index.html"
     }
   ]
 }

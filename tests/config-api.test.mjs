@@ -344,4 +344,16 @@ r=await call('POST',{action:'admin_maintenance_set',on:true,block:true,text:'Nan
 r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('terjadwal belum mulai: login normal',r.success);
 r=await call('POST',{action:'app_notice'});ok('terjadwal: active=false & block=false',r.maintenance&&r.maintenance.active===false&&r.maintenance.block===false);
 r=await call('POST',{action:'admin_maintenance_set',on:false,text:''},tok2);
+r=await call('POST',{action:'calendar_month',month:'2026-12'},tok3);ok('kalender bulanan',r.success&&r.month==='2026-12'&&r.days_in_month===31&&typeof r.total_porsi==='number');
+r=await call('POST',{action:'template_save',name:'Minggu ujian',items:[{sekolah:'A'}]},tok3);ok('template simpan',r.success&&r.templates.length===1);
+const tid=r.template&&r.template.id;
+r=await call('POST',{action:'templates_list'},tok3);ok('template list',r.success&&r.templates.length===1);
+r=await call('POST',{action:'template_delete',id:tid},tok3);ok('template hapus',r.success&&r.templates.length===0);
+r=await call('POST',{action:'template_save',name:''},tok3);ok('template tanpa nama ditolak',r.status===400);
+r=await call('POST',{action:'telegram_get'},tok3);ok('telegram_get',r.success&&r.linked===false);
+r=await call('POST',{action:'telegram_link',chat_id:'12345678'},tok3);ok('telegram_link tanpa token = 503',r.status===503);
+r=await call('POST',{action:'prefs_set',weekly:true,email:true},tok3);ok('prefs weekly',r.success&&r.prefs.weekly===true);
+r=await call('POST',{action:'admin_view_as',username:'baru2'},tok2);ok('view_as baca-saja',r.success&&r.readonly===true&&r.user.username==='baru2');
+r=await call('POST',{action:'admin_view_as',username:'baru2'},tok3);ok('view_as ditolak untuk user',r.status===403);
+r=await call('POST',{action:'admin_ai_quality'},tok2);ok('kualitas AI',r.success&&Array.isArray(r.per_day));
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

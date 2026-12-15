@@ -203,6 +203,7 @@ export async function qrisCreate(req, body, sb) {
   const expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const { error } = await sb.from('qris_payments').insert({ ref, device_id: dev, paket_hari: days, base_amount: base, amount, payload, status: 'pending', expires_at: expires });
   if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal membuat pembayaran.');
+  notifyPendingQris({ ref, device_id: dev, paket_hari: days, amount, expires_at: expires, label: (chosen && chosen.label) || 'QRIS cadangan' }).catch(() => {});
   return { status: 200, body: { success: true, ref, amount, base_amount: base, payload, expires_at: expires, manual_verification: true,
     message: 'Bayar sesuai nominal persis. Aktivasi diproses setelah admin memverifikasi mutasi.' } };
 }
@@ -672,4 +673,30 @@ export async function aiUsageStats(req, body, sb, auth) {
   const names = {};
   if (top.length) { const { data: u } = await sb.from('user_accounts').select('id,username').in('id', top.map((t) => t[0])); (u || []).forEach((x) => { names[String(x.id)] = x.username; }); }
   return { status: 200, body: { success: true, hari_ini: perDay[today] || 0, tujuh_hari: L.reduce((a, r) => a + r.n, 0), per_hari: perDay, teratas: top.map(([id, n]) => ({ pengguna: names[id] || id.slice(0, 8), n })) } };
+}
+
+/* ===== Email admin: pembayaran QRIS cadangan (statis) yang menunggu verifikasi ===== */
+const payMailTo = () => process.env.PAYMENT_NOTIFY_EMAIL || process.env.SUPPORT_EMAIL || 'support@minduniverse.id';
+const rupiah = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const wibStr = iso => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' WIB';
+export async function notifyPendingQris(p) {
+  const { sendMail } = await import('./mail.js');
+  await sendMail({
+    to: payMailTo(),
+    subject: `[Pembayaran pending] ${rupiah(p.amount)} — ${p.device_id} (${p.ref})`,
+    text: `Pembayaran QRIS cadangan menunggu verifikasi mutasi.\n\nRef: ${p.ref}\nMetode: ${p.label}\nDevice ID: ${p.device_id}\nPaket: ${p.paket_hari} hari\nNominal (harus persis): ${rupiah(p.amount)}\nBerlaku sampai: ${wibStr(p.expires_at)}\n\nCocokkan dengan mutasi lalu konfirmasi di Portal > Pembayaran QRIS: https://www.minduniverse.id/user/qris`
+  });
+}
+/* Ringkasan harian semua pembayaran pending yang belum kedaluwarsa (dipanggil cron). */
+export async function pendingQrisDigest(sb) {
+  const { data } = await sb.from('qris_payments').select('ref,device_id,paket_hari,amount,expires_at,created_at').eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(100);
+  if (!data || !data.length) return { sent: false, count: 0 };
+  const { sendMail } = await import('./mail.js');
+  await sendMail({
+    to: payMailTo(),
+    subject: `[Ringkasan] ${data.length} pembayaran QRIS pending`,
+    text: data.map(x => `• ${x.ref} — ${x.device_id} — ${x.paket_hari} hari — ${rupiah(x.amount)} (berlaku s/d ${wibStr(x.expires_at)})`).join('\n') + '\n\nKonfirmasi di Portal > Pembayaran QRIS.'
+  });
+  return { sent: true, count: data.length };
 }

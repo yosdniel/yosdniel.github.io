@@ -328,12 +328,12 @@ export async function adminPermsSet(req, body, sb, auth) {
 export async function prefsGet(req, body, sb, auth) {
   await requireRole(sb, auth, ['user', 'admin', 'developer']);
   const p = await getSetting(sb, 'prefs:' + auth.sub, {});
-  return ok({ prefs: { email: p.email !== false, bell: p.bell !== false, types: { ticket: p.types?.ticket !== false, announce: p.types?.announce !== false, license: p.types?.license !== false } } });
+  return ok({ prefs: { weekly: p.weekly === true, email: p.email !== false, bell: p.bell !== false, types: { ticket: p.types?.ticket !== false, announce: p.types?.announce !== false, license: p.types?.license !== false } } });
 }
 export async function prefsSet(req, body, sb, auth) {
   const u = await requireRole(sb, auth, ['user', 'admin', 'developer']);
   const t = body.types || {};
-  const v = { email: body.email !== false, bell: body.bell !== false, types: { ticket: t.ticket !== false, announce: t.announce !== false, license: t.license !== false } };
+  const v = { weekly: body.weekly === true, email: body.email !== false, bell: body.bell !== false, types: { ticket: t.ticket !== false, announce: t.announce !== false, license: t.license !== false } };
   await setSetting(sb, 'prefs:' + u.id, v, u.username);
   return ok({ prefs: v });
 }
@@ -362,7 +362,10 @@ export async function referralLeaderboard(req, body, sb, auth) {
 }
 export async function weeklySummary(req, body, sb, auth) {
   const u = await requireRole(sb, auth, ['user', 'admin', 'developer']);
-  const { data: lic } = await sb.from('licenses').select('device_id,status,exp_date,sppg_name').eq('user_id', u.id).limit(20);
+  return ok({ devices: await weeklyFor(sb, u.id) });
+}
+export async function weeklyFor(sb, userId) {
+  const { data: lic } = await sb.from('licenses').select('device_id,status,exp_date,sppg_name').eq('user_id', userId).limit(20);
   const today = todayWIB(), since = addDays(today, -13), out = [];
   for (const l of lic || []) {
     const { data: h } = await sb.from('portion_history').select('day,besar,kecil,total_kpm').eq('device_id', normDev(l.device_id)).gte('day', since);
@@ -370,7 +373,7 @@ export async function weeklySummary(req, body, sb, auth) {
     const days = l.exp_date ? Math.ceil((new Date(l.exp_date) - new Date(today)) / 864e5) : null;
     out.push({ device_id: l.device_id, sppg_name: l.sppg_name || '', exp_date: l.exp_date, days_left: days, warn: days !== null && days >= 0 && days <= 7 && !String(l.exp_date).startsWith('2099'), this_week: w(addDays(today, -6), today), last_week: w(addDays(today, -13), addDays(today, -7)) });
   }
-  return ok({ devices: out });
+  return out;
 }
 export async function releaseInfo(req, body, sb, auth) {
   await requireRole(sb, auth, ['user', 'admin', 'developer']);

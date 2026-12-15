@@ -22,6 +22,7 @@ import {
 } from './_lib/core.js';
 import * as F from './_lib/features.js';
 import * as SUP from './_lib/support.js';
+import * as PRO from './_lib/pro.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -645,6 +646,9 @@ const AUTH_ACTIONS = {
   update_avatar: aUpdateAvatar, release_get: aReleaseGet, release_save: aReleaseSave,
   trial_start: F.trialStart, trial_status: F.trialStatus, my_transactions: F.myTransactions, portion_history: F.portionHistory,
   admin_transfer_device: F.adminTransferDevice,
+  calendar_month: PRO.calendarMonth, templates_list: PRO.templatesList, template_save: PRO.templateSave, template_delete: PRO.templateDelete,
+  telegram_get: PRO.telegramGet, telegram_link: PRO.telegramLink, telegram_unlink: PRO.telegramUnlink,
+  admin_view_as: PRO.adminViewAs, admin_ai_quality: PRO.adminAiQuality,
   ai_memory_get: F.aiMemoryGet, ai_memory_set: F.aiMemorySet, ai_feedback: F.aiFeedback, ai_stats: F.aiStats, autopilot_latest: F.autopilotLatest, ai_usage_stats: F.aiUsageStats, ai_log: F.aiLog,
   notifications: F.notifications, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
   backup_versions: F.backupVersions, backup_version_get: F.backupVersionGet, backup_restore: F.backupRestore, backup_version_label: F.backupVersionLabel, backup_version_delete: F.backupVersionDelete,

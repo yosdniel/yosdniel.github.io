@@ -1,6 +1,7 @@
 // Dijalankan Vercel Cron (lihat vercel.json). Wajib set env CRON_SECRET; Vercel mengirim "Authorization: Bearer <CRON_SECRET>".
 import { getSupabaseAdmin } from './_lib/core.js';
-import { autopilotScan } from './_lib/features.js';
+import { autopilotScan, pendingQrisDigest } from './_lib/features.js';
+import { userJobs, adminDailyDigest } from './_lib/pro.js';
 
 export default async function handler(req, res) {
   const secret = (process.env.CRON_SECRET || '').trim();
@@ -8,7 +9,12 @@ export default async function handler(req, res) {
   if (!secret || got !== 'Bearer ' + secret) return res.status(401).json({ success: false, error: 'Tidak diizinkan.' });
   try {
     const r = await autopilotScan(getSupabaseAdmin());
-    return res.status(200).json({ success: true, summary: r.summary, counts: r.counts });
+    let digest = null;
+    try { digest = await pendingQrisDigest(getSupabaseAdmin()); } catch (e) { console.error('pending-digest:', e.message); }
+    let jobs = null, admin = null;
+    try { jobs = await userJobs(getSupabaseAdmin()); } catch (e) { console.error('user-jobs:', e.message); }
+    try { admin = await adminDailyDigest(getSupabaseAdmin()); } catch (e) { console.error('admin-digest:', e.message); }
+    return res.status(200).json({ success: true, summary: r.summary, counts: r.counts, pending_digest: digest, user_jobs: jobs, admin_digest: admin });
   } catch (e) {
     console.error('cron-autopilot:', e.message);
     return res.status(500).json({ success: false, error: 'Pemindaian gagal.' });

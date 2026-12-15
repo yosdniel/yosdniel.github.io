@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIPGN Autofill POP - Mindspace Studio
 // @namespace    sipgn-autofill
-// @version      3.9.2
+// @version      3.9.3
 // @description  Ultra-Modern Cyber-Bento Glassmorphic Suite untuk Otomatisasi SIPGN POP (AI Smart Algorithm, WhatsApp Schedule Parser, AI Support Chat, Encrypted Core Vault, Fake Camera, Command Palette Ctrl+K, Auto-Sequence & Auto-Isi Porsi Masal Step 2)
 // @match        https://pop-sipgn.bgn.go.id/distribution*
 // @match        https://pop-sipgn.bgn.go.id/*
@@ -1929,6 +1929,7 @@
         if (r.galat === 404 || r.galat === 400) { catatAktivitas('Mode agen tidak tersedia, memakai AI klasik', 'warning'); return await tanyaMindspaceAI(pertanyaan); }
         return r.pesan;
       }
+      if (r.j.usage && typeof r.j.usage === 'object') aiKuotaHariIni = r.j.usage;
       const parts = Array.isArray(r.j.parts) ? r.j.parts : [];
       const calls = parts.filter((p) => p.functionCall);
       if (parts.length) aiAgenContents.push({ role: 'model', parts });
@@ -1974,6 +1975,7 @@
     return overlay;
   }
 
+  let aiKuotaHariIni = null; /* {hari_ini, batas} dari server, diperbarui tiap balasan AI */
   function tampilkanCommandPalette() {
     const existing = document.getElementById('sipgn-command-palette');
     if (existing) { existing.remove(); return; }
@@ -1997,6 +1999,7 @@
       { ikon: '📥', judul: 'Export Daftar KPM ke CSV', sub: 'Unduh seluruh jadwal & porsi KPM ke spreadsheet CSV', aksi: () => exportCSVData() },
       { ikon: '☁️', judul: 'Backup Data ke Cloud & Lokal', sub: 'Sinkronisasi terenkripsi database KPM sekarang', aksi: () => downloadBackupData() },
       { ikon: '📜', judul: 'Lihat Log Aktivitas Otomatisasi', sub: 'Riwayat eksekusi pengisian formulir sesi ini', aksi: () => tampilkanModalActivityLog() },
+      { ikon: '🪫', judul: 'Kuota AI Hari Ini', sub: aiKuotaHariIni ? `Terpakai ${aiKuotaHariIni.hari_ini} dari ${aiKuotaHariIni.batas} permintaan` : 'Belum ada permintaan AI pada sesi ini — kuota tampil setelah memakai AI', aksi: () => tampilkanToast(aiKuotaHariIni ? `Kuota AI: ${aiKuotaHariIni.batas - aiKuotaHariIni.hari_ini} permintaan tersisa hari ini.` : 'Gunakan AI sekali untuk melihat sisa kuota.', 'info') },
       { ikon: '🎯', judul: 'Reset Posisi Panel Melayang', sub: 'Kembalikan panel ke pojok kanan atas', aksi: () => { resetPosisiPanel(); renderPanel(); tampilkanToast('Posisi panel dikembalikan ke default.', 'info'); } }
     ];
 
@@ -2589,6 +2592,26 @@
   /* ============================================================================
    * 8. ENCRYPTED DATA KPM VAULT, CSV IMPORT/EXPORT & AUTO CLOUD SYNC
    * ============================================================================ */
+  /* Bidang bawaan sebuah KPM; dipakai saat memuat data & saat impor (hanya fallback status yang berbeda). */
+  function lengkapiKpm(d, statusDariTerpakai) {
+    return {
+      terpakai: false,
+      statusProses: d.statusProses || (statusDariTerpakai && d.terpakai ? 'pengantaran' : 'belum'),
+      jamKeberangkatan: '',
+      jamTibaTujuan: '',
+      jamJadwalPengambilan: '',
+      jamOmprengKembaliSPPG: '',
+      jamMulaiCuci: '',
+      porsiBalita: '',
+      porsiIbuMenyusui: '',
+      porsiIbuHamil: '',
+      omprengKembaliAktual: '',
+      omprengDicuciAktual: '',
+      catatanSelisih: '',
+      ...d,
+    };
+  }
+
   const DATA_AWAL = [
     {
       sekolah: 'SMAN 1 MEDAN',
@@ -2620,22 +2643,7 @@
       if (!raw) return [...DATA_AWAL];
       const decoded = raw.startsWith('MSV1:') ? _0xVault.dec(raw) : raw;
       const data = decoded ? JSON.parse(decoded) : [...DATA_AWAL];
-      return data.map((d) => ({
-        terpakai: false,
-        statusProses: d.statusProses || (d.terpakai ? 'pengantaran' : 'belum'),
-        jamKeberangkatan: '',
-        jamTibaTujuan: '',
-        jamJadwalPengambilan: '',
-        jamOmprengKembaliSPPG: '',
-        jamMulaiCuci: '',
-        porsiBalita: '',
-        porsiIbuMenyusui: '',
-        porsiIbuHamil: '',
-        omprengKembaliAktual: '',
-        omprengDicuciAktual: '',
-        catatanSelisih: '',
-        ...d,
-      }));
+      return data.map((d) => lengkapiKpm(d, true));
     } catch (e) {
       return [...DATA_AWAL];
     }
@@ -3425,22 +3433,7 @@
         const isi = JSON.parse(String(reader.result || ''));
         const dataImpor = Array.isArray(isi) ? isi : isi?.dataKPM;
         if (!Array.isArray(dataImpor)) throw new Error('Format JSON tidak valid.');
-        dataPenugasan = dataImpor.map((d) => ({
-          terpakai: false,
-          statusProses: d.statusProses || 'belum',
-          jamKeberangkatan: '',
-          jamTibaTujuan: '',
-          jamJadwalPengambilan: '',
-          jamOmprengKembaliSPPG: '',
-          jamMulaiCuci: '',
-          porsiBalita: '',
-          porsiIbuMenyusui: '',
-          porsiIbuHamil: '',
-          omprengKembaliAktual: '',
-          omprengDicuciAktual: '',
-          catatanSelisih: '',
-          ...d,
-        }));
+        dataPenugasan = dataImpor.map((d) => lengkapiKpm(d, false));
         indexTerpilih = dataPenugasan.length > 0 ? 0 : -1;
         simpanData(dataPenugasan);
         renderPanel();

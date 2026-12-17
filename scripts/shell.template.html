@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141a46">
+<script>try{var t=localStorage.getItem("ms_theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<title>{{TITLE}}</title>
+<link rel="icon" href="/assets/favicon32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/portal.css">
+{{HEAD}}
+</head>
+<body class="{{BODYCLS}}">
+<div id="toasts"></div>
+
+<main id="auth">
+ <div class="acard">
+  <div class="brand" style="padding:0 0 18px"><i>🧠</i><div>MindHUB<div class="mu" style="font-size:11px;font-weight:600">Mindspace Studio</div></div></div>
+  <div id="a-msg"></div>
+
+  <form id="f-login" class="atab" data-t="login" autocomplete="on">
+   <h2 style="font-size:20px;margin-bottom:4px">Masuk</h2><p class="mu">Kelola lisensi, backup, dan pembayaran Anda.</p>
+   <label class="f" for="l-user">Username atau email</label><input class="in" id="l-user" autocomplete="username" required>
+   <label class="f" for="l-pass">Password</label><div style="position:relative"><input class="in" id="l-pass" type="password" autocomplete="current-password" required><button type="button" data-eye="l-pass" class="mu" style="position:absolute;right:10px;top:9px" aria-label="Tampilkan password">👁</button></div>
+   <div class="row" style="margin:12px 0"><label class="row mu" style="gap:6px"><input type="checkbox" id="l-rem" checked> Ingat saya</label><span class="sp"></span><a href="#" data-at="forgot">Lupa password?</a></div>
+   <button class="btn" type="submit" style="width:100%">Masuk</button>
+   <p class="mu" style="text-align:center;margin-top:14px">Belum punya akun? <a href="#" data-at="register">Daftar gratis</a></p>
+   <p class="mu" style="text-align:center;margin-top:6px;font-size:12px">🎁 Pengguna baru dapat trial 24 jam</p>
+  </form>
+
+  <form id="f-reg" class="atab hide" data-t="register" autocomplete="on">
+   <h2 style="font-size:20px;margin-bottom:4px">Buat akun</h2><p class="mu">Verifikasi lewat kode email.</p>
+   <label class="f" for="r-user">Username</label><input class="in" id="r-user" autocomplete="username" minlength="3" required>
+   <label class="f" for="r-email">Email</label><input class="in" id="r-email" type="email" autocomplete="email" required>
+   <label class="f" for="r-pass">Password (min. 8 karakter)</label><div style="position:relative"><input class="in" id="r-pass" type="password" autocomplete="new-password" minlength="8" required><button type="button" data-eye="r-pass" class="mu" style="position:absolute;right:10px;top:9px" aria-label="Tampilkan password">👁</button></div>
+   <label class="f" for="r-dev">Device ID (opsional)</label><input class="in mono" id="r-dev" placeholder="Dari panel userscript" style="text-transform:uppercase">
+   <button class="btn" type="submit" style="width:100%;margin-top:16px">Daftar</button>
+   <p class="mu" style="text-align:center;margin-top:14px">Sudah punya akun? <a href="#" data-at="login">Masuk</a></p>
+  </form>
+
+  <form id="f-ver" class="atab hide" data-t="verify">
+   <h2 style="font-size:20px;margin-bottom:4px">Verifikasi email</h2><p class="mu">Masukkan kode 6 digit dari email Anda.</p>
+   <label class="f" for="v-email">Email</label><input class="in" id="v-email" type="email" required>
+   <label class="f" for="v-code">Kode</label><input class="in mono" id="v-code" maxlength="6" inputmode="numeric" required style="font-size:20px;letter-spacing:.3em;text-align:center">
+   <button class="btn" type="submit" style="width:100%;margin-top:16px">Verifikasi</button>
+   <div class="row" style="justify-content:space-between;margin-top:12px"><button type="button" class="mu" id="v-resend">Kirim ulang kode</button><a href="#" data-at="login">Ke login</a></div>
+  </form>
+
+  <form id="f-forgot" class="atab hide" data-t="forgot">
+   <h2 style="font-size:20px;margin-bottom:4px">Lupa password</h2><p class="mu">Kami kirim kode reset ke email Anda.</p>
+   <label class="f" for="fg-email">Email</label><input class="in" id="fg-email" type="email" required>
+   <button class="btn" type="submit" style="width:100%;margin-top:16px">Kirim kode</button>
+   <p style="text-align:center;margin-top:14px"><a href="#" data-at="login">Kembali</a></p>
+  </form>
+
+  <form id="f-reset" class="atab hide" data-t="reset">
+   <h2 style="font-size:20px;margin-bottom:4px">Reset password</h2>
+   <label class="f" for="rs-email">Email</label><input class="in" id="rs-email" type="email" required>
+   <label class="f" for="rs-code">Kode</label><input class="in mono" id="rs-code" maxlength="6" inputmode="numeric" required>
+   <label class="f" for="rs-pass">Password baru</label><div style="position:relative"><input class="in" id="rs-pass" type="password" autocomplete="new-password" minlength="8" required><button type="button" data-eye="rs-pass" class="mu" style="position:absolute;right:10px;top:9px" aria-label="Tampilkan password">👁</button></div>
+   <button class="btn" type="submit" style="width:100%;margin-top:16px">Simpan password</button>
+   <p style="text-align:center;margin-top:14px"><a href="#" data-at="login">Kembali</a></p>
+  </form>
+  <p class="mu" style="text-align:center;margin-top:18px;font-size:12px"><a href="/">← minduniverse.id</a></p>
+ </div>
+</main>
+
+<div id="app" class="hide">
+ <aside id="side">
+  <div class="brand"><i>🧠</i>MindHUB</div>
+  <nav id="nav" style="display:flex;flex-direction:column;gap:2px"></nav>
+  <div class="sp"></div>
+  <div class="sbx" id="sysbox"><small>Status Sistem</small><div class="r"><span class="dt" id="sysdt"></span><span id="sysm">Memeriksa…</span></div>
+   <svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 C12 4 24 4 36 22 S60 40 72 22 S96 4 108 22 S132 40 144 22 S168 4 180 22 S196 30 200 22" fill="none" stroke="#6b78ff" stroke-width="2.4" stroke-linecap="round"/></svg>
+   <b id="sysv">…</b><small>Latensi API</small></div>
+  <a class="nav" href="/payment.html"><span>⚡</span>Pembayaran</a>
+  <button class="nav" id="btn-out"><span>🚪</span>Keluar</button>
+  <button class="sbu" id="sbu"><div class="av me" id="sbav"></div><div style="flex:1;min-width:0"><b id="sbn" style="display:block;line-height:1.15;overflow:hidden;text-overflow:ellipsis">-</b><small id="sbr">-</small></div><span>⌄</span></button>
+ </aside>
+ <div id="main">
+  <header id="top">
+   <div class="ttl"><h1>Beranda</h1><p id="tsub" class="mu"></p></div>
+   <span class="sp"></span>
+   <button class="srch" id="btn-pal" title="Cari (Ctrl+K)" aria-label="Cari">🔍 <span>Cari apa saja…</span><kbd>Ctrl K</kbd></button>
+   <button class="ibtn" id="btn-theme" title="Ganti tema" aria-label="Ganti tema">🌓</button>
+   <button class="ibtn" id="btn-bell" aria-label="Notifikasi">🔔<span class="dot hide" id="bdot"></span></button>
+   <button class="btn" id="btn-cta">＋ Tautkan Perangkat</button>
+   <button class="row" id="uchip" style="gap:8px"><div class="av me" id="uav"></div><div style="text-align:left" class="uinfo"><b id="uname" style="display:block;line-height:1.1">-</b><small class="mu" id="urole">-</small></div></button>
+  </header>
+  <div id="bell" class="hide"></div>
+  <section id="page"></section>
+ </div>
+ <nav id="tabs"></nav>
+</div>
+
+<script>window.MS_MODE="{{MODE}}"</script>
+{{SCRIPTS}}
+<script>P.start();</script>
+</body>
+</html>

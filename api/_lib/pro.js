@@ -92,7 +92,7 @@ export async function telegramUnlink(req, body, sb, auth) {
 /* ---------- 16. Ringkasan mingguan & pengingat masa aktif (dipanggil cron harian) ---------- */
 const fmt = n => Number(n || 0).toLocaleString('id-ID');
 function weeklyText(name, devices) {
-  return `Halo ${name}, ringkasan 7 hari terakhir:\n\n` + (devices.length ? devices.map(d => `• ${d.sppg_name || d.device_id}: ${fmt(d.this_week.porsi)} porsi, ${d.this_week.hari} hari terisi` + (d.days_left !== null && d.days_left <= 7 && d.days_left >= 0 ? ` — lisensi berakhir ${d.days_left} hari lagi` : '')).join('\n') : 'Belum ada perangkat tertaut.') + '\n\nBuka portal: https://www.minduniverse.id/user/weekly';
+  return `Halo ${name}, ringkasan 7 hari terakhir:\n\n` + (devices.length ? devices.map(d => `• ${d.sppg_name || d.device_id}: ${fmt(d.this_week.porsi)} porsi, ${d.this_week.hari} hari terisi` + (d.days_left !== null && d.days_left <= 7 && d.days_left >= 0 ? ` — lisensi berakhir ${d.days_left} hari lagi` : '')).join('\n') : 'Belum ada perangkat tertaut.') + '\n\nBuka portal: https://www.minduniverse.id/portal/weekly';
 }
 export async function userJobs(sb) {
   const out = { weekly: 0, reminders: 0 };
@@ -134,7 +134,7 @@ export async function adminDailyDigest(sb) {
   const late = (tk.data || []).filter(t => (Date.now() - new Date(t.created_at)) / 36e5 > (slaH[t.priority] || 24));
   const errors = er.count || 0, pend = qp.count || 0;
   if (!late.length && errors < 20 && !pend) return { sent: false };
-  await sendMail({ to, subject: `[Ringkasan harian] ${late.length} tiket lewat SLA, ${errors} galat, ${pend} pembayaran pending`, text: `Tiket lewat SLA (${late.length}):\n${late.slice(0, 15).map(t => `• ${t.code} — ${t.subject}`).join('\n') || '-'}\n\nGalat klien 24 jam: ${errors}\nPembayaran QRIS pending: ${pend}\n\nPortal: https://www.minduniverse.id/user/health` });
+  await sendMail({ to, subject: `[Ringkasan harian] ${late.length} tiket lewat SLA, ${errors} galat, ${pend} pembayaran pending`, text: `Tiket lewat SLA (${late.length}):\n${late.slice(0, 15).map(t => `• ${t.code} — ${t.subject}`).join('\n') || '-'}\n\nGalat klien 24 jam: ${errors}\nPembayaran QRIS pending: ${pend}\n\nPortal: https://www.minduniverse.id/admin/health` });
   return { sent: true, late: late.length, errors, pend };
 }
 

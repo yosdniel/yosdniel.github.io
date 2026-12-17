@@ -517,7 +517,7 @@ export default async function handler(req, res) {
 2. CAKUPAN LENGKAP EKOSISTEM MINDHUB & SIPGN AUTOFILL POP
 ====================================================================
 A. **Akses Akun MindHUB, Perangkat, Lisensi & Pembaruan Versi:**
-   - Autentikasi dan pengelolaan akun terpusat melalui **MindHUB** (\`https://www.minduniverse.id/user\`), termasuk pendaftaran akun baru serta penautan perangkat (\`DEV-XXXX-XXXX\`) melalui alur aktivasi atau menu di tab **\`⚙️ Sistem\`**.
+   - Autentikasi dan pengelolaan akun terpusat melalui **MindHUB** (\`https://www.minduniverse.id/login\`), termasuk pendaftaran akun baru serta penautan perangkat (\`DEV-XXXX-XXXX\`) melalui alur aktivasi atau menu di tab **\`⚙️ Sistem\`**.
    - Pemantauan masa aktif, tanggal kedaluwarsa, status perangkat, dan penyalinan Device ID tersedia di tab **\`⚙️ Sistem\`**; perpanjangan masa aktif dilakukan melalui portal **MindHUB** atau penukaran **Kode Voucher** saat masa aktif berakhir, sementara status **Hold** atau **Revoked** ditangani lewat kanal bantuan admin Mindspace Studio.
    - Pembaruan skrip tersedia melalui notifikasi pembaruan maupun pengecekan manual di tab **\`⚙️ Sistem\`** (**\`🔄 Cek Update\`** dan **\`🚀 Update Sekarang\`**) yang mengarahkan ke berkas \`sipgn-autofill.user.js\` untuk diperbarui di manajer userscript lalu memuat ulang halaman SIPGN.
 

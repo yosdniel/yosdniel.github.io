@@ -76,7 +76,7 @@ export async function evaluateClient(sb, req, ctx) {
   return out;
 }
 async function notifyHold(dev, ver, hash) {
-  await sendMail({ to: process.env.PAYMENT_NOTIFY_EMAIL || process.env.SUPPORT_EMAIL || 'support@minduniverse.id', subject: `[Integritas] Lisensi di-hold: ${dev}`, text: `Device ${dev} (versi ${ver || 'tidak melapor'}) di-hold karena hash skrip tidak cocok rilis resmi.\nHash: ${hash}\nTinjau/lepas hold: https://www.minduniverse.id/user/integrity` });
+  await sendMail({ to: process.env.PAYMENT_NOTIFY_EMAIL || process.env.SUPPORT_EMAIL || 'support@minduniverse.id', subject: `[Integritas] Lisensi di-hold: ${dev}`, text: `Device ${dev} (versi ${ver || 'tidak melapor'}) di-hold karena hash skrip tidak cocok rilis resmi.\nHash: ${hash}\nTinjau/lepas hold: https://www.minduniverse.id/admin/integrity` });
 }
 /* Tanggapan 'hold' yang dipahami semua versi userscript (status=hold → modal "Sesi Dihentikan"). */
 export const holdBody = (g, extra = {}) => ({ status: 'hold', valid: false, success: false, code: g.reason === 'outdated' ? 'CLIENT_OUTDATED' : 'CLIENT_HOLD', hold_reason: g.reason, message: g.message, msg: g.message, update_url: g.policy.update_url, ...extra });

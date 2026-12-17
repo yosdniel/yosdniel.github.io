@@ -16,6 +16,7 @@ $('#btn-theme').addEventListener('click',()=>{const d=document.documentElement.g
 
 /* ---------- Beranda pengguna (tata letak mengikuti referensi) ---------- */
 const tag=l=>l==='danger'?['hi','High']:l==='warn'?['md','Medium']:['lo','Low'];
+if(P.mode==='admin')P.pages.overview.title='Dashboard';
 const old=P.pages.overview.render;
 const spark=(v,c)=>{v=v.length>1?v:[0,0];const mx=Math.max(1,...v),pts=v.map((x,i)=>[Math.round(i*(200/(v.length-1))),Math.round(40-(x/mx)*34)]);const d='M'+pts.map(q=>q.join(' ')).join(' L');return `<svg viewBox="0 0 200 44" preserveAspectRatio="none"><defs><linearGradient id="g${c.slice(1)}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".25"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${d} L200 44 L0 44Z" fill="url(#g${c.slice(1)})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/></svg>`};
 P.pages.overview.render=async function(pg,tk){
@@ -34,6 +35,8 @@ P.pages.overview.render=async function(pg,tk){
   const act1=list.filter(d=>d.status==='active').length,dayN=+today.slice(8);
   const wf=[['🛡️','Skor keamanan akun',sc.s,sc.s+'%'],['🖥️','Slot perangkat terpakai',Math.round(100*list.length/Math.max(1,P.cache.max)),list.length+'/'+P.cache.max],['🔑','Lisensi aktif',list.length?Math.round(100*act1/list.length):0,act1+'/'+list.length],['🗓️','Hari terisi bulan ini',cal?Math.min(100,Math.round(100*cal.hari_terisi/dayN)):0,cal?cal.hari_terisi+'/'+dayN:'-']];
   const trial=tr.eligible?`<div class="card" style="border-color:rgba(14,159,110,.4)"><div class="row"><span style="font-size:22px">🎁</span><div style="flex:1;min-width:200px"><b>Trial gratis 24 jam</b><div class="mu" style="font-size:12px">Khusus pengguna baru, satu kali per akun.</div></div>${list.length>1?`<select class="in" id="tr-dev" style="max-width:220px">${list.map(d=>`<option value="${h(d.device_id)}">${h(U.dn(d))}</option>`).join('')}</select>`:''}<button class="btn" id="tr-go">Mulai trial</button></div></div>`:'';
+  const steps=[['Verifikasi email',!!u.email_verified,'profile'],['Tautkan perangkat',list.length>0,'services'],['Aktifkan lisensi',act1>0,'services'],['Amankan akun (skor ≥ 80)',sc.s>=80,'security']],done=steps.filter(x=>x[1]).length;
+  const setup=done<steps.length?`<div class="card"><div class="row"><h3 style="margin:0">🚀 Langkah awal</h3><span class="sp"></span><span class="pill">${done}/${steps.length}</span></div><div class="bar" style="margin:10px 0"><i style="width:${Math.round(100*done/steps.length)}%"></i></div><div class="chips">${steps.map(x=>`<button class="chip ${x[1]?'on':''}" data-go="${x[2]}">${x[1]?'✅':'⬜'} ${x[0]}</button>`).join('')}</div></div>`:'';
   const top=list.map(d=>d).sort((a,b)=>(b.days_left||0)-(a.days_left||0))[0];
   const W={
    agents:`<div class="card"><div class="row"><h3 style="margin:0">Perangkat Aktif</h3><span class="sp"></span><a href="#" data-go="services" style="font-size:12px;font-weight:700">Lihat semua</a></div><div class="agrid" style="margin-top:12px">${agents}</div></div>`,
@@ -46,7 +49,7 @@ P.pages.overview.render=async function(pg,tk){
    quick:`<div class="card"><h3>Aksi Cepat</h3><div class="chips"><button class="chip" data-go="backup">☁️ Backup</button><button class="chip" data-go="chart">📊 Grafik</button><button class="chip" data-go="calendar">🗓️ Kalender</button><button class="chip" data-go="templates">📋 Template</button><button class="chip" data-go="rewards">🎁 Voucher</button><button class="chip" data-go="history">🧾 Struk</button><button class="chip" data-go="help">💬 Bantuan</button></div></div>`,
    security:`<div class="card"><h3>Keamanan Akun</h3><div class="bar"><i style="width:${sc.s}%"></i></div>${sc.t.length?'<ul style="margin:10px 0 0 18px" class="mu">'+sc.t.map(x=>`<li>${h(x)}</li>`).join('')+'</ul>':'<p class="ok" style="margin-top:10px">Akun Anda terlindungi dengan baik.</p>'}<div style="margin-top:12px"><button class="btn g s" data-go="security">Buka keamanan</button></div></div>`
   };
-  pg.innerHTML=`<div class="grid">${trial}${on('agents')?W.agents:''}
+  pg.innerHTML=`<div class="grid">${trial}${setup}${on('agents')?W.agents:''}
    ${(on('stats')||on('attn')||on('perf'))?`<div class="g3x">${on('stats')?W.wf:''}${on('attn')?W.attn:''}${on('perf')?W.perf:''}</div>`:''}
    <div class="g2x">${on('flow')?W.flow:'<div></div>'}<div id="chat-slot"></div></div>
    ${(on('live')||on('insight'))?`<div class="g2x" style="grid-template-columns:1fr 1.4fr">${on('live')?W.live:''}${on('insight')?W.insight:''}</div>`:''}
@@ -73,7 +76,7 @@ async function ping(){const t=performance.now();try{const d=await P.capi('app_no
 
 /* ---------- Favorit ---------- */
 function favs(){return ls.get('ms_fav',[])}
-function paintFav(){const nav=$('#nav');if(!nav||!P.user)return;nav.querySelectorAll('.fv').forEach(e=>e.remove());const f=favs().filter(id=>P.pages[id]&&(!P.pages[id].role||P.pages[id].role()));
+function paintFav(){const nav=$('#nav');if(!nav||!P.user)return;nav.querySelectorAll('.fv').forEach(e=>e.remove());const f=favs().filter(id=>P.canOpen(id));
   if(f.length){const first=nav.firstChild,box=document.createDocumentFragment(),g=document.createElement('div');g.className='nav-g fv';g.textContent='Favorit';box.appendChild(g);
    f.forEach(id=>{const n=P.nav.find(x=>x.id===id),b=document.createElement('button');b.className='nav fv'+(P.cur===id?' on':'');b.dataset.p=id;b.innerHTML='<span>★</span>'+h(n?n.label:P.pages[id].title);box.appendChild(b)});nav.insertBefore(box,first)}
   let s=$('#fav-b');if(!s){s=document.createElement('button');s.id='fav-b';s.className='fav';s.title='Tandai favorit';$('#top h1').after(s);s.onclick=()=>{const l=favs(),i=l.indexOf(P.cur);if(i>=0)l.splice(i,1);else l.push(P.cur);ls.set('ms_fav',l);paintFav()}}
@@ -90,11 +93,20 @@ function wireChat(el,inline){const bd=el.querySelector('.bd'),q=el.querySelector
   el.querySelector('.ch-full').onclick=()=>{el.classList.add('hide');P.go('assistant')};
   const x=el.querySelector('.ch-x');if(inline)x.style.display='none';else x.onclick=()=>el.classList.add('hide')}
 function mountChat(slot,inline){if(!slot)return;const el=document.createElement('div');el.className='chat inl';el.innerHTML=CH_HTML;slot.appendChild(el);wireChat(el,true)}
+P.mountChat=mountChat;
 function openChat(){if(!chatEl){chatEl=document.createElement('div');chatEl.className='chat hide';chatEl.innerHTML=CH_HTML;document.body.appendChild(chatEl);wireChat(chatEl,false)}chatEl.classList.remove('hide');setTimeout(()=>chatEl.querySelector('.ch-q').focus(),50)}
-function syncFab(){if(!fab)return;const inl=P.cur==='overview'&&!P.isAdmin();fab.classList.toggle('hide',inl);if(inl&&chatEl)chatEl.classList.add('hide')}
+function syncFab(){if(!fab)return;const inl=P.cur==='overview';fab.classList.toggle('hide',inl);if(inl&&chatEl)chatEl.classList.add('hide')}
 function mountFab(){if(fab||!P.user)return;fab=document.createElement('button');fab.className='fab';fab.setAttribute('aria-label','Tanya AI');fab.textContent='✨';fab.onclick=()=>chatEl&&!chatEl.classList.contains('hide')?chatEl.classList.add('hide'):openChat();document.body.appendChild(fab);syncFab()}
 const SUBS={services:'Tautkan dan kelola perangkat serta lisensi Anda.',backup:'Versi backup cloud dan pemulihan data KPM.',chart:'Grafik porsi harian per perangkat.',assistant:'Tanya apa saja ke Mindspace AI.',help:'Pusat bantuan, FAQ, dan tiket dukungan.',security:'Sesi, password, dan keamanan akun.',profile:'Data akun dan foto profil.',calendar:'Kalender porsi bulanan.',templates:'Template jadwal yang bisa dipakai ulang.',settings:'Notifikasi dan preferensi.',integrity:'Versi minimum, hash rilis, dan hold perangkat.'};
 const wait=setInterval(()=>{if(P.user){clearInterval(wait);mountFab();ping();setInterval(()=>{if(!document.hidden)ping()},60000);paintFav();sidebarUser()}},400);
 function sidebarUser(){const u=P.user;$('#sbn').textContent=u.username;$('#sbr').textContent=({developer:'Developer',admin:'Admin',user:'Pengguna'})[u.role]||u.role;P.refreshAv&&P.refreshAv();$('#sbu').onclick=()=>P.go('profile');
   const c=$('#btn-cta');if(P.isAdmin()){c.textContent='✨ Briefing AI';c.onclick=()=>{sessionStorage.setItem('ms_aiq','/briefing');P.go('assistant')}}else c.onclick=()=>P.go('services')}
+
+/* ---------- Pintasan keyboard ---------- */
+const GO=P.mode==='admin'?{o:'overview',c:'clients',t:'tickets',q:'qris',a:'audit',p:'profile'}:{o:'overview',s:'services',b:'backup',c:'chart',a:'assistant',p:'profile',h:'help'};
+let gT=0;
+document.addEventListener('keydown',e=>{if(!P.user||e.ctrlKey||e.metaKey||e.altKey)return;const tg=e.target;if(tg&&/INPUT|TEXTAREA|SELECT/.test(tg.tagName)||tg.isContentEditable)return;
+  if(e.key==='?'){e.preventDefault();const rows=Object.entries(GO).map(([k,v])=>`<div class="li" style="padding:8px 10px"><kbd class="mono">g</kbd> <kbd class="mono">${k}</kbd><span style="flex:1;margin-left:10px">${h((P.pages[v]||{}).title||v)}</span></div>`).join('');P.modal('<h2>Pintasan keyboard</h2><div class="li" style="padding:8px 10px"><kbd class="mono">Ctrl</kbd> <kbd class="mono">K</kbd><span style="flex:1;margin-left:10px">Cari apa saja</span></div><div class="li" style="padding:8px 10px"><kbd class="mono">?</kbd><span style="flex:1;margin-left:10px">Bantuan pintasan ini</span></div>'+rows);return}
+  if(e.key==='g'){gT=Date.now();return}
+  if(Date.now()-gT<1200&&GO[e.key]&&P.canOpen(GO[e.key])){gT=0;P.go(GO[e.key])}});
 })();

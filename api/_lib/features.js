@@ -684,7 +684,7 @@ export async function notifyPendingQris(p) {
   await sendMail({
     to: payMailTo(),
     subject: `[Pembayaran pending] ${rupiah(p.amount)} — ${p.device_id} (${p.ref})`,
-    text: `Pembayaran QRIS cadangan menunggu verifikasi mutasi.\n\nRef: ${p.ref}\nMetode: ${p.label}\nDevice ID: ${p.device_id}\nPaket: ${p.paket_hari} hari\nNominal (harus persis): ${rupiah(p.amount)}\nBerlaku sampai: ${wibStr(p.expires_at)}\n\nCocokkan dengan mutasi lalu konfirmasi di Portal > Pembayaran QRIS: https://www.minduniverse.id/user/qris`
+    text: `Pembayaran QRIS cadangan menunggu verifikasi mutasi.\n\nRef: ${p.ref}\nMetode: ${p.label}\nDevice ID: ${p.device_id}\nPaket: ${p.paket_hari} hari\nNominal (harus persis): ${rupiah(p.amount)}\nBerlaku sampai: ${wibStr(p.expires_at)}\n\nCocokkan dengan mutasi lalu konfirmasi di Portal > Pembayaran QRIS: https://www.minduniverse.id/admin/qris`
   });
 }
 /* Ringkasan harian semua pembayaran pending yang belum kedaluwarsa (dipanggil cron). */

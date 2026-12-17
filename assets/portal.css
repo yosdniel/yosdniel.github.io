@@ -168,3 +168,18 @@ body{padding:20px}
 @media(min-width:861px){#top{flex-wrap:nowrap}#top .ttl{flex:1;min-width:0}#top .ttl p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#top .srch{min-width:220px;flex:none}}
 .flow{flex-wrap:nowrap}.flow .nd{min-width:0;padding:12px 10px}.flow .nd b{font-size:13px}.flow .ar{flex:none}
 @media(min-width:861px){#top .ttl{min-width:300px}#top .srch{min-width:190px}}
+
+/* ===== halaman /login (dua kolom) ===== */
+body.login-page{padding:0}
+#auth{min-height:100vh;display:flex;align-items:stretch;justify-content:center;gap:0;padding:0}
+#auth .ahero{display:none;flex:1.1;max-width:640px;padding:56px 56px;color:#fff;background:linear-gradient(150deg,#141a46,#3b3fd8 60%,#8b5cf6);flex-direction:column;justify-content:center;gap:18px;position:relative;overflow:hidden}
+#auth .ahero:after{content:"";position:absolute;right:-120px;bottom:-120px;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 70%)}
+#auth .ahero h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:800}
+#auth .ahero p{opacity:.85;max-width:440px}
+#auth .ahero ul{list-style:none;display:grid;gap:10px;font-weight:600}
+#auth .ahp{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.ahp span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);padding:7px 12px;border-radius:99px;font-size:12px}
+#auth .acard{align-self:center;margin:24px}
+@media(min-width:900px){#auth .ahero{display:flex}#auth .acard{margin:24px 48px}}
+#auth{justify-content:flex-start}#auth .ahero{max-width:none}#auth .acard{flex:none;width:100%;max-width:420px;margin:auto}
+@media(min-width:900px){#auth .acard{margin:auto 6vw auto auto}#auth .ahero{padding-left:max(56px,6vw)}}
+#auth .acard .brand{color:var(--tx)}

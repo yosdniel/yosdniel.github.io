@@ -3,7 +3,7 @@ import nodemailer from 'nodemailer';
 import { ApiError } from './core.js';
 
 const LOGO = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
-const PORTAL = process.env.PORTAL_URL || 'https://mindspace-id.vercel.app/user';
+const PORTAL = process.env.PORTAL_URL || 'https://www.minduniverse.id/login';
 
 export const escapeHtml = (v = '') => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

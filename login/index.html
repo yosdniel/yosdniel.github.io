@@ -5,16 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#141a46">
 <script>try{var t=localStorage.getItem("ms_theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-<title>MindHUB Portal · Mindspace Studio</title>
+<title>Masuk · MindHUB</title>
 <link rel="icon" href="/assets/favicon32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/portal.css">
+
 </head>
-<body>
+<body class="login-page">
 <div id="toasts"></div>
 
 <main id="auth">
+ <section class="ahero"><div class="brand" style="padding:0"><i>🧠</i><div>MindHUB<div style="font-size:11px;font-weight:600;opacity:.8">Mindspace Studio</div></div></div>
+  <h1>Satu pintu untuk lisensi, backup, dan bisnis Anda.</h1>
+  <p>Masuk sekali — Anda otomatis diarahkan ke portal pengguna atau panel admin sesuai peran akun.</p>
+  <ul><li>🔑 Kelola perangkat &amp; lisensi userscript</li><li>☁️ Backup cloud &amp; pemulihan data</li><li>✨ Asisten AI untuk ringkasan &amp; saran</li><li>🛡️ Keamanan akun &amp; riwayat aktivitas</li></ul>
+  <div class="ahp"><span>🧑‍💻 Pengguna → <b>/portal</b></span><span>🛠️ Admin / Developer → <b>/admin</b></span></div></section>
  <div class="acard">
   <div class="brand" style="padding:0 0 18px"><i>🧠</i><div>MindHUB<div class="mu" style="font-size:11px;font-weight:600">Mindspace Studio</div></div></div>
   <div id="a-msg"></div>
@@ -66,47 +72,8 @@
  </div>
 </main>
 
-<div id="app" class="hide">
- <aside id="side">
-  <div class="brand"><i>🧠</i>MindHUB</div>
-  <nav id="nav" style="display:flex;flex-direction:column;gap:2px"></nav>
-  <div class="sp"></div>
-  <div class="sbx" id="sysbox"><small>Status Sistem</small><div class="r"><span class="dt" id="sysdt"></span><span id="sysm">Memeriksa…</span></div>
-   <svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 C12 4 24 4 36 22 S60 40 72 22 S96 4 108 22 S132 40 144 22 S168 4 180 22 S196 30 200 22" fill="none" stroke="#6b78ff" stroke-width="2.4" stroke-linecap="round"/></svg>
-   <b id="sysv">…</b><small>Latensi API</small></div>
-  <a class="nav" href="/payment.html"><span>⚡</span>Pembayaran</a>
-  <button class="nav" id="btn-out"><span>🚪</span>Keluar</button>
-  <button class="sbu" id="sbu"><div class="av me" id="sbav"></div><div style="flex:1;min-width:0"><b id="sbn" style="display:block;line-height:1.15;overflow:hidden;text-overflow:ellipsis">-</b><small id="sbr">-</small></div><span>⌄</span></button>
- </aside>
- <div id="main">
-  <header id="top">
-   <div class="ttl"><h1>Beranda</h1><p id="tsub" class="mu"></p></div>
-   <span class="sp"></span>
-   <button class="srch" id="btn-pal" title="Cari (Ctrl+K)" aria-label="Cari">🔍 <span>Cari apa saja…</span><kbd>Ctrl K</kbd></button>
-   <button class="ibtn" id="btn-theme" title="Ganti tema" aria-label="Ganti tema">🌓</button>
-   <button class="ibtn" id="btn-bell" aria-label="Notifikasi">🔔<span class="dot hide" id="bdot"></span></button>
-   <button class="btn" id="btn-cta">＋ Tautkan Perangkat</button>
-   <button class="row" id="uchip" style="gap:8px"><div class="av me" id="uav"></div><div style="text-align:left" class="uinfo"><b id="uname" style="display:block;line-height:1.1">-</b><small class="mu" id="urole">-</small></div></button>
-  </header>
-  <div id="bell" class="hide"></div>
-  <section id="page"></section>
- </div>
- <nav id="tabs"></nav>
-</div>
-
-<script src="/assets/ms-receipt.js"></script>
+<script>window.MS_MODE="login"</script>
 <script src="/assets/portal-core.js"></script>
-<script src="/assets/portal-user.js"></script>
-<script src="/assets/portal-admin.js"></script>
-<script src="/assets/portal-help.js"></script>
-<script src="/assets/portal-ops.js"></script>
-<script src="/assets/portal-extra.js"></script>
-<script src="/assets/portal-pro.js"></script>
-<script src="/assets/portal-integrity.js"></script>
-<script src="/assets/portal-links.js"></script>
-<script src="/assets/portal-ai.js"></script>
-<script src="/assets/portal-autopilot.js"></script>
-<script src="/assets/portal-dash.js"></script>
 <script>P.start();</script>
 </body>
 </html>

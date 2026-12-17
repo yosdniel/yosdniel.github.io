@@ -9,6 +9,7 @@ const WIDGETS=[['agents','Perangkat aktif'],['stats','Ringkasan progres'],['attn
 const hidden=()=>ls.get('ms_wd_hidden',[]);
 const on=id=>!hidden().includes(id);
 
+document.body.classList.add('m-'+P.mode);
 /* ---------- tema ---------- */
 function applyTheme(t){if(t==='dark')document.documentElement.setAttribute('data-theme','dark');else document.documentElement.removeAttribute('data-theme');try{localStorage.setItem('ms_theme',t==='dark'?'dark':'')}catch(e){}
   const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#07080f':'#141a46'}
@@ -71,17 +72,23 @@ function customize(){const hd=hidden(),m=P.modal('<h2>Atur widget</h2><p class="
   $('#cu-rs',m).onclick=()=>{ls.set('ms_wd_hidden',[]);P.closeModal();P.render()}}
 
 /* ---------- Status sistem (sidebar) ---------- */
+function hstat(ms,bad,txt){if(P.mode!=='admin')return;let c=$('#hstat');if(!c){c=document.createElement('span');c.id='hstat';c.className='hstat';const b=$('#btn-pal');b&&b.before(c)}c.className='hstat'+(bad?' bad':'');c.innerHTML='<i></i>'+(ms!=null?ms+' ms':'—')+' · '+txt}
 async function ping(){const t=performance.now();try{const d=await P.capi('app_notice');const ms=Math.round(performance.now()-t),mt=d&&d.maintenance&&d.maintenance.active;
-  $('#sysv').textContent=ms+' ms';$('#sysdt').className='dt'+(mt||ms>1500?' bad':'');$('#sysm').textContent=mt?'Pemeliharaan aktif':ms>1500?'Respons lambat':'Semua sistem normal'}catch(e){$('#sysv').textContent='—';$('#sysdt').className='dt bad';$('#sysm').textContent='Tidak terhubung'}}
+  $('#sysv').textContent=ms+' ms';$('#sysdt').className='dt'+(mt||ms>1500?' bad':'');$('#sysm').textContent=mt?'Pemeliharaan aktif':ms>1500?'Respons lambat':'Semua sistem normal';hstat(ms,mt||ms>1500,mt?'Pemeliharaan':ms>1500?'Lambat':'Normal')}catch(e){$('#sysv').textContent='—';$('#sysdt').className='dt bad';$('#sysm').textContent='Tidak terhubung';hstat(null,true,'Offline')}}
 
 /* ---------- Favorit ---------- */
 function favs(){return ls.get('ms_fav',[])}
+/* ---------- grup menu yang bisa dilipat ---------- */
+function applyCollapse(){const nav=$('#nav');if(!nav)return;const col=ls.get('ms_navc',[]);let cur=null,hide=false,n=0;
+  [...nav.children].forEach(el=>{if(el.classList.contains('nav-g')){cur=el;n=0;hide=!el.classList.contains('fv')&&col.includes(el.textContent.replace(/[▾▸]\s*/,''));if(!el.classList.contains('fv')){el.dataset.g=el.dataset.g||el.textContent;el.textContent=(hide?'▸ ':'▾ ')+el.dataset.g}el.classList.toggle('colp',hide)}
+   else if(cur&&!cur.classList.contains('fv')){const act=P.cur&&el.dataset.p===P.cur;if(act&&hide){hide=false;cur.classList.remove('colp');cur.textContent='▾ '+cur.dataset.g;ls.set('ms_navc',col.filter(x=>x!==cur.dataset.g))}el.classList.toggle('hide',hide)}})}
+document.addEventListener('click',e=>{const g=e.target.closest('#nav .nav-g');if(!g||g.classList.contains('fv'))return;const name=g.dataset.g||g.textContent.replace(/[▾▸]\s*/,'');let col=ls.get('ms_navc',[]);col=col.includes(name)?col.filter(x=>x!==name):[...col,name];ls.set('ms_navc',col);applyCollapse()});
 function paintFav(){const nav=$('#nav');if(!nav||!P.user)return;nav.querySelectorAll('.fv').forEach(e=>e.remove());const f=favs().filter(id=>P.canOpen(id));
   if(f.length){const first=nav.firstChild,box=document.createDocumentFragment(),g=document.createElement('div');g.className='nav-g fv';g.textContent='Favorit';box.appendChild(g);
    f.forEach(id=>{const n=P.nav.find(x=>x.id===id),b=document.createElement('button');b.className='nav fv'+(P.cur===id?' on':'');b.dataset.p=id;b.innerHTML='<span>★</span>'+h(n?n.label:P.pages[id].title);box.appendChild(b)});nav.insertBefore(box,first)}
   let s=$('#fav-b');if(!s){s=document.createElement('button');s.id='fav-b';s.className='fav';s.title='Tandai favorit';$('#top h1').after(s);s.onclick=()=>{const l=favs(),i=l.indexOf(P.cur);if(i>=0)l.splice(i,1);else l.push(P.cur);ls.set('ms_fav',l);paintFav()}}
   s.className='fav'+(favs().includes(P.cur)?' on':'');s.textContent=favs().includes(P.cur)?'★':'☆'}
-const rr=P.render;P.render=async function(){P.setSub('');const r=await rr.apply(this,arguments);try{paintFav();syncFab();if(!$('#tsub').textContent)P.setSub(SUBS[P.cur]||(P.isAdmin()&&P.cur==='overview'?'Pantau bisnis, pembayaran, dan kesehatan sistem.':''))}catch(e){}return r};
+const rr=P.render;P.render=async function(){P.setSub('');const r=await rr.apply(this,arguments);try{paintFav();applyCollapse();syncFab();if(!$('#tsub').textContent)P.setSub(SUBS[P.cur]||(P.isAdmin()&&P.cur==='overview'?'Pantau bisnis, pembayaran, dan kesehatan sistem.':''))}catch(e){}return r};
 
 /* ---------- Chat AI (inline di Beranda, mengambang di halaman lain) ---------- */
 let chatEl=null,fab=null,busy=false;
@@ -97,10 +104,10 @@ P.mountChat=mountChat;
 function openChat(){if(!chatEl){chatEl=document.createElement('div');chatEl.className='chat hide';chatEl.innerHTML=CH_HTML;document.body.appendChild(chatEl);wireChat(chatEl,false)}chatEl.classList.remove('hide');setTimeout(()=>chatEl.querySelector('.ch-q').focus(),50)}
 function syncFab(){if(!fab)return;const inl=P.cur==='overview';fab.classList.toggle('hide',inl);if(inl&&chatEl)chatEl.classList.add('hide')}
 function mountFab(){if(fab||!P.user)return;fab=document.createElement('button');fab.className='fab';fab.setAttribute('aria-label','Tanya AI');fab.textContent='✨';fab.onclick=()=>chatEl&&!chatEl.classList.contains('hide')?chatEl.classList.add('hide'):openChat();document.body.appendChild(fab);syncFab()}
-const SUBS={services:'Tautkan dan kelola perangkat serta lisensi Anda.',backup:'Versi backup cloud dan pemulihan data KPM.',chart:'Grafik porsi harian per perangkat.',assistant:'Tanya apa saja ke Mindspace AI.',help:'Pusat bantuan, FAQ, dan tiket dukungan.',security:'Sesi, password, dan keamanan akun.',profile:'Data akun dan foto profil.',calendar:'Kalender porsi bulanan.',templates:'Template jadwal yang bisa dipakai ulang.',settings:'Notifikasi dan preferensi.',integrity:'Versi minimum, hash rilis, dan hold perangkat.'};
+const SUBS={clients:'Kelola lisensi, masa aktif, dan status perangkat pelanggan.',qris:'Verifikasi pembayaran QRIS dan riwayat transaksi.',audit:'Jejak aksi admin dan peristiwa keamanan.',packages:'Atur paket dan harga langganan.',updater:'Rilis userscript dan pembaruan otomatis.',devset:'Metode pembayaran, referral, pemeliharaan, dan flag fitur.',broadcast:'Kirim pengumuman ke segmen pengguna.',analytics:'Pendapatan, funnel trial, dan risiko churn.',promos:'Kode promo dan voucher diskon.',health:'Galat klien, kinerja API, dan status layanan.',usersearch:'Cari pengguna, perangkat, dan riwayatnya.',tickets:'Antrean tiket bantuan, SLA, dan penugasan.',autopilot:'Pemindaian otomatis dan rekomendasi tindakan.',links:'Link pendek minduniverse.id/s/… dan statistik klik.',services:'Tautkan dan kelola perangkat serta lisensi Anda.',backup:'Versi backup cloud dan pemulihan data KPM.',chart:'Grafik porsi harian per perangkat.',assistant:'Tanya apa saja ke Mindspace AI.',help:'Pusat bantuan, FAQ, dan tiket dukungan.',security:'Sesi, password, dan keamanan akun.',profile:'Data akun dan foto profil.',calendar:'Kalender porsi bulanan.',templates:'Template jadwal yang bisa dipakai ulang.',settings:'Notifikasi dan preferensi.',integrity:'Versi minimum, hash rilis, dan hold perangkat.'};
 const wait=setInterval(()=>{if(P.user){clearInterval(wait);mountFab();ping();setInterval(()=>{if(!document.hidden)ping()},60000);paintFav();sidebarUser()}},400);
 function sidebarUser(){const u=P.user;$('#sbn').textContent=u.username;$('#sbr').textContent=({developer:'Developer',admin:'Admin',user:'Pengguna'})[u.role]||u.role;P.refreshAv&&P.refreshAv();$('#sbu').onclick=()=>P.go('profile');
-  const c=$('#btn-cta');if(P.isAdmin()){c.textContent='✨ Briefing AI';c.onclick=()=>{sessionStorage.setItem('ms_aiq','/briefing');P.go('assistant')}}else c.onclick=()=>P.go('services')}
+  const c=$('#btn-cta');if(P.isAdmin()){c.textContent='＋ Lisensi Baru';c.onclick=()=>{sessionStorage.setItem('ms_open','__new');P.go('clients')}}else c.onclick=()=>P.go('services')}
 
 /* ---------- Pintasan keyboard ---------- */
 const GO=P.mode==='admin'?{o:'overview',c:'clients',t:'tickets',q:'qris',a:'audit',p:'profile'}:{o:'overview',s:'services',b:'backup',c:'chart',a:'assistant',p:'profile',h:'help'};

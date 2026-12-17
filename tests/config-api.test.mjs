@@ -392,6 +392,21 @@ r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefin
 r=await call('POST',{action:'admin_hold_set',device_id:'MANUAL01',hold:false},tok2);r=await call('POST',{action:'client_check',device_id:'MANUAL01'},null,{},undefined,{'x-ms-version':'3.10.0','x-ms-hash':HOK});ok('lepas hold',r.blocked===false);
 r=await call('POST',{action:'admin_integrity_list'},tok2);ok('daftar integritas',r.success&&r.clients.length>=3&&r.hashes.length===1&&r.versions['3.10.0']>=1);
 
+/* ---- keamanan login ---- */
+ip=210;
+for(let i=0;i<5;i++)await call('POST',{action:'login',username:'baru2',password:'salah'+i});
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('lockout per jaringan setelah 5 gagal',r.status===429);
+ip=211;
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});ok('orang lain TIDAK bisa mengunci akun korban dari jaringan berbeda',r.success===true);
+ip=212;
+for(let i=0;i<30;i++){ip=300+i;await call('POST',{action:'login',username:'korban-brute',password:'x'+i})}
+ip=400;r=await call('POST',{action:'login',username:'korban-brute',password:'x'});ok('batas per akun menahan brute force terdistribusi',r.status===429);
+ip=213;r=await call('POST',{action:'login',username:'tidakada99',password:'Apapun12345'});ok('akun tak ada: pesan generik',r.status===401&&r.code==='AUTH_INVALID');
+r=await call('POST',{action:'login',username:'fitur',password:'Fitur12345'});const jw=JSON.parse(Buffer.from(r.token.split('.')[1],'base64url').toString());ok('token admin berumur pendek (<=12 jam)',(jw.exp-jw.iat)<=12*3600+5);
+r=await call('POST',{action:'login',username:'baru2',password:'Baru123456'});const jw2=JSON.parse(Buffer.from(r.token.split('.')[1],'base64url').toString());ok('token user tetap panjang',(jw2.exp-jw2.iat)>12*3600);
+const rtk=r.refresh_token;const [r1,r2]=await Promise.all([call('POST',{action:'refresh',refresh_token:rtk}),call('POST',{action:'refresh',refresh_token:rtk})]);
+ok('refresh token tidak bisa dipakai ganda secara paralel',[r1,r2].filter(x=>x.success).length===1);
+
 /* ---- shortlink ---- */
 const {default:goH}=await import('../api/go.js');
 const goCall=async(code,headers={})=>{let out={};const res={s:200,h:{},setHeader(k,v){this.h[k]=v},status(c){this.s=c;return this},json(d){out={status:this.s,...d}},send(b){out={status:this.s,body:b,h:this.h}},end(){out={status:this.s,h:this.h}}};await goH({query:{code},headers:{'user-agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 17) AppleWebKit Safari/605','x-forwarded-for':'5.5.5.5',...headers}},res);return out};

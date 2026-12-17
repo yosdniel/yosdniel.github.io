@@ -91,8 +91,10 @@ export function applyCors(req, res) {
 
 // ---------- REQUEST ----------
 export function clientIp(req) {
+  // Header yang diisi platform (Vercel) didahulukan agar tidak bisa dipalsukan klien.
+  const vf = String(req.headers?.['x-vercel-forwarded-for'] || '').split(',')[0].trim();
   const xf = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  return xf || req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
+  return vf || req.headers?.['x-real-ip'] || xf || req.socket?.remoteAddress || 'unknown';
 }
 export const userAgent = req => String(req.headers?.['user-agent'] || '').slice(0, 300);
 
@@ -216,8 +218,11 @@ export async function checkOtp(sb, { purpose, email, code }) {
   if (row.attempts >= OTP_MAX_ATTEMPTS) {
     throw new ApiError(429, 'OTP_LOCKED', 'Terlalu banyak salah memasukkan kode. Minta kode baru.');
   }
+  // Hitung percobaan SEBELUM membandingkan, secara kondisional (attempts harus sama) —
+  // percobaan paralel tidak bisa melewati batas OTP_MAX_ATTEMPTS.
+  const { data: bumped } = await sb.from('auth_otps').update({ attempts: row.attempts + 1 }).eq('id', row.id).eq('attempts', row.attempts).select('id');
+  if (!bumped || !bumped.length) throw new ApiError(429, 'OTP_LOCKED', 'Permintaan terlalu cepat. Coba lagi sebentar.');
   if (!safeEq(otpHash(purpose, email, code), row.code_hash)) {
-    await sb.from('auth_otps').update({ attempts: row.attempts + 1 }).eq('id', row.id);
     throw new ApiError(400, 'OTP_INVALID', 'Kode salah atau sudah kedaluwarsa.');
   }
   const { data: used } = await sb.from('auth_otps').update({ consumed_at: new Date().toISOString() })
@@ -252,7 +257,7 @@ export function signAccessToken(user, deviceIds, sid) {
   return jwt.sign({
     sub: user.id, uuid, uid: uuid, username: user.username, email: user.email || null,
     role: String(user.role || 'user').toLowerCase(), device_ids: deviceIds, ...(sid ? { sid } : {})
-  }, getJwtSecret(), { expiresIn: ACCESS_TTL });
+  }, getJwtSecret(), { expiresIn: ['admin', 'developer'].includes(String(user.role || '').toLowerCase()) ? (process.env.ADMIN_TOKEN_TTL || '12h') : ACCESS_TTL });
 }
 
 export async function rotateRefresh(sb, refreshToken) {
@@ -263,7 +268,9 @@ export async function rotateRefresh(sb, refreshToken) {
     throw new ApiError(401, 'REFRESH_INVALID', 'Sesi berakhir. Silakan login ulang.');
   }
   const next = crypto.randomBytes(48).toString('base64url');
-  await sb.from('auth_sessions').update({ refresh_hash: hashToken(next), last_used_at: new Date().toISOString() }).eq('id', s.id);
+  // Rotasi atomik: hanya satu permintaan yang berhasil memakai refresh token yang sama.
+  const { data: rot } = await sb.from('auth_sessions').update({ refresh_hash: hashToken(next), last_used_at: new Date().toISOString() }).eq('id', s.id).eq('refresh_hash', s.refresh_hash).select('id');
+  if (!rot || !rot.length) throw new ApiError(401, 'REFRESH_INVALID', 'Sesi berakhir. Silakan login ulang.');
   return { session: s, refresh: next };
 }
 

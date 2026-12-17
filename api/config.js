@@ -159,6 +159,8 @@ async function notify(user, kind, info) {
 // ============================================================
 // AKSI PUBLIK
 // ============================================================
+let _dummy = null;
+async function dummyHash() { if (!_dummy) { const bc = (await import('bcryptjs')).default; _dummy = bc.hashSync('ms-dummy-' + Math.random(), 10); } return _dummy; }
 async function aLogin(req, body, sb) {
   const identifier = cleanStr(body.username || body.email || body.identifier, 254);
   const password = String(body.password || '');
@@ -168,16 +170,21 @@ async function aLogin(req, body, sb) {
   const ip = clientIp(req);
   const idKey = identifier.toLowerCase();
   await enforceLimit(sb, 'login_ip', ip, 30, 600, 'Terlalu banyak percobaan login dari jaringan ini. Coba lagi dalam 10 menit.');
-  await enforceLimit(sb, 'login_fail', idKey, 5, 900, 'Akun dikunci sementara karena terlalu banyak salah password. Coba lagi dalam 15 menit.');
+  // Kunci per (akun + jaringan) agar orang lain tidak bisa mengunci akun korban; batas per akun lebih longgar menahan serangan terdistribusi.
+  const pairKey = idKey + '|' + ip;
+  await enforceLimit(sb, 'login_fail', pairKey, 5, 900, 'Terlalu banyak salah password dari jaringan ini. Coba lagi dalam 15 menit.');
+  await enforceLimit(sb, 'login_fail_acct', idKey, 30, 3600, 'Akun ini menerima terlalu banyak percobaan login. Coba lagi dalam 1 jam atau gunakan Lupa Password.');
   await recordAttempt(sb, 'login_ip', ip);
 
   const user = await findUser(sb, identifier);
-  const check = user ? await verifyPassword(password, user.password_hash || user.password) : { ok: false };
+  // Akun tak ada tetap memakan waktu verifikasi yang sama (cegah enumerasi lewat waktu respons).
+  const check = user ? await verifyPassword(password, user.password_hash || user.password) : (await verifyPassword(password, await dummyHash()), { ok: false });
   if (!user || !check.ok) {
-    await recordAttempt(sb, 'login_fail', idKey);
+    await recordAttempt(sb, 'login_fail', pairKey);
+    await recordAttempt(sb, 'login_fail_acct', idKey);
     throw new ApiError(401, 'AUTH_INVALID', 'Username atau password salah.');
   }
-  await clearAttempts(sb, 'login_fail', idKey);
+  await clearAttempts(sb, 'login_fail', pairKey);
   await OPS.assertNotMaintenance(sb, user.role, cleanStr(body.client, 20));
   if (body.client === 'userscript' || req.headers['x-ms-integrity'] || req.headers['x-ms-version']) {
     const g = await INT.evaluateClient(sb, req, { deviceId, role: user.role, kind: 'userscript' });
@@ -330,7 +337,7 @@ async function aResetPassword(req, body, sb) {
   const { data: u, error } = await sb.from('user_accounts').update({ password_hash: hashPasswordCanonical(np) })
     .eq('email', email).select('*').maybeSingle();
   if (error || !u) throw new ApiError(404, 'USER_NOT_FOUND', 'Akun tidak ditemukan.');
-  await clearAttempts(sb, 'login_fail', String(u.username).toLowerCase());
+  await clearAttempts(sb, 'login_fail_acct', String(u.username).toLowerCase());
   await revokeSessions(sb, u.id);
   await logActivity(sb, req, u.id, 'password_reset');
   await notify(u, 'password_changed', { ip: clientIp(req) });

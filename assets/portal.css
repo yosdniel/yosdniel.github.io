@@ -183,3 +183,16 @@ body.login-page{padding:0}
 #auth{justify-content:flex-start}#auth .ahero{max-width:none}#auth .acard{flex:none;width:100%;max-width:420px;margin:auto}
 @media(min-width:900px){#auth .acard{margin:auto 6vw auto auto}#auth .ahero{padding-left:max(56px,6vw)}}
 #auth .acard .brand{color:var(--tx)}
+
+/* ===== admin: sidebar ringkas, grup lipat, tabel, status ===== */
+#top .ttl h1{white-space:nowrap}
+.m-admin .sbx{display:none}.m-admin #side a.nav[href="/payment.html"]{display:none}
+.m-admin .nav{padding:8px 12px;font-size:13px;border-radius:12px}.m-admin .nav-g{cursor:pointer;padding:10px 12px 3px;user-select:none}.m-admin .nav-g:hover{color:#fff}
+.m-admin #side{padding-top:14px}.m-admin .brand{padding-bottom:8px}
+.hstat{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:12px;background:var(--s2);border:1px solid var(--bd);box-shadow:var(--sh);font-size:12px;font-weight:700;color:var(--mu);white-space:nowrap}
+.hstat i{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.18)}.hstat.bad i{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.2)}
+.tblw{border-radius:14px}.tbl thead th{position:sticky;top:0;background:var(--s2);z-index:1}
+.tbl tbody tr{transition:background .12s}.tbl tbody tr:hover{background:var(--s1)}
+#page>*{animation:pgin .25s ease both}@keyframes pgin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#page>*{animation:none}}
+@media(max-width:1100px){.hstat{display:none}}

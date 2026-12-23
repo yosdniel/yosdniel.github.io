@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#141a46">
-<script>try{var t=localStorage.getItem("ms_theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script>try{var t=localStorage.getItem("ms_theme")||"dark";document.documentElement.setAttribute("data-theme",t);var a=localStorage.getItem("ms_accent");if(a)document.documentElement.setAttribute("data-accent",a);document.addEventListener("DOMContentLoaded",function(){var d=localStorage.getItem("ms_density");if(d)document.body.setAttribute("data-density",d)})}catch(e){}</script>
 <title>Portal · MindHUB</title>
 <link rel="icon" href="/assets/favicon32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/portal.css">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/portal.css"><link rel="stylesheet" href="/assets/portal-v6.css">
 <style>#auth{display:none}</style><meta name="robots" content="noindex">
 </head>
 <body class="">
@@ -84,6 +84,7 @@
    <div class="ttl"><h1>Beranda</h1><p id="tsub" class="mu"></p></div>
    <span class="sp"></span>
    <button class="srch" id="btn-pal" title="Cari (Ctrl+K)" aria-label="Cari">🔍 <span>Cari apa saja…</span><kbd>Ctrl K</kbd></button>
+   <button class="ibtn" id="btn-look" title="Tampilan" aria-label="Tampilan">🎨</button>
    <button class="ibtn" id="btn-theme" title="Ganti tema" aria-label="Ganti tema">🌓</button>
    <button class="ibtn" id="btn-bell" aria-label="Notifikasi">🔔<span class="dot hide" id="bdot"></span></button>
    <button class="btn" id="btn-cta">＋ Tautkan Perangkat</button>

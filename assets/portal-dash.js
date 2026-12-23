@@ -117,3 +117,32 @@ document.addEventListener('keydown',e=>{if(!P.user||e.ctrlKey||e.metaKey||e.altK
   if(e.key==='g'){gT=Date.now();return}
   if(Date.now()-gT<1200&&GO[e.key]&&P.canOpen(GO[e.key])){gT=0;P.go(GO[e.key])}});
 })();
+
+/* ===== v6: panel tampilan, drawer notifikasi, pulse strip ===== */
+(function(){const P=window.P,$=s=>document.querySelector(s),st={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const ACC=[['lime','#c8f542'],['cyan','#3ddcf0'],['orange','#ff9b3d'],['pink','#ff6fae'],['violet','#a78bfa']];
+function closeLook(){const l=$('#look');if(l)l.remove()}
+function look(){if($('#look')){closeLook();return}
+ const R=document.documentElement,acc=R.getAttribute('data-accent')||'lime',dn=document.body.getAttribute('data-density')||'cozy',th=R.getAttribute('data-theme')||'dark';
+ const d=document.createElement('div');d.id='look';d.innerHTML=`<h4>Warna aksen</h4><div class="sw">${ACC.map(a=>`<button data-a="${a[0]}" class="${a[0]===acc?'on':''}" style="background:${a[1]}" title="${a[0]}"></button>`).join('')}</div><h4>Tema</h4><div class="seg"><button data-t="dark" class="${th==='dark'?'on':''}">Gelap</button><button data-t="light" class="${th!=='dark'?'on':''}">Kertas</button></div><h4>Kepadatan</h4><div class="seg"><button data-d="cozy" class="${dn!=='compact'?'on':''}">Lega</button><button data-d="compact" class="${dn==='compact'?'on':''}">Ringkas</button></div>`;
+ document.body.appendChild(d);
+ d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a){R.setAttribute('data-accent',b.dataset.a);st.set('ms_accent',b.dataset.a)}
+  if(b.dataset.t){R.setAttribute('data-theme',b.dataset.t);st.set('ms_theme',b.dataset.t)}
+  if(b.dataset.d){document.body.setAttribute('data-density',b.dataset.d);st.set('ms_density',b.dataset.d)}
+  d.querySelectorAll('button').forEach(x=>x.classList.toggle('on',(x.dataset.a&&x.dataset.a===(R.getAttribute('data-accent')||'lime'))||(x.dataset.t&&x.dataset.t===R.getAttribute('data-theme'))||(x.dataset.d&&x.dataset.d===(document.body.getAttribute('data-density')||'cozy'))))});
+ setTimeout(()=>document.addEventListener('click',function f(e){if(!e.target.closest('#look')&&!e.target.closest('#btn-look')){closeLook();document.removeEventListener('click',f)}}),0)}
+const bl=$('#btn-look');if(bl)bl.addEventListener('click',e=>{e.stopPropagation();look()});
+/* scrim di belakang drawer notifikasi */
+const bell=$('#bell');if(bell){new MutationObserver(()=>{const open=!bell.classList.contains('hide');let s=$('#scrim');if(open&&!s){s=document.createElement('div');s.id='scrim';s.onclick=()=>bell.classList.add('hide');document.body.appendChild(s)}else if(!open&&s)s.remove()}).observe(bell,{attributes:true,attributeFilter:['class']})}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeLook();if(bell)bell.classList.add('hide')}});
+/* pulse strip di atas setiap halaman */
+function pulse(){const pg=$('#page');if(!pg||!P.user||pg.querySelector(':scope>.pulse'))return;
+ const n=new Date(),hr=n.getHours(),g=hr<11?'Selamat pagi':hr<15?'Selamat siang':hr<19?'Selamat sore':'Selamat malam';
+ const ok=!/gangguan|bad|down/i.test(($('#sysm')||{}).textContent||'');
+ const d=document.createElement('div');d.className='pulse';
+ d.innerHTML=`<span><i class="${ok?'':'bad'}"></i>${ok?'Sistem normal':'Perlu dicek'}</span><span>${g}, <b>${(P.user.username||'').replace(/[<>&]/g,'')}</b></span><span class="sp"></span><span>${n.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short'})} · <b id="pclk">${n.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</b> WIB</span><span>Ctrl K cari · ? pintasan</span>`;
+ pg.prepend(d)}
+setInterval(()=>{const c=$('#pclk');if(c)c.textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},20000);
+new MutationObserver(pulse).observe($('#page'),{childList:true});
+})();

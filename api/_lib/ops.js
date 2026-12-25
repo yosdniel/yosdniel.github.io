@@ -515,3 +515,34 @@ export async function adminDefaultDeviceLimitSet(req, body, sb, auth) {
   await auditLog(sb, req, me, 'device_limit_default_set', String(max_devices), {});
   return ok({ message: `Batas perangkat default diubah menjadi ${max_devices}.`, default_max: max_devices });
 }
+
+
+/* ===================== PERAN PENGGUNA (developer saja) ===================== */
+export async function devSetRole(req, body, sb, auth) {
+  const me = await requireRole(sb, auth, ['developer']);
+  const role = cleanStr(body.role, 12).toLowerCase();
+  if (!['user', 'admin'].includes(role)) throw new ApiError(400, 'VALIDATION', 'Peran harus "user" atau "admin".');
+  const uname = cleanStr(body.username, 60), uid = cleanStr(body.user_id, 64);
+  if (!uname && !uid) throw new ApiError(400, 'VALIDATION', 'Pengguna belum dipilih.');
+  let q = sb.from('user_accounts').select('id,username,email,role');
+  q = uid ? q.eq('id', uid) : q.ilike('username', uname.replace(/[%,()]/g, ''));
+  const { data: t, error } = await q.maybeSingle();
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal mencari pengguna.');
+  if (!t) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
+  if (String(t.id) === String(me.id)) throw new ApiError(400, 'VALIDATION', 'Tidak bisa mengubah peran akun sendiri.');
+  const cur = String(t.role || 'user').toLowerCase();
+  if (cur === 'developer') throw new ApiError(403, 'FORBIDDEN', 'Peran developer tidak dapat diubah dari sini.');
+  if (cur === role) return ok({ message: `@${t.username} sudah berperan ${role}.`, user: { id: t.id, username: t.username, role } });
+  const { error: uErr } = await sb.from('user_accounts').update({ role }).eq('id', t.id);
+  if (uErr) throw new ApiError(500, 'DB_ERROR', 'Gagal mengubah peran.');
+  /* paksa login ulang agar token baru memuat peran terbaru */
+  await sb.from('auth_sessions').update({ revoked_at: new Date().toISOString() }).eq('user_id', String(t.id)).is('revoked_at', null);
+  await auditLog(sb, req, me, role === 'admin' ? 'role_promote' : 'role_demote', t.username, { from: cur, to: role });
+  return ok({ message: role === 'admin' ? `@${t.username} sekarang Admin. Ia perlu login ulang.` : `@${t.username} dikembalikan menjadi User.`, user: { id: t.id, username: t.username, role } });
+}
+export async function devStaffList(req, body, sb, auth) {
+  await requireRole(sb, auth, ['developer']);
+  const { data, error } = await sb.from('user_accounts').select('id,username,email,role,created_at').in('role', ['admin', 'developer']).order('created_at', { ascending: true }).limit(100);
+  if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat daftar tim.');
+  return ok({ staff: data || [] });
+}

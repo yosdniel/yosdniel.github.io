@@ -186,6 +186,26 @@ function requireAdmin(req, res, actionName) {
   return false;
 }
 
+
+/* Peran staf sesungguhnya (dibaca dari DB, bukan hanya JWT) agar penurunan peran langsung berlaku. */
+const DEV_LIC_STATUS = ['active', 'disabled', 'revoked', 'expired'];
+const ADMIN_LIC_STATUS = ['active', 'hold', 'disabled'];
+async function staffRole(req, supabaseUrl, supabaseKey) {
+  const key = process.env.ADMIN_API_KEY;
+  const given = String(req.headers?.['x-admin-key'] || '');
+  if (key && given.length === key.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(given))) return 'developer';
+  try {
+    const { payload, verified } = parseJwt(req, req.body || {}, req.query || {});
+    const uid = verified ? jwtUserId(payload) : null;
+    if (uid && UUID_RE.test(uid)) {
+      const r = await fetch(`${supabaseUrl}/rest/v1/user_accounts?or=(id.eq.${encodeURIComponent(uid)},uid.eq.${encodeURIComponent(uid)})&select=role&limit=1`, { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } });
+      if (r.ok) { const row = (await r.json())[0]; const role = String(row?.role || '').toLowerCase(); if (role === 'developer' || role === 'admin') return role; }
+      return null;
+    }
+  } catch { /* abaikan */ }
+  return key ? null : 'developer'; /* mode lama tanpa ADMIN_API_KEY */
+}
+
 /* ============================================================================
 - DEVICE / AKUN
 - ============================================================================ */
@@ -412,7 +432,8 @@ async function catatTransaksiDanLisensi(
     const bodyPayload = {
       exp_date: expDateNew,
       license_key: licenseKeyNew,
-      status: 'active',
+      /* pembayaran memperpanjang masa aktif, tetapi tidak membuka blokir yang dipasang staf */
+      status: ['revoked', 'hold', 'disabled'].includes(String(activeLicense?.status || '').toLowerCase()) ? String(activeLicense.status).toLowerCase() : 'active',
       updated_at: nowWIBTimestamp()
     };
 
@@ -739,6 +760,13 @@ export default async function handler(req, res) {
       }
       if (lic.status === 'hold') {
         return reply({ valid: false, status: 'hold', exp_date: lic.exp_date || null, msg: 'Akses ditangguhkan.' });
+      }
+      if (lic.status === 'disabled') {
+        /* userscript lama hanya paham revoked/hold/expired: tampil sebagai penangguhan dengan pesan jelas */
+        return reply({ valid: false, status: 'hold', license_status: 'disabled', exp_date: lic.exp_date || null, msg: 'Lisensi perangkat ini dinonaktifkan oleh Administrator.' });
+      }
+      if (lic.status === 'expired') {
+        return reply({ valid: false, status: 'expired', exp_date: lic.exp_date || null, msg: 'Masa aktif habis.' });
       }
 
       const hariIniWIB = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
@@ -1142,7 +1170,22 @@ export default async function handler(req, res) {
 
       const sppgTarget = body.sppg_name || sppg_name || '';
       const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, devIdTarget);
+      const role = await staffRole(req, SUPABASE_URL, SUPABASE_KEY);
+      if (!role) return res.status(403).json({ success: false, error: 'Akses ditolak untuk peran akun ini.' });
+      const reqStatus = String(body.status || '').toLowerCase();
+      const allowed = role === 'developer' ? DEV_LIC_STATUS : ADMIN_LIC_STATUS;
+      if (!allowed.includes(reqStatus)) {
+        return res.status(400).json({ success: false, error: role === 'developer' ? 'Status lisensi: active, disabled, revoked, expired.' : 'Admin hanya boleh mengatur status: active, hold, disabled.' });
+      }
+      const curSt = String(existingLic?.status || '').toLowerCase();
+      if (role !== 'developer' && (curSt === 'revoked' || curSt === 'expired') && reqStatus !== curSt) {
+        return res.status(403).json({ success: false, error: 'Lisensi berstatus ' + curSt + ' hanya bisa diubah oleh developer.' });
+      }
+      body.status = reqStatus;
 
+      if (body.status === 'expired' && (!body.exp_date || String(body.exp_date).slice(0, 10) >= new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }))) {
+        body.exp_date = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+      }
       const patchPayload = {
         exp_date: body.exp_date,
         status: body.status,
@@ -1186,6 +1229,7 @@ export default async function handler(req, res) {
       if (!requireAdmin(req, res, 'delete_license')) return;
       await auditRest(req, 'delete_license', body.device_id);
       if (!body.device_id) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
+      if ((await staffRole(req, SUPABASE_URL, SUPABASE_KEY)) !== 'developer') return res.status(403).json({ success: false, error: 'Hanya developer yang boleh menghapus lisensi.' });
       const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, body.device_id);
       const targetDev = encodeURIComponent(existingLic?.device_id || normalizeDeviceId(body.device_id));
 

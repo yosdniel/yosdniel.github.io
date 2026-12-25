@@ -24,7 +24,7 @@ P.today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
 P.role=()=>(P.user&&P.user.role)||'user';
 P.isAdmin=()=>['admin','developer'].includes(P.role());
 P.isDev=()=>P.role()==='developer';
-P.stBadge=(st,left)=>{st=String(st||'').toLowerCase();if(st==='active')return left!=null&&left<=7?'<span class="pill wa">Segera habis</span>':'<span class="pill ok">Aktif</span>';if(st==='expired')return '<span class="pill er">Kedaluwarsa</span>';if(st==='revoked'||st==='banned')return '<span class="pill er">Diblokir</span>';return '<span class="pill">Nonaktif</span>'};
+P.stBadge=(st,left)=>{st=String(st||'').toLowerCase();if(st==='active')return left!=null&&left<=7?'<span class="pill wa">Segera habis</span>':'<span class="pill ok">Aktif</span>';if(st==='expired')return '<span class="pill er">Kedaluwarsa</span>';if(st==='revoked'||st==='banned')return '<span class="pill er">Dicabut</span>';if(st==='hold')return '<span class="pill wa">Ditahan</span>';return '<span class="pill">Disable</span>'};
 P.expText=(exp,left)=>P.isLife(exp)?'Lifetime':(left==null?'-':(left<0?'Berakhir '+(-left)+' hari lalu':left===0?'Berakhir hari ini':left+' hari lagi'));
 const store={get(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)||''}catch(e){return ''}},set(k,v,persist){try{(persist?localStorage:sessionStorage).setItem(k,v);(persist?sessionStorage:localStorage).removeItem(k)}catch(e){}},del(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch(e){}}};
 P.store=store;

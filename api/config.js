@@ -670,7 +670,7 @@ const AUTH_ACTIONS = {
   dev_payment_get: OPS.devPaymentGet, dev_qris_save: OPS.devQrisSave, dev_qris_delete: OPS.devQrisDelete, dev_payment_select: OPS.devPaymentSelect,
   admin_flags_get: OPS.adminFlagsGet, admin_flag_set: OPS.adminFlagSet, admin_maintenance_set: OPS.adminMaintenanceSet, admin_rollout_set: OPS.adminRolloutSet,
   admin_referral_set: OPS.adminReferralSet, admin_referral_diag: OPS.adminReferralDiag, admin_segments: OPS.adminSegments, admin_broadcast: OPS.adminBroadcast,
-  admin_user_search: OPS.adminUserSearch, admin_promo_list: OPS.adminPromoList, admin_promo_save: OPS.adminPromoSave, admin_promo_delete: OPS.adminPromoDelete,
+  admin_user_search: OPS.adminUserSearch, dev_set_role: OPS.devSetRole, dev_staff_list: OPS.devStaffList, admin_promo_list: OPS.adminPromoList, admin_promo_save: OPS.adminPromoSave, admin_promo_delete: OPS.adminPromoDelete,
   admin_health: OPS.adminHealth, admin_error_groups: OPS.adminErrorGroups, admin_perms_list: OPS.adminPermsList, admin_perms_set: OPS.adminPermsSet,
   admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn,
   admin_device_limits_get: OPS.adminDeviceLimitsGet, admin_device_limit_set: OPS.adminDeviceLimitSet, admin_default_device_limit_set: OPS.adminDefaultDeviceLimitSet,

@@ -9,7 +9,7 @@ const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_session
 const uuid=()=>crypto.randomUUID();
 let oc='';const parse=(url)=>{oc='';const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){oc=v}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
-const match=(r,[k,op,v])=>{const x=r[k];switch(op){case'eq':return String(x)===v;case'neq':return String(x)!==v;case'is':return v==='null'?x==null:x!=null;case'gt':return x>v;case'gte':return x>=v;case'in':return v.replace(/^\(|\)$/g,'').split(',').map(s=>s.replace(/"/g,'')).includes(String(x));default:return true}};
+const match=(r,[k,op,v])=>{const x=r[k];switch(op){case'eq':return String(x)===v;case'neq':return String(x)!==v;case'is':return v==='null'?x==null:x!=null;case'ilike':return String(x).toLowerCase()===decodeURIComponent(v).toLowerCase();case'gt':return x>v;case'gte':return x>=v;case'in':return v.replace(/^\(|\)$/g,'').split(',').map(s=>s.replace(/"/g,'')).includes(String(x));default:return true}};
 globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb.test'))throw new Error('net '+url);
  const {t,f,order,limit}=parse(url);const tab=T[t];const m=o.method||'GET';const HH=new Headers(o.headers||{});const pref=HH.get('prefer')||'';
  const R=(data,code=200,extra={})=>new Response(JSON.stringify(data),{status:code,headers:{'content-type':'application/json',...extra}});
@@ -429,5 +429,22 @@ r=await call('POST',{action:'link_update',code:c1,active:true,url:'https://examp
 T.short_links.find(x=>x.code===c1).expires_at=new Date(Date.now()-1000).toISOString();g=await goCall(c1);ok('kedaluwarsa = 410',g.status===410);
 r=await call('POST',{action:'link_list'},tok2);ok('daftar link',r.success&&r.links.length===2);
 r=await call('POST',{action:'link_delete',code:c1},tok2);r=await call('POST',{action:'link_list'},tok2);ok('hapus link & klik',r.links.length===1&&!T.link_clicks.some(x=>x.code===c1));
+
+/* ===== peran pengguna (developer) ===== */
+const keepRole=fu2.role;fu2.role='admin';
+r=await call('POST',{action:'dev_set_role',username:'baru2',role:'admin'},tok2);ok('admin tidak boleh mengubah peran (403)',r.status===403);
+T.user_accounts.push({id:uuid(),uuid:'777001',username:'bosdev',email:'bos@x.id',password_hash:sha('Bosdev12345'),role:'developer',email_verified:true});
+const tokDV=(await call('POST',{action:'login',username:'bosdev',password:'Bosdev12345'})).token;ok('developer login',!!tokDV);
+r=await call('POST',{action:'dev_set_role',username:'baru2',role:'superuser'},tokDV);ok('peran tidak valid 400',r.status===400);
+r=await call('POST',{action:'dev_set_role',username:'baru2',role:'developer'},tokDV);ok('tidak bisa membuat developer lewat API',r.status===400);
+r=await call('POST',{action:'dev_set_role',username:'bosdev',role:'user'},tokDV);ok('tidak bisa ubah peran sendiri',r.status===400);
+r=await call('POST',{action:'dev_set_role',username:'tidakada',role:'admin'},tokDV);ok('pengguna tak ada 404',r.status===404);
+r=await call('POST',{action:'dev_set_role',username:'baru2',role:'admin'},tokDV);ok('developer jadikan admin',r.success&&T.user_accounts.find(u=>u.username==='baru2').role==='admin');
+ok('sesi target dicabut agar login ulang',T.auth_sessions.filter(x=>String(x.user_id)===String(T.user_accounts.find(u=>u.username==='baru2').id)).every(x=>x.revoked_at));
+r=await call('POST',{action:'dev_staff_list'},tokDV);ok('daftar tim memuat admin baru',r.success&&r.staff.some(x=>x.username==='baru2'&&x.role==='admin'));
+r=await call('POST',{action:'dev_set_role',username:'baru2',role:'user'},tokDV);ok('turunkan ke user',r.success&&T.user_accounts.find(u=>u.username==='baru2').role==='user');
+T.user_accounts.find(u=>u.username==='bosdev').role='developer';
+r=await call('POST',{action:'dev_staff_list'},tok2);ok('daftar tim: admin 403',r.status===403);
+fu2.role=keepRole;
 fu2.role=role2;
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

@@ -126,7 +126,8 @@ async function extendLicense(sb, deviceId, days) {
   const cur = /^\d{4}-\d{2}-\d{2}$/.test(lic.exp_date || '') ? lic.exp_date : today;
   const exp = cur.startsWith('2099') ? cur : addDays(cur > today ? cur : today, Number(days));
   const nonce = crypto.randomBytes(3).toString('hex').toUpperCase();
-  const patch = { exp_date: exp, status: 'active', license_key: `${exp}|${deviceId}|AutoPayment|MINDSTUDIO2026|${nonce}` };
+  const keep = ['revoked', 'hold', 'disabled'].includes(String(lic.status || '').toLowerCase());
+  const patch = { exp_date: exp, status: keep ? String(lic.status).toLowerCase() : 'active', license_key: `${exp}|${deviceId}|AutoPayment|MINDSTUDIO2026|${nonce}` };
   const { error } = await sb.from('licenses').update(patch).eq('device_id', deviceId);
   if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memperpanjang lisensi.');
   return exp;

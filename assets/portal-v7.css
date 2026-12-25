@@ -158,3 +158,7 @@ body.login-page{padding:0!important}
 #top .srch kbd{white-space:nowrap}
 #auth .ahero .brand,#auth .ahero .brand *{color:#fff!important}#auth .ahero .brand i{filter:none}
 @media(max-width:860px){#app,#main,#page{width:100%;max-width:100%;min-width:0;overflow-x:hidden}#page>*{max-width:100%}.card,.grid>*{min-width:0}#top .srch{min-width:0!important;flex-basis:100%!important}#top>.sp{display:none}.tbl{font-size:12px}}
+/* perbaikan: spacer tidak boleh berbagi tinggi dengan menu; menu mengisi sampai bawah dan bisa digulir */
+#side>.sp{display:none!important}
+#nav{flex:1 1 auto!important;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:8px}
+#side>.nav,#side>#btn-out{flex:none}

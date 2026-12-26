@@ -1397,6 +1397,14 @@ export default async function handler(req, res) {
       const qr_string = innerData?.qr_string || innerData?.qr_code || innerData?.qr_content || null;
       const total_bayar = innerData?.total_bayar || innerData?.nominal || innerData?.total || nominal;
 
+      if (!qr_link && !qr_string) {
+        /* Tokopay menolak order: teruskan alasan aslinya, bukan 'success' kosong */
+        const why = String(tokopayData?.error_msg || tokopayData?.message || tokopayData?.data?.message || tokopayData?.error || innerData?.message || '').slice(0, 200);
+        console.error('tokopay order ditolak', tokopayRes.status, why, JSON.stringify(tokopayData).slice(0, 300));
+        const msg = why ? `Gateway menolak: ${why}` : 'Gateway menolak pembuatan QRIS (tanpa pesan). Periksa Merchant ID/Secret, IP whitelist, dan channel QRIS di dashboard Tokopay.';
+        return res.status(502).json({ success: false, error: msg, message: msg });
+      }
+
       return res.status(200).json({
         success: true,
         reff_id: refIdOrder,

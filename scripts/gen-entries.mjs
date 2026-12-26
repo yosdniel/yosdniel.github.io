@@ -21,9 +21,9 @@ mk('admin', 'Admin · MindHUB', [...common, ...adminOnly, 'portal-dash'], hide);
 mk('login', 'Masuk · MindHUB', ['portal-core'], '', h => {
   h = h.replace(/<div id="app" class="hide">[\s\S]*?\n<\/div>\n\n?(?=<script)/, '');
   return h.replace('<main id="auth">', `<main id="auth">
- <section class="ahero"><div class="brand" style="padding:0"><i>🧠</i><div>MindHUB<div style="font-size:11px;font-weight:600;opacity:.8">Mindspace Studio</div></div></div>
+ <section class="ahero"><div class="brand" style="padding:0"><i>.</i><div>MindHUB<div style="font:500 11px IBM Plex Mono,monospace;color:var(--ac)">MINDSPACE STUDIO</div></div></div>
   <h1>Satu pintu untuk lisensi, backup, dan bisnis Anda.</h1>
   <p>Masuk untuk mengelola lisensi, backup, dan aktivitas akun Anda.</p>
-  <ul><li>🔑 Kelola perangkat &amp; lisensi userscript</li><li>☁️ Backup cloud &amp; pemulihan data</li><li>✨ Asisten AI untuk ringkasan &amp; saran</li><li>🛡️ Keamanan akun &amp; riwayat aktivitas</li></ul></section>`);
+  <ul><li>01 &nbsp; Kelola perangkat &amp; lisensi userscript</li><li>02 &nbsp; Backup cloud &amp; pemulihan data</li><li>03 &nbsp; Asisten AI untuk ringkasan &amp; saran</li><li>04 &nbsp; Keamanan akun &amp; riwayat aktivitas</li></ul></section>`);
 });
 console.log('OK: login, portal, admin');

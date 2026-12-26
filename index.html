@@ -1,89 +1,147 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="dark">
+<html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mindspace Universe</title>
-  <meta name="description" content="Mindspace Universe: rumah produk digital Mindspace Studio. MindHUB SIPGN Autofill, portal pengguna, dan layanan perpanjangan.">
-  <meta name="theme-color" content="#07060f">
-  <link rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon.ico">
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>(function(){var d=document.documentElement;d.classList.add('js');try{var t=localStorage.getItem('ms-theme');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})()</script>
-  <link rel="stylesheet" href="/assets/aurora.css">
-  <style>
-    body{-webkit-user-select:none;-moz-user-select:none;user-select:none}
-    .shell{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:110px 0 40px}
-    .hero{text-align:center;display:flex;flex-direction:column;align-items:center}
-    .orb{position:relative;width:clamp(120px,18vw,176px);aspect-ratio:1;display:grid;place-items:center;margin-bottom:22px}
-    .orb::before,.orb::after{content:"";position:absolute;inset:-14%;border-radius:50%;border:1px solid var(--line-2);animation:ring 6s linear infinite}
-    .orb::after{inset:-30%;border-style:dashed;opacity:.55;animation-duration:14s;animation-direction:reverse}
-    .orb i{position:absolute;inset:6%;border-radius:50%;background:var(--grad);filter:blur(34px);opacity:.55}
-    .orb img{position:relative;width:78%;filter:drop-shadow(0 16px 40px rgba(139,109,255,.45));pointer-events:none}
-    @keyframes ring{to{transform:rotate(360deg)}}
-    h1{font:800 clamp(40px,9vw,112px)/.98 var(--display);letter-spacing:-.045em;margin:16px 0 14px}
-    .sub{color:var(--muted);font-size:clamp(15px,2.2vw,20px);max-width:640px}
-    .url{margin-top:20px;font:600 clamp(13px,1.8vw,16px) var(--mono);letter-spacing:.08em;color:var(--faint)}
-    .products{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:clamp(40px,7vw,72px)}
-    .p{display:flex;flex-direction:column;gap:12px;padding:clamp(22px,3vw,30px);min-height:210px;transition:transform .3s,border-color .3s}
-    .p:hover{transform:translateY(-6px);border-color:var(--line-2)}
-    .p .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;border:1px solid var(--line-2);background:color-mix(in srgb,var(--c) 16%,transparent)}
-    .p h2{font:800 21px var(--display);letter-spacing:-.02em}.p p{color:var(--muted);font-size:14px;flex:1}
-    .p .go{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:13px;color:var(--text)}
-    .p .go span{transition:transform .25s}.p:hover .go span{transform:translateX(5px)}
-    .p.feat{background:linear-gradient(150deg,color-mix(in srgb,var(--a2) 26%,var(--surface)),color-mix(in srgb,var(--a1) 14%,var(--surface)))}
-    .tag{align-self:flex-start;font:800 10px var(--font);letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:99px;background:var(--grad);color:#fff}
-    footer{margin-top:auto;padding:36px 0 8px;text-align:center;color:var(--faint);font-size:13px}
-    @media (max-width:860px){.products{grid-template-columns:1fr}.p{min-height:0}}
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mindspace Universe</title>
+<meta name="description" content="Mindspace Universe: rumah produk digital Mindspace Studio. MindHUB SIPGN Autofill, portal pengguna, dan layanan perpanjangan.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>(function(){try{var t=localStorage.getItem('ms-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+<style>
+:root{--cv:#fff;--cv2:#fafafa;--ink:#030712;--body:#364153;--mute:#4a5565;--soft:#6a7282;--faint:#99a1af;--ghost:#ccc;--hl:#f2f2f3;--hl2:#d9dadc;--chip:#ededee;--stage:#f9f9f9;--sky:#00a6f4;--skyd:#00598a;--skyt:#e6f8ff;--pink:#f6339a;--fuc:#e12afb;--pill:#000;--pillt:#fff;--win:#030712;--pane:#1c202a}
+:root[data-theme=dark]{--cv:#0a0c10;--cv2:#0e1117;--ink:#f3f4f6;--body:#c4c9d4;--mute:#a4abb8;--soft:#8a92a1;--faint:#667085;--ghost:#3b4252;--hl:#ffffff12;--hl2:#ffffff26;--chip:#1a1e27;--stage:#0e1117;--skyt:#06283a;--skyd:#74d4ff;--pill:#fff;--pillt:#030712;--win:#000;--pane:#1c202a}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,sans-serif;font-optical-sizing:auto;background:var(--cv);color:var(--ink);line-height:1.75;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;
+ background-image:repeating-linear-gradient(315deg,var(--hl) 0 1px,transparent 1px 7px);background-size:100% 100%}
+a{color:inherit;text-decoration:none}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+/* lembar gambar: kolom 1200 di antara dua gutter berarsir */
+.sheet{max-width:1280px;margin:0 auto;background:var(--cv);border-left:1px solid var(--hl2);border-right:1px solid var(--hl2);min-height:100vh}
+.in{padding:0 40px}
+.rule{border-top:1px solid var(--hl)}
+/* nav */
+nav.top{height:57px;display:flex;align-items:center;gap:24px;padding:0 40px;border-bottom:1px solid var(--hl);position:sticky;top:0;background:var(--cv);z-index:20}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.02em}
+.logo img{width:24px;height:24px;border-radius:6px}
+.logo small{font:500 12px 'IBM Plex Mono',monospace;color:var(--sky);letter-spacing:1.2px;margin-left:2px}
+nav.top .links{margin-left:auto;display:flex;align-items:center;gap:24px;font-size:14px}
+nav.top .links a:hover{color:var(--sky)}
+.sw{display:inline-flex;background:var(--hl);border-radius:99px;padding:2px}
+.sw button{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:var(--mute)}
+.sw button[aria-pressed=true]{background:var(--cv);color:var(--ink);box-shadow:0 0 0 1px var(--hl2)}
+.pill{display:inline-flex;align-items:center;gap:8px;height:40px;padding:8px 16px;border-radius:32px;background:var(--pill);color:var(--pillt);font-size:14px;font-weight:600;line-height:1.7;transition:opacity .15s}
+.pill:hover{opacity:.82}
+.pill.ring{background:var(--cv);color:var(--soft);box-shadow:inset 0 0 0 1px var(--hl2);font-weight:400;border-radius:9999px}
+.pill.ring:hover{color:var(--ink);opacity:1}
+/* hero */
+.ghost{font:400 12px/2 'IBM Plex Mono',monospace;color:var(--ghost);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero{padding:96px 40px 72px;border-bottom:1px solid var(--hl)}
+.hero h1{font-weight:400;font-size:clamp(44px,8.4vw,96px);line-height:1;letter-spacing:-.05em;max-width:1000px;margin:8px 0 28px;text-wrap:balance}
+.lead{font-size:18px;font-weight:500;line-height:1.556;color:var(--mute);max-width:640px}
+.lead code{font:500 17px 'IBM Plex Mono',monospace;color:var(--sky)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+/* seksi */
+.sec{padding:96px 40px;border-bottom:1px solid var(--hl)}
+.eyebrow{font:600 12px/1.333 'IBM Plex Mono',monospace;letter-spacing:1.2px;text-transform:uppercase;padding:12px 0}
+.eyebrow.sky{color:var(--sky)}.eyebrow.pink{color:var(--pink)}.eyebrow.fuc{color:var(--fuc)}
+h2{font-weight:500;font-size:clamp(28px,4vw,40px);line-height:1;letter-spacing:-.05em;margin:12px 0 18px;padding:14px 0;border-top:1px solid var(--hl);border-bottom:1px solid var(--hl)}
+.sec p.mt{color:var(--mute);max-width:620px;font-size:16px}
+/* alur nyata: baris berpenggaris */
+.rows{margin-top:40px;border-top:1px solid var(--hl)}
+.row{display:grid;grid-template-columns:72px 1fr auto;gap:16px;align-items:center;padding:20px 16px;border-bottom:1px solid var(--hl);background:var(--cv2);transition:background .15s}
+.row:hover{background:var(--skyt)}
+.row .n{font:400 12px 'IBM Plex Mono',monospace;letter-spacing:1.2px;color:var(--faint)}
+.row b{display:block;font-size:14px;font-weight:600}
+.row span.d{display:block;font-size:14px;line-height:1.7;color:var(--mute)}
+.row .go{font-size:14px;font-weight:500;color:var(--faint);white-space:nowrap}
+.row:hover .go{color:var(--skyd)}
+/* lembar fitur: celah 8px abu-abu sebagai pengganti garis */
+.fsheet{margin-top:40px;background:var(--hl);padding:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.fc{background:var(--cv);border-radius:16px;padding:40px;display:flex;flex-direction:column;gap:12px;min-height:280px;position:relative;transition:box-shadow .2s}
+.fc:hover{box-shadow:inset 0 0 0 1px var(--sky)}
+.fc.wide{grid-column:1/-1;flex-direction:row;gap:40px;min-height:0;align-items:stretch}
+.fc.wide .t{flex:1.1;display:flex;flex-direction:column;gap:12px}
+.fc h3{font-size:24px;font-weight:500;letter-spacing:-.02em;line-height:1.3}
+.fc p{font-size:14px;line-height:2;color:var(--mute);max-width:480px}
+.fc .go{margin-top:auto;font-size:14px;font-weight:600}
+.tag{align-self:flex-start;font:600 11px/1.8 Inter,sans-serif;padding:0 10px;border-radius:99px;background:#e1f4fb;color:var(--sky)}
+.tag.pk{background:#faeaf3;color:var(--pink)}.tag.gy{background:#f0f0f2;color:var(--soft)}
+:root[data-theme=dark] .tag{background:#06283a}:root[data-theme=dark] .tag.pk{background:#3a0f27}:root[data-theme=dark] .tag.gy{background:#1f2430}
+/* jendela kode: bukti nyata alur, bukan kostum terminal */
+.stage{flex:1;background:var(--stage);border-radius:8px;padding:32px;background-image:radial-gradient(var(--hl2) 1px,transparent 1px);background-size:14px 14px;min-height:240px;display:flex;align-items:center}
+.win{background:var(--win);color:#fff;border-radius:12px;width:100%;font:400 13px/1.846 'IBM Plex Mono',monospace;box-shadow:0 20px 25px -5px #0000001a,0 8px 10px -6px #0000001a;overflow:hidden}
+.win .bar{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid #ffffff12}.win .bar i{width:9px;height:9px;border-radius:50%;background:#ffffff33}
+.win .pane{background:var(--pane);margin:8px;border-radius:8px;padding:12px;box-shadow:inset 0 0 0 1px #ffffff1a}
+.win .k{color:#74d4ff}.win .p{color:#f6339a}.win .g{color:#99a1af}.win .ok{color:#7ee0a8}
+footer{padding:40px;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:40px;font-size:14px;line-height:2}
+footer h4{font-size:14px;font-weight:600}footer a{display:block;color:var(--body)}footer a:hover{color:var(--sky)}
+.legal{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 40px;border-top:1px solid var(--hl);font-size:14px;color:var(--body)}
+@media(max-width:860px){.in,nav.top,.hero,.sec,footer,.legal{padding-left:20px;padding-right:20px}.hero{padding-top:56px}.sec{padding-top:56px;padding-bottom:56px}.fsheet{grid-template-columns:1fr}.fc.wide{flex-direction:column}.fc{padding:28px}footer{grid-template-columns:1fr}.row{grid-template-columns:40px 1fr}.row .go{display:none}nav.top .links a.hide-s{display:none}.sheet{border:0}}
+</style>
 </head>
 <body oncontextmenu="return false;">
-  <div class="ms-bg" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="ms-progress" aria-hidden="true"></div>
-
-  <header class="nav"><div class="nav-in">
-    <a href="/" class="brand" aria-label="Mindspace Universe">
-      <img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" alt="Logo Mindspace Universe" draggable="false">
-      <span><b>Mindspace</b><small>Universe</small></span>
-    </a>
-    <div class="nav-act">
-      <button class="btn icon-btn" data-open-palette aria-label="Buka palet perintah" title="Ctrl + K">⌘</button>
-      <button class="btn icon-btn" data-theme-toggle aria-label="Ganti tema">☀️</button>
-    </div>
-  </div></header>
-
-  <main class="shell"><div class="wrap">
-    <section class="hero">
-      <div class="orb reveal"><i></i><img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" alt="" draggable="false"></div>
-      <span class="chip reveal" style="--d:.05s"><span class="dot"></span> Mindspace Studio</span>
-      <h1 class="reveal grad-text" style="--d:.1s">Mindspace Universe</h1>
-      <p class="sub reveal" style="--d:.16s">Rumah produk digital Mindspace Studio: otomasi kerja yang cepat, rapi, dan nyaman dipakai di desktop maupun handphone.</p>
-      <p class="url reveal" style="--d:.2s">www.mindspace.id</p>
-    </section>
-
-    <section class="products" aria-label="Produk dan layanan">
-      <a href="/autofill" class="card p feat reveal"><span class="tag">Unggulan</span><div class="ic" style="--c:var(--a2)">⚡</div><h2>MindHUB SIPGN Autofill</h2><p>Userscript otomasi tugas pengiriman POP dengan Fake Camera, tombol aksi per tahap, dan backup cloud.</p><span class="go">Jelajahi <span>→</span></span></a>
-      <a href="/login" class="card p reveal" style="--d:.07s"><div class="ic" style="--c:var(--a3)">👤</div><h2>Portal Pengguna</h2><p>Kelola akun, perangkat, voucher, backup cloud, dan keamanan akun Anda di satu tempat.</p><span class="go">Masuk portal <span>→</span></span></a>
-      <a href="/payment" class="card p reveal" style="--d:.14s"><div class="ic" style="--c:var(--ok)">💳</div><h2>Perpanjang Masa Aktif</h2><p>Perpanjang lisensi lewat QRIS, masa aktif bertambah otomatis setelah pembayaran.</p><span class="go">Perpanjang <span>→</span></span></a>
-    </section>
+<div class="sheet">
+<nav class="top">
+  <a href="/" class="logo" aria-label="Mindspace Universe"><img src="https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/9a9fb66d9306be7be63bd1fec355ae5bccd21e60/assets/favicon512.png" alt="" width="24" height="24" draggable="false">Mindspace<small>UNIVERSE</small></a>
+  <div class="links">
+    <a href="#alur" class="hide-s">Cara pakai</a>
+    <a href="#produk" class="hide-s">Produk</a>
+    <a href="/payment" class="hide-s">Perpanjang</a>
+    <span class="sw" role="group" aria-label="Tema"><button id="t-l" aria-label="Tema terang" aria-pressed="true">☀</button><button id="t-d" aria-label="Tema gelap" aria-pressed="false">☾</button></span>
+    <a href="/login" class="pill">Masuk</a>
   </div>
-  <footer><div class="wrap">&copy; 2026 Mindspace Studio &middot; Tekan <span class="kbd">/</span> atau <span class="kbd">Ctrl</span> <span class="kbd">K</span> untuk navigasi cepat</div></footer>
-  </main>
+</nav>
 
-  <script>
-    window.MS_PALETTE=[
-      {icon:'⚡',label:'MindHUB SIPGN Autofill',hint:'Produk',href:'/autofill'},
-      {icon:'📥',label:'Download script Autofill',hint:'Unduh',href:'/autofill/download'},
-      {icon:'👤',label:'Portal pengguna',hint:'Masuk',href:'/login'},
-      {icon:'💳',label:'Perpanjang masa aktif (QRIS)',hint:'Bayar',href:'/payment'}
-    ];
-  </script>
-  <script src="/assets/aurora.js"></script>
-  <!-- Proteksi anti-shortcut keyboard (dipertahankan) -->
-  <script>
-    document.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'c' || e.key === 'u' || e.key === 's')) { e.preventDefault(); }
-    });
-  </script>
+<header class="hero">
+  <div class="ghost">/ &nbsp;mindspace-universe &nbsp;·&nbsp; rumah produk digital Mindspace Studio</div>
+  <h1>Isi form SIPGN tanpa mengetik ulang.</h1>
+  <p class="lead"><code>MindHUB Autofill</code> membantu operator SPPG mengisi data pengiriman POP lebih cepat. Kamu tetap memeriksa dan menyimpan sendiri, di desktop maupun handphone.</p>
+  <div class="cta"><a href="/autofill" class="pill">Lihat MindHUB Autofill →</a><a href="/login" class="pill ring">Masuk ke portal</a></div>
+</header>
+
+<section class="sec" id="alur">
+  <div class="eyebrow sky">Cara pakai</div>
+  <h2>Empat langkah, sekali pasang.</h2>
+  <p class="mt">Semua langkah dilakukan sendiri oleh pengguna. Tidak ada yang berjalan di belakang layar tanpa kamu tahu.</p>
+  <div class="rows">
+    <a class="row" href="/autofill/download"><span class="n">01</span><span><b>Unduh userscript</b><span class="d">Ambil berkas POP Autofill dari halaman unduhan.</span></span><span class="go">Unduh →</span></a>
+    <a class="row" href="/autofill"><span class="n">02</span><span><b>Pasang di browser</b><span class="d">Gunakan ekstensi userscript manager, lalu konfirmasi pemasangan.</span></span><span class="go">Panduan →</span></a>
+    <a class="row" href="/login"><span class="n">03</span><span><b>Masuk ke portal</b><span class="d">Satu akun untuk lisensi, perangkat, backup, dan bantuan.</span></span><span class="go">Masuk →</span></a>
+    <a class="row" href="/autofill"><span class="n">04</span><span><b>Buka SIPGN dan isi otomatis</b><span class="d">Data terisi dari tombol aksi, kamu cek lalu simpan sendiri.</span></span><span class="go">Lihat →</span></a>
+  </div>
+</section>
+
+<section class="sec" id="produk">
+  <div class="eyebrow pink">Produk &amp; layanan</div>
+  <h2>Tiga pintu masuk.</h2>
+  <p class="mt">Userscript untuk bekerja, portal untuk mengelola, pembayaran untuk memperpanjang.</p>
+  <div class="fsheet">
+    <a href="/autofill" class="fc wide">
+      <div class="t"><span class="tag">Unggulan</span><h3>MindHUB SIPGN Autofill</h3><p>Userscript otomasi tugas pengiriman POP dengan tombol aksi per tahap dan backup cloud. Data pengiriman terisi dari satu tempat.</p><span class="go">Jelajahi →</span></div>
+      <div class="stage"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="pane"><span class="g">// alur per tahap</span><br><span class="p">tahap</span> 1 <span class="k">isi data</span> <span class="ok">✓</span><br><span class="p">tahap</span> 2 <span class="k">periksa</span> <span class="ok">✓</span><br><span class="p">tahap</span> 3 <span class="k">simpan oleh kamu</span><span class="g"> _</span></div></div></div>
+    </a>
+    <a href="/login" class="fc"><span class="tag pk">Portal</span><h3>Portal pengguna</h3><p>Kelola akun, perangkat, voucher, backup cloud, dan keamanan akun di satu tempat.</p><span class="go">Masuk portal →</span></a>
+    <a href="/payment" class="fc"><span class="tag gy">Pembayaran</span><h3>Perpanjang masa aktif</h3><p>Perpanjang lisensi lewat QRIS. Masa aktif bertambah otomatis setelah pembayaran terverifikasi.</p><span class="go">Perpanjang →</span></a>
+  </div>
+</section>
+
+<footer>
+  <div><h4>Mindspace Universe</h4><p class="mono" style="font-size:12px;color:var(--soft)">www.mindspace.id</p></div>
+  <div><h4>Produk</h4><a href="/autofill">MindHUB Autofill</a><a href="/autofill/download">Unduh script</a><a href="/login">Portal</a></div>
+  <div><h4>Layanan</h4><a href="/payment">Perpanjang masa aktif</a><a href="/login">Tiket bantuan</a></div>
+</footer>
+<div class="legal"><span>&copy; 2026 Mindspace Studio</span><span class="mono" style="font-size:12px;color:var(--faint)">Mindspace Studio</span></div>
+</div>
+<script>
+(function(){var R=document.documentElement,l=document.getElementById('t-l'),d=document.getElementById('t-d');
+function set(t,s){R.setAttribute('data-theme',t);l.setAttribute('aria-pressed',t==='light');d.setAttribute('aria-pressed',t==='dark');if(s)try{localStorage.setItem('ms-theme',t)}catch(e){}}
+set(R.getAttribute('data-theme')||'light');l.onclick=function(){set('light',1)};d.onclick=function(){set('dark',1)};
+document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['a','c','u','s'].indexOf(e.key)>-1)e.preventDefault()});
+})();
+</script>
 </body>
 </html>

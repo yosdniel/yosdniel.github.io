@@ -544,5 +544,11 @@ export async function devStaffList(req, body, sb, auth) {
   await requireRole(sb, auth, ['developer']);
   const { data, error } = await sb.from('user_accounts').select('id,username,email,role,created_at').in('role', ['admin', 'developer']).order('created_at', { ascending: true }).limit(100);
   if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat daftar tim.');
-  return ok({ staff: data || [] });
+  const staff = [];
+  for (const u of data || []) {
+    let allow = null;
+    if (u.role === 'admin') { const c = await getSetting(sb, 'perm:' + u.id, null); allow = c && Array.isArray(c.allow) ? c.allow : ADMIN_PERMS; }
+    staff.push({ ...u, allow });
+  }
+  return ok({ staff, all_perms: ADMIN_PERMS });
 }

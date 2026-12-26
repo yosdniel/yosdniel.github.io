@@ -55,7 +55,7 @@ P.pages.overview.render=async function(pg,tk){
    <div class="g2x">${on('flow')?W.flow:'<div></div>'}<div id="chat-slot"></div></div>
    ${(on('live')||on('insight'))?`<div class="g2x" style="grid-template-columns:1fr 1.4fr">${on('live')?W.live:''}${on('insight')?W.insight:''}</div>`:''}
    ${(on('security')||on('quick'))?`<div class="grid g2">${on('security')?W.security:''}${on('quick')?W.quick:''}</div>`:''}</div>`;
-  P.setSub(greet+', '+u.username+' 👋 — pantau lisensi Anda real-time.');
+  P.setSub(greet+', '+u.username+' — pantau lisensi Anda real-time.');
   pg.onclick=e=>{const a=e.target.closest('[data-ai]');if(a){sessionStorage.setItem('ms_aiq',a.dataset.ai);return P.go('assistant')}if(e.target.closest('a[href]:not([href="#"])'))return;const d=e.target.closest('[data-dev]');if(d&&!e.target.closest('[data-go]'))return P.go('services');const g=e.target.closest('[data-go]');if(g){e.preventDefault();P.go(g.dataset.go)}};
   const cv=$('#c-perf',pg);if(cv&&vals.length)P.chart(cv,labels,[{v:vals,c:'#7c5cf6'}],{type:'line'});
   const ps=$('#prd',pg);if(ps)ps.onchange=()=>{sessionStorage.setItem('ms_prd',ps.value);P.render()};
@@ -145,4 +145,38 @@ function pulse(){const tt=$('#top .ttl');if(tt)tt.dataset.ghost='/'+P.mode+'/'+(
  pg.prepend(d)}
 setInterval(()=>{const c=$('#pclk');if(c)c.textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})},20000);
 new MutationObserver(pulse).observe($('#page'),{childList:true});
+})();
+
+/* ===== v9: set ikon garis tunggal (SVG inline) menggantikan emoji dekoratif di kartu & judul ===== */
+(function(){const $=s=>document.querySelector(s);
+const P2={ '💰':'<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-1.9-.4-2.5-1.2M12 6v2m0 8v2"/>',
+'🔑':'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-3 3l3 3m-6 0l2 2"/>',
+'👥':'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18 14.8c2 .6 3.2 2.3 3.5 5"/>',
+'🎫':'<path d="M3 8a2 2 0 012-2h14a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+'🧾':'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+'⏰':'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M5 4L3 6m16-2l2 2"/>',
+'⏳':'<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+'🛡️':'<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+'🛠️':'<path d="M14.5 6.5a4 4 0 005 5L20 12 12 20a2.1 2.1 0 01-3-3l8-8z"/><path d="M5 5l4 4"/>',
+'🐢':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+'🖥️':'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+'🛰️':'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+'🎁':'<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8S10 3 8 4.5 9 8 12 8zm0 0s2-5 4-3.5S15 8 12 8z"/>',
+'💳':'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+'✅':'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+'📜':'<path d="M7 3h10a2 2 0 012 2v12a3 3 0 01-3 3H8a3 3 0 01-3-3V5a2 2 0 012-2z"/><path d="M9 8h6M9 12h6"/>',
+'📣':'<path d="M4 10v4h3l8 4V6L7 10zM18 9a4 4 0 010 6"/>',
+'🏷️':'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+'🔎':'<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/>',
+'🤖':'<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13.5v1m6-1v1M2 13v3m20-3v3"/>',
+'☁️':'<path d="M7 18a4.5 4.5 0 01-.5-9A6 6 0 0118 10.5 3.8 3.8 0 0117.5 18z"/>',
+'📦':'<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',
+'📊':'<path d="M4 20V10m6 10V4m6 16v-7m4 7H3"/>',
+'⚙️':'<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1m0-12.8l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+'🖥':'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'};
+const svg=k=>`<svg class="li-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P2[k]}</svg>`;
+function conv(root){(root||document).querySelectorAll('.ic,.ico').forEach(el=>{if(el.dataset.svg)return;const t=el.textContent.trim().replace(/\uFE0F/g,'');const k=Object.keys(P2).find(x=>x.replace(/\uFE0F/g,'')===t);if(k&&el.children.length===0){el.innerHTML=svg(k);el.dataset.svg='1'}})}
+const pg=$('#page');if(pg){new MutationObserver(()=>conv(pg)).observe(pg,{childList:true,subtree:true});conv(pg)}
+const st=document.createElement('style');st.textContent='.ic .li-ic,.ico .li-ic{display:block;margin:auto;color:var(--tx)}.ico .li-ic{width:20px;height:20px}.ic,.ico{display:grid!important;place-items:center;filter:none!important}';document.head.appendChild(st);
+P.icon=svg;
 })();

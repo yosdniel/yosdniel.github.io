@@ -441,7 +441,7 @@ r=await call('POST',{action:'dev_set_role',username:'bosdev',role:'user'},tokDV)
 r=await call('POST',{action:'dev_set_role',username:'tidakada',role:'admin'},tokDV);ok('pengguna tak ada 404',r.status===404);
 r=await call('POST',{action:'dev_set_role',username:'baru2',role:'admin'},tokDV);ok('developer jadikan admin',r.success&&T.user_accounts.find(u=>u.username==='baru2').role==='admin');
 ok('sesi target dicabut agar login ulang',T.auth_sessions.filter(x=>String(x.user_id)===String(T.user_accounts.find(u=>u.username==='baru2').id)).every(x=>x.revoked_at));
-r=await call('POST',{action:'dev_staff_list'},tokDV);ok('daftar tim memuat admin baru',r.success&&r.staff.some(x=>x.username==='baru2'&&x.role==='admin'));
+r=await call('POST',{action:'dev_staff_list'},tokDV);ok('daftar tim memuat admin baru',r.success&&r.staff.some(x=>x.username==='baru2'&&x.role==='admin'&&Array.isArray(x.allow)&&x.allow.includes('tickets')));
 r=await call('POST',{action:'dev_set_role',username:'baru2',role:'user'},tokDV);ok('turunkan ke user',r.success&&T.user_accounts.find(u=>u.username==='baru2').role==='user');
 T.user_accounts.find(u=>u.username==='bosdev').role='developer';
 r=await call('POST',{action:'dev_staff_list'},tok2);ok('daftar tim: admin 403',r.status===403);

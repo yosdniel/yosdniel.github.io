@@ -19,7 +19,7 @@ const {default:h}=await import('../api/tokopay.js');
 const call=async(body,hdr={})=>{let out={};const res={status(c){out.status=c;return this},json(d){out.body=d;return this},end(){return this},setHeader(){}};await h({method:'POST',headers:hdr,body,query:{},socket:{remoteAddress:'1.1.1.1'}},res);return out};
 const R=[],ok=(n,c)=>R.push((c?'ok   ':'FAIL ')+n);
 const adm={authorization:'Bearer '+jwt({sub:ADM,role:'admin'})},dv={authorization:'Bearer '+jwt({sub:DEV,role:'developer'})},key={'x-admin-key':'adminkey123'};
-const sv=(device_id,status,hdr)=>call({action:'save_license',device_id,status,exp_date:'2099-01-01'},hdr);
+const sv=(device_id,status,hdr,reason='uji alasan')=>call({action:'save_license',device_id,status,exp_date:'2099-01-01',reason},hdr);
 let r;
 for(const s of ['active','hold','disabled']){r=await sv('DEVAAAA1',s,adm);ok('admin boleh '+s,r.status===200&&T.licenses[0].status===s)}
 for(const s of ['revoked','expired','inactive','banana']){r=await sv('DEVAAAA1',s,adm);ok('admin DITOLAK '+s,r.status===400)}
@@ -31,5 +31,10 @@ r=await sv('DEVAAAA1','hold',dv);ok('developer tidak punya hold (400)',r.status=
 r=await sv('DEVREV01','active',dv);ok('developer boleh membuka revoked',r.status===200&&T.licenses[1].status==='active');
 r=await sv('DEVAAAA1','active',key);ok('kunci admin = developer',r.status===200);
 r=await call({action:'delete_license',device_id:'DEVAAAA1'},dv);ok('developer boleh hapus',r.status===200&&!T.licenses.some(l=>l.device_id==='DEVAAAA1'));
+r=await sv('DEVAAAA1','disabled',dv,'');ok('tanpa alasan ke status non-aktif ditolak (400)',r.status===400&&/Alasan/.test(r.body.error||''));
+r=await sv('DEVAAAA1','active',dv,'');ok('aktifkan tidak butuh alasan',r.status===200);
+T.audit_log.length=0;r=await sv('DEVREV01','disabled',dv,'pelanggaran 7');
+const au=T.audit_log.find(a=>a.action==='save_license'&&a.target==='DEVREV01');
+ok('audit mencatat aktor, dari→ke dan alasan',!!au&&au.actor==='dev'&&au.detail.to==='disabled'&&au.detail.reason==='pelanggaran 7'&&au.detail.from==='active');
 T.user_accounts[0].role='user';r=await sv('DEVREV01','hold',adm);ok('admin yang diturunkan langsung ditolak walau JWT lama',r.status===403||r.status===401);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

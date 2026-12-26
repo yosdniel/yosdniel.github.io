@@ -59,7 +59,7 @@ async function auditRest(req, action, target = '', detail = {}) {
     const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || null;
     await fetch(`${url}/rest/v1/audit_log`, { method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ actor: 'admin-key', actor_role: 'admin', action, target: String(target || '').slice(0, 120), detail, ip }) });
+      body: JSON.stringify({ actor: req.__actor || 'admin-key', actor_role: req.__role || 'admin', action, target: String(target || '').slice(0, 120), detail, ip }) });
   } catch { /* best effort */ }
 }
 function ringkasPorsi(list, day) {
@@ -193,13 +193,13 @@ const ADMIN_LIC_STATUS = ['active', 'hold', 'disabled'];
 async function staffRole(req, supabaseUrl, supabaseKey) {
   const key = process.env.ADMIN_API_KEY;
   const given = String(req.headers?.['x-admin-key'] || '');
-  if (key && given.length === key.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(given))) return 'developer';
+  if (key && given.length === key.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(given))) { req.__actor = 'admin-key'; req.__role = 'developer'; return 'developer'; }
   try {
     const { payload, verified } = parseJwt(req, req.body || {}, req.query || {});
     const uid = verified ? jwtUserId(payload) : null;
     if (uid && UUID_RE.test(uid)) {
-      const r = await fetch(`${supabaseUrl}/rest/v1/user_accounts?or=(id.eq.${encodeURIComponent(uid)},uid.eq.${encodeURIComponent(uid)})&select=role&limit=1`, { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } });
-      if (r.ok) { const row = (await r.json())[0]; const role = String(row?.role || '').toLowerCase(); if (role === 'developer' || role === 'admin') return role; }
+      const r = await fetch(`${supabaseUrl}/rest/v1/user_accounts?or=(id.eq.${encodeURIComponent(uid)},uid.eq.${encodeURIComponent(uid)})&select=role,username&limit=1`, { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } });
+      if (r.ok) { const row = (await r.json())[0]; const role = String(row?.role || '').toLowerCase(); if (role === 'developer' || role === 'admin') { req.__actor = String(row.username || '').slice(0, 60); req.__role = role; return role; } }
       return null;
     }
   } catch { /* abaikan */ }
@@ -1164,7 +1164,6 @@ export default async function handler(req, res) {
     // 4. SAVE LICENSE (ADMIN MANUAL)
     if (body.action === 'save_license') {
       if (!requireAdmin(req, res, 'save_license')) return;
-      await auditRest(req, 'save_license', body.device_id);
       const devIdTarget = normalizeDeviceId(body.device_id);
       if (!devIdTarget) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
 
@@ -1182,6 +1181,13 @@ export default async function handler(req, res) {
         return res.status(403).json({ success: false, error: 'Lisensi berstatus ' + curSt + ' hanya bisa diubah oleh developer.' });
       }
       body.status = reqStatus;
+      /* perubahan ke status non-aktif wajib beralasan; jejaknya masuk riwayat perangkat */
+      const reason = String(body.reason || '').trim().slice(0, 200);
+      const changing = reqStatus !== (curSt === 'inactive' ? 'disabled' : curSt);
+      if (changing && reqStatus !== 'active' && reason.length < 3) {
+        return res.status(400).json({ success: false, error: 'Alasan wajib diisi (minimal 3 karakter) saat mengubah status ke ' + reqStatus + '.' });
+      }
+      await auditRest(req, 'save_license', devIdTarget, { from: curSt || null, to: reqStatus, exp: body.exp_date || null, reason: reason || null, sppg: sppgTarget || null });
 
       if (body.status === 'expired' && (!body.exp_date || String(body.exp_date).slice(0, 10) >= new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }))) {
         body.exp_date = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
@@ -1227,9 +1233,10 @@ export default async function handler(req, res) {
     // DELETE LICENSE (ADMIN)
     if (body.action === 'delete_license') {
       if (!requireAdmin(req, res, 'delete_license')) return;
-      await auditRest(req, 'delete_license', body.device_id);
       if (!body.device_id) return res.status(400).json({ success: false, error: 'Device ID wajib diisi.' });
       if ((await staffRole(req, SUPABASE_URL, SUPABASE_KEY)) !== 'developer') return res.status(403).json({ success: false, error: 'Hanya developer yang boleh menghapus lisensi.' });
+      body.reason = String(body.reason || '').trim().slice(0, 200);
+      await auditRest(req, 'delete_license', body.device_id, { reason: body.reason || null });
       const existingLic = await findLicenseByDevice(SUPABASE_URL, SUPABASE_KEY, body.device_id);
       const targetDev = encodeURIComponent(existingLic?.device_id || normalizeDeviceId(body.device_id));
 

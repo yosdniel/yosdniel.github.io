@@ -322,6 +322,8 @@ export async function adminAudit(req, body, sb, auth) {
   const f = cleanStr(body.q, 60).replace(/[%,()]/g, '');
   if (f) q = q.or(`action.ilike.%${f}%,actor.ilike.%${f}%,target.ilike.%${f}%`);
   if (body.risky === true) q = q.in('action', RISKY);
+  const tg = cleanStr(body.target, 120);
+  if (tg) q = q.eq('target', tg);
   const { data, error } = await q;
   if (error && !tableMissing(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat log audit.');
   const logs = (data || []).map(l => ({ ...l, risky: RISKY.includes(l.action) }));

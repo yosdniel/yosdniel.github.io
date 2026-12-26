@@ -144,3 +144,32 @@ body.login-page #auth .acard .brand{color:var(--tx)!important}
  body.login-page #auth{grid-template-columns:1fr;border:0}body.login-page #auth .ahero{padding:32px 20px!important;border:0;border-bottom:1px solid var(--hl)}body.login-page #auth .ahero ul{display:none}.acard{margin:24px auto}
  #app,#main,#page{width:100%;max-width:100%;min-width:0;overflow-x:hidden}.card,.grid>*{min-width:0}
 }
+
+/* ===== v10 — animasi halus (login, dashboard admin/user) ===== */
+@keyframes msUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes msFade{from{opacity:0}to{opacity:1}}
+@keyframes msPop{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes msSheen{0%{background-position:-160% 0}100%{background-position:260% 0}}
+@keyframes msDot{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.5)}50%{box-shadow:0 0 0 6px rgba(16,185,129,0)}}
+body.login-page #auth .ahero{animation:msFade .7s ease both}
+body.login-page #auth .ahero>*{animation:msUp .6s cubic-bezier(.2,.8,.2,1) both}
+body.login-page #auth .ahero>*:nth-child(2){animation-delay:.08s}
+body.login-page #auth .ahero>*:nth-child(3){animation-delay:.16s}
+body.login-page #auth .ahero>*:nth-child(4){animation-delay:.24s}
+body.login-page #auth .ahero>*:nth-child(5){animation-delay:.32s}
+body.login-page #auth .acard,body.login-page #auth form{animation:msPop .55s .1s cubic-bezier(.2,.9,.3,1.1) both}
+body.login-page #auth input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--ac,#6366f1) 22%,transparent);transition:box-shadow .2s}
+#page>*{animation:msUp .45s cubic-bezier(.2,.8,.2,1) both}
+#page>*:nth-child(2){animation-delay:.05s}#page>*:nth-child(3){animation-delay:.1s}#page>*:nth-child(4){animation-delay:.15s}#page>*:nth-child(n+5){animation-delay:.2s}
+#page .stat,#page .card{transition:transform .22s ease,border-color .22s ease}
+#page .stat:hover,#page .card:hover{transform:translateY(-2px)}
+#nav a,#nav button,#nav .it{transition:background .18s,transform .18s,padding .18s}
+#nav a:hover,#nav button:hover,#nav .it:hover{transform:translateX(3px)}
+#top{animation:msFade .5s ease both}
+#bdot,.dot.on{animation:msDot 2s ease-out infinite}
+.btn{transition:transform .15s ease,box-shadow .2s ease,background .2s}
+.btn:active{transform:scale(.97)}
+#toasts>*{animation:msPop .3s ease both}
+.modal,.mdl,#modal .box{animation:msPop .3s ease both}
+.skel,.loading{background:linear-gradient(90deg,transparent,rgba(127,127,127,.18),transparent);background-size:200% 100%;animation:msSheen 1.4s linear infinite}
+@media(prefers-reduced-motion:reduce){body.login-page #auth *,#page>*,#top,#bdot,.dot.on,#toasts>*,.skel,.loading{animation:none!important}#nav a:hover,#nav button:hover,#page .stat:hover,#page .card:hover{transform:none}}

@@ -57,24 +57,25 @@ P.tour=tour;
 
 /* ---- Mode pemeliharaan: modal layar penuh (blokir) atau banner ---- */
 let mTick=null,mOff=0,mAt=null;const sNow=()=>Date.now()+mOff;
-P.maintModal=(m,preview)=>{const old=$('#ms-mm');if(old)old.remove();clearTimeout(mTick);
+P.maintModal=(m,preview)=>{const soft=!!m._soft;const old=$('#ms-mm');if(old)old.remove();clearTimeout(mTick);
  const o=document.createElement('div');o.id='ms-mm';
  o.style.cssText='position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(900px 500px at 20% 10%,rgba(99,102,241,.35),transparent 60%),radial-gradient(700px 500px at 90% 90%,rgba(6,182,212,.28),transparent 60%),rgba(8,10,24,.95);backdrop-filter:blur(14px);color:#fff';
  const gear='<path d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>';
  o.innerHTML=`<style>@keyframes mmS{to{transform:rotate(360deg)}}@keyframes mmR{to{transform:rotate(-360deg)}}@keyframes mmH{0%{background-position:-200% 0}100%{background-position:200% 0}}@keyframes mmI{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){#ms-mm *{animation:none!important}}</style>
  <div role="alertdialog" aria-modal="true" style="width:min(440px,100%);text-align:center;padding:30px 24px 22px;border-radius:26px;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 80px rgba(0,0,0,.55);animation:mmI .45s ease both">
  <div style="position:relative;width:96px;height:96px;margin:0 auto 18px"><svg viewBox="0 0 24 24" width="96" height="96" style="position:absolute;inset:0;animation:mmS 9s linear infinite;filter:drop-shadow(0 6px 18px rgba(99,102,241,.7))" fill="#818cf8">${gear}</svg><svg viewBox="0 0 24 24" width="44" height="44" style="position:absolute;right:-10px;bottom:-6px;animation:mmR 6s linear infinite" fill="#22d3ee">${gear}</svg></div>
- <div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.08em;background:rgba(251,191,36,.18);color:#fcd34d;border:1px solid rgba(251,191,36,.35)">🛠️ PEMELIHARAAN SISTEM</div>
+ <div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.08em;background:rgba(251,191,36,.18);color:#fcd34d;border:1px solid rgba(251,191,36,.35)">🛠️ ${soft?'INFO PEMELIHARAAN':'PEMELIHARAAN SISTEM'}</div>
  <h2 style="margin:14px 0 8px;font-size:24px;font-weight:800;color:#fff">${h(m.title||'Sedang Pemeliharaan')}</h2><p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:rgba(255,255,255,.8)">${h(m.text)}</p>
  ${m.to?`<div style="margin:0 auto 16px;padding:12px 14px;border-radius:16px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1)"><div style="font-size:11px;letter-spacing:.06em;color:rgba(255,255,255,.55);margin-bottom:4px">ESTIMASI SELESAI</div><div id="mm-cd" style="font-size:30px;font-weight:800;font-variant-numeric:tabular-nums">--:--:--</div><div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:2px">${h(new Date(m.to).toLocaleString('id-ID',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}))} WIB</div></div>`:''}
  <div style="height:6px;border-radius:99px;margin:0 0 18px;background:linear-gradient(90deg,rgba(255,255,255,.08) 25%,rgba(129,140,248,.9) 50%,rgba(255,255,255,.08) 75%);background-size:200% 100%;animation:mmH 2.2s linear infinite"></div>
- <button class="btn" id="mm-re" style="width:100%;min-height:48px">${preview?'Tutup pratinjau':'🔄 Cek status sekarang'}</button>
- ${preview?'':'<button class="btn g" id="mm-st" style="width:100%;min-height:46px;margin-top:8px">🔑 Masuk sebagai Admin / Developer</button>'}
+ <button class="btn" id="mm-re" style="width:100%;min-height:48px">${preview?'Tutup pratinjau':soft?'Mengerti':'🔄 Cek status sekarang'}</button>
+ ${preview||soft?'':'<button class="btn g" id="mm-st" style="width:100%;min-height:46px;margin-top:8px">🔑 Masuk sebagai Admin / Developer</button>'}
  <div style="margin-top:14px;font-size:11px;color:rgba(255,255,255,.4)">Mindspace Studio · Data Anda aman dan tidak terpengaruh.</div></div>`;
  document.body.appendChild(o);document.documentElement.style.overflow='hidden';
  const close=()=>{o.remove();clearTimeout(mTick);document.documentElement.style.overflow=''};
  if(m.to){const t=new Date(m.to).getTime(),cd=$('#mm-cd',o),p=n=>String(n).padStart(2,'0'),tick=()=>{const left=t-sNow(),d=Math.max(0,Math.ceil(left/1000));cd.textContent=d?`${p(Math.floor(d/3600))}:${p(Math.floor(d%3600/60))}:${p(d%60)}`:'Menyelesaikan…';if(left<=0){if(!preview)banner();mTick=setTimeout(tick,3000);return}mTick=setTimeout(tick,1000-(sNow()%1000)+8)};tick()}
- $('#mm-re',o).onclick=async()=>{if(preview)return close();const b=$('#mm-re',o);b.textContent='Memeriksa…';await banner();if($('#ms-mm'))b.textContent='Masih dalam pemeliharaan — cek lagi'};
+ if(soft){o.addEventListener('click',e=>{if(e.target===o)close()});document.addEventListener('keydown',function k(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',k)}})}
+ $('#mm-re',o).onclick=async()=>{if(preview||soft)return close();const b=$('#mm-re',o);b.textContent='Memeriksa…';await banner();if($('#ms-mm'))b.textContent='Masih dalam pemeliharaan — cek lagi'};
  const st=$('#mm-st',o);if(st)st.onclick=()=>{P._maintStaff=true;close()};
 };
 async function banner(){try{const hd={'Content-Type':'application/json'};if(P.tok)hd.Authorization='Bearer '+P.tok;const t0=Date.now();const r=await fetch('https://mindspace-id.vercel.app/api/config',{method:'POST',headers:hd,body:JSON.stringify({action:'app_notice'})}).then(x=>x.json());const m=r.maintenance;let b=$('#ms-mb');
@@ -83,7 +84,8 @@ async function banner(){try{const hd={'Content-Type':'application/json'};if(P.to
  if(m&&m.block&&m.portal!==false&&!r.exempt&&!(P._maintStaff&&!P.tok)){if(b)b.remove();if(!$('#ms-mm'))P.maintModal(m);return}
  const mo=$('#ms-mm');if(mo){mo.remove();clearTimeout(mTick);document.documentElement.style.overflow=''}
  if(!m||!m.text||m.active===false){if(b)b.remove();return}
- if(!b){b=document.createElement('div');b.id='ms-mb';b.style.cssText='position:sticky;top:0;z-index:60;background:linear-gradient(90deg,#b45309,#d97706);color:#fff;padding:8px 14px;font-size:13px;text-align:center';document.body.prepend(b)}b.textContent='🛠️ '+(m.block&&m.portal===false?'Userscript sedang pemeliharaan, portal tetap bisa dipakai — ':m.block?'Mode pemeliharaan (akses admin) — ':'')+m.text}catch(e){}}
+ if(!b){b=document.createElement('div');b.id='ms-mb';b.style.cssText='position:sticky;top:0;z-index:60;background:linear-gradient(90deg,#b45309,#d97706);color:#fff;padding:8px 14px;font-size:13px;text-align:center';document.body.prepend(b)}const sk='ms_mn_'+(m.title||'')+'|'+m.text;b.style.cursor='pointer';b.title='Klik untuk detail';b.onclick=()=>P.maintModal({...m,_soft:true});try{if(!sessionStorage.getItem(sk)){sessionStorage.setItem(sk,'1');setTimeout(()=>{if(!$('#ms-mm'))P.maintModal({...m,_soft:true})},500)}}catch(e){}
+ b.textContent='🛠️ '+(m.block&&m.portal===false?'Userscript sedang pemeliharaan, portal tetap bisa dipakai — ':m.block?'Mode pemeliharaan (akses admin) — ':'')+m.text}catch(e){}}
 P.checkMaint=banner;
 
 /* ---- Pembungkus halaman: leaderboard referral & saran FAQ ---- */

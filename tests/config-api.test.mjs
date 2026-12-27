@@ -168,8 +168,8 @@ r=await call('POST',{action:'referral_claim',device_id:'DEVF0001'},tok2);ok('ref
 T.backup_versions.push({id:101,device_id:'DEVF0001',created_at:new Date().toISOString(),backup_data:{dataKPM:[{sekolah:'A'}]},size_bytes:30,kpm_count:1,label:null});
 T.backup_versions.push({id:102,device_id:'DEVB0001',created_at:new Date().toISOString(),backup_data:{dataKPM:[]},size_bytes:10,kpm_count:0});
 r=await call('POST',{action:'backup_versions',device_id:'DEVF0001'},tok2);ok('daftar versi backup milik sendiri',r.success&&r.versions.length===1);
-r=await call('POST',{action:'backup_versions',device_id:'DEVB0001'},tok2);ok('versi backup orang lain 403',r.status===403);
-r=await call('POST',{action:'backup_version_get',id:102},tok2);ok('ambil versi orang lain 403',r.status===403);
+r=await call('POST',{action:'backup_versions',device_id:'DEVB0001'},tok2);ok('admin boleh MELIHAT daftar versi backup orang lain',r.success&&r.versions.length===1);r=await call('POST',{action:'backup_versions',device_id:'DEVF0001'},tok3);ok('versi backup orang lain 403 (user biasa)',r.status===403);
+r=await call('POST',{action:'backup_version_get',id:102},tok2);ok('admin boleh melihat isi versi orang lain',r.success);r=await call('POST',{action:'backup_version_get',id:102},tok3);ok('ambil versi orang lain 403 (user biasa)',r.status===403);r=await call('POST',{action:'backup_restore',id:102},tok2);ok('admin TIDAK boleh memulihkan backup orang lain (403)',r.status===403);r=await call('POST',{action:'backup_version_delete',id:102},tok2);ok('admin TIDAK boleh menghapus versi orang lain (403)',r.status===403);
 r=await call('POST',{action:'backup_version_get',id:101},tok2);ok('ambil versi sendiri',r.success&&r.version.backup_data.dataKPM.length===1);
 r=await call('POST',{action:'backup_version_label',id:101,label:'Sebelum audit'},tok2);ok('label versi',r.success&&T.backup_versions[0].label==='Sebelum audit');
 r=await call('POST',{action:'backup_restore',id:101},tok2);ok('pulihkan versi jadi backup aktif',r.success&&T.backups.some(b=>b.device_id==='DEVF0001'));

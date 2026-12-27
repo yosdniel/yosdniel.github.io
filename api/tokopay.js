@@ -803,11 +803,15 @@ export default async function handler(req, res) {
     if (!actor) return res.status(401).json({ success: false, error: 'Sesi login tidak valid. Silakan login ulang.' });
     const cleanDevId = normalizeDeviceId(device_id);
 
+    let staffView = false;
     if (!actor.isDeveloper && !(await userOwnsDevice(SUPABASE_URL, SUPABASE_KEY, cleanDevId, actor.uid))) {
-      return res.status(403).json({ success: false, error: 'Perangkat ini tidak tertaut ke akun Anda.' });
+      /* admin boleh MELIHAT backup semua perangkat (baca saja); user hanya miliknya */
+      if (await staffRole(req, SUPABASE_URL, SUPABASE_KEY)) staffView = true;
+      else return res.status(403).json({ success: false, error: 'Perangkat ini tertaut ke akun lain.' });
     }
 
     try {
+      if (staffView || actor.isDeveloper) await auditRest(req, 'view_backup', cleanDevId, {});
       const bRes = await fetch(
         `${SUPABASE_URL}/rest/v1/backups?device_id=eq.${encodeURIComponent(cleanDevId)}&select=backup_data,updated_at&limit=1`,
         { headers: H(), cache: 'no-store' }
@@ -840,7 +844,8 @@ export default async function handler(req, res) {
     if (!actor) return res.status(401).json({ success: false, error: 'Sesi login tidak valid. Silakan login ulang.' });
     try {
       let filter = '';
-      if (!actor.isDeveloper) {
+      const staff = actor.isDeveloper || !!(await staffRole(req, SUPABASE_URL, SUPABASE_KEY));
+      if (!staff) {
         const devs = await listOwnedDevices(SUPABASE_URL, SUPABASE_KEY, actor.uid);
         if (devs.length === 0) return res.status(200).json({ success: true, backups: [] });
         filter = `&device_id=in.(${devs.map(d => `"${d.replace(/"/g, '')}"`).join(',')})`;
@@ -850,7 +855,7 @@ export default async function handler(req, res) {
         { headers: H(), cache: 'no-store' }
       );
       if (!lRes.ok) return res.status(500).json({ success: false, error: 'Gagal membaca daftar backup.' });
-      return res.status(200).json({ success: true, is_developer: actor.isDeveloper, backups: await lRes.json() });
+      return res.status(200).json({ success: true, is_developer: actor.isDeveloper, is_staff: staff, backups: await lRes.json() });
     } catch {
       return res.status(500).json({ success: false, error: 'Gagal membaca daftar backup.' });
     }

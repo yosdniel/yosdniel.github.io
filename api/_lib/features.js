@@ -515,27 +515,29 @@ export async function referralClaim(req, body, sb, auth) {
 }
 
 /* ================= BACKUP BERVERSI ================= */
-async function canAccessDevice(sb, user, dev) {
+async function canAccessDevice(sb, user, dev, view = false) {
   if (roleOf(user) === 'developer') return true;
+  if (view && roleOf(user) === 'admin') return true; /* admin: lihat saja */
   return (await ownedDevices(sb, user.id)).includes(normDev(dev));
 }
 export async function backupVersions(req, body, sb, auth) {
   const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
   const dev = normDev(body.device_id);
-  if (!dev || !(await canAccessDevice(sb, user, dev))) throw new ApiError(403, 'NOT_OWNER', 'Device ID bukan milik akun ini.');
+  if (!dev || !(await canAccessDevice(sb, user, dev, true))) throw new ApiError(403, 'NOT_OWNER', 'Device ID bukan milik akun ini.');
   const { data, error } = await sb.from('backup_versions').select('id,created_at,size_bytes,kpm_count,label').eq('device_id', dev).order('created_at', { ascending: false }).limit(10);
   if (error && !tblMiss(error)) throw new ApiError(500, 'DB_ERROR', 'Gagal memuat versi backup.');
   return { status: 200, body: { success: true, versions: data || [] } };
 }
-async function loadVersion(sb, user, id) {
+async function loadVersion(sb, user, id, view = false) {
   const { data: v } = await sb.from('backup_versions').select('*').eq('id', id).maybeSingle();
   if (!v) throw new ApiError(404, 'NOT_FOUND', 'Versi backup tidak ditemukan.');
-  if (!(await canAccessDevice(sb, user, v.device_id))) throw new ApiError(403, 'NOT_OWNER', 'Akses ditolak.');
+  if (!(await canAccessDevice(sb, user, v.device_id, view))) throw new ApiError(403, 'NOT_OWNER', 'Akses ditolak.');
   return v;
 }
 export async function backupVersionGet(req, body, sb, auth) {
   const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
-  const v = await loadVersion(sb, user, body.id);
+  const v = await loadVersion(sb, user, body.id, true);
+  if (roleOf(user) !== 'developer' && !(await ownedDevices(sb, user.id)).includes(normDev(v.device_id))) await auditLog(sb, req, user, 'view_backup', v.device_id, { version_id: v.id });
   return { status: 200, body: { success: true, version: { id: v.id, device_id: v.device_id, created_at: v.created_at, label: v.label, backup_data: v.backup_data } } };
 }
 export async function backupRestore(req, body, sb, auth) {

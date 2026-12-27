@@ -4,12 +4,14 @@ import crypto from 'node:crypto';
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt=(p)=>{const h=b64({alg:'HS256',typ:'JWT'}),pl=b64({...p,exp:Math.floor(Date.now()/1000)+3600});return `${h}.${pl}.`+crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${h}.${pl}`).digest('base64url')};
 const ADM='11111111-1111-4111-8111-111111111111',DEV='22222222-2222-4222-8222-222222222222';
-const T={user_accounts:[{id:ADM,username:'adm',role:'admin'},{id:DEV,username:'dev',role:'developer'}],licenses:[{device_id:'DEVAAAA1',status:'active',exp_date:'2099-01-01'},{device_id:'DEVREV01',status:'revoked',exp_date:'2099-01-01'}],audit_log:[]};
+const USR='33333333-3333-4333-8333-333333333333';
+const T={backups:[{device_id:'DEVU0001',backup_data:{kpm:[1,2]},updated_at:'2026-12-01'},{device_id:'DEVX0002',backup_data:{kpm:[3]},updated_at:'2026-12-02'}],user_accounts:[{id:USR,username:'usr',role:'user',device_ids:['DEVU0001']},{id:ADM,username:'adm',role:'admin'},{id:DEV,username:'dev',role:'developer'}],licenses:[{device_id:'DEVAAAA1',status:'active',exp_date:'2099-01-01'},{device_id:'DEVREV01',status:'revoked',exp_date:'2099-01-01'}],audit_log:[]};
 const calls=[];
 globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb.test'))throw new Error('net '+url);const u=new URL(url),t=u.pathname.split('/').pop(),m=o.method||'GET';const R=(d,c=200)=>new Response(JSON.stringify(d),{status:c,headers:{'content-type':'application/json'}});
  const tab=T[t];if(!tab)return R([],200);
  const dev=u.searchParams.get('device_id'),id=u.searchParams.get('or');
  let rows=tab;if(dev)rows=tab.filter(r=>r.device_id===dev.replace(/^eq\./,''));
+ const cs=u.searchParams.get('device_ids');if(t==='user_accounts'&&cs){const want=JSON.parse(decodeURIComponent(cs.replace(/^cs\./,'')))[0];rows=tab.filter(r=>(r.device_ids||[]).includes(want))}
  if(t==='user_accounts'&&id){const m2=id.match(/id\.eq\.([^,)]+)/);rows=tab.filter(r=>r.id===decodeURIComponent(m2[1]))}
  if(m==='PATCH'){rows.forEach(r=>Object.assign(r,JSON.parse(o.body)));calls.push(['PATCH',rows[0]&&rows[0].device_id]);return R(rows)}
  if(m==='DELETE'){for(const r of rows)tab.splice(tab.indexOf(r),1);calls.push(['DELETE',dev]);return new Response(null,{status:204})}
@@ -36,5 +38,13 @@ r=await sv('DEVAAAA1','active',dv,'');ok('aktifkan tidak butuh alasan',r.status=
 T.audit_log.length=0;r=await sv('DEVREV01','disabled',dv,'pelanggaran 7');
 const au=T.audit_log.find(a=>a.action==='save_license'&&a.target==='DEVREV01');
 ok('audit mencatat aktor, dari→ke dan alasan',!!au&&au.actor==='dev'&&au.detail.to==='disabled'&&au.detail.reason==='pelanggaran 7'&&au.detail.from==='active');
-T.user_accounts[0].role='user';r=await sv('DEVREV01','hold',adm);ok('admin yang diturunkan langsung ditolak walau JWT lama',r.status===403||r.status===401);
+const us={authorization:'Bearer '+jwt({sub:USR,role:'user'})};
+T.audit_log.length=0;
+r=await call({action:'get_backup',device_id:'DEVU0001'},us);ok('user melihat backup miliknya',r.status===200);
+r=await call({action:'get_backup',device_id:'DEVX0002'},us);ok('user TIDAK bisa melihat backup orang lain (403)',r.status===403);
+r=await call({action:'get_backup',device_id:'DEVX0002'},adm);ok('admin bisa melihat backup semua device',r.status===200);
+ok('akses admin ke backup dicatat di audit',T.audit_log.some(a=>a.action==='view_backup'&&a.target==='DEVX0002'));
+r=await call({action:'list_backups'},adm);ok('admin melihat daftar backup semua user',r.status===200&&r.body.backups.length===2&&r.body.is_staff===true);
+r=await call({action:'list_backups'},us);ok('user tidak mendapat daftar milik orang lain',r.status===200&&!r.body.is_staff&&r.body.backups.every(b=>b.device_id==='DEVU0001'));
+T.user_accounts[1].role='user';r=await sv('DEVREV01','hold',adm);ok('admin yang diturunkan langsung ditolak walau JWT lama',r.status===403||r.status===401);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

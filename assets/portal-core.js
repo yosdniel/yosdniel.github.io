@@ -7,7 +7,7 @@ const P=window.P={CAPI,VAPI,user:null,tok:'',pages:{},nav:[],cache:{},cur:'',ver
 P.mode=window.MS_MODE||'portal';
 P.homeFor=role=>/^(admin|developer)$/i.test(role||'')?'/admin':'/portal';
 const ADMIN_SHARED=['overview','assistant','profile','security','settings'];
-const AGROUP={overview:'Ringkasan',analytics:'Ringkasan',health:'Ringkasan',clients:'Pelanggan',usersearch:'Pelanggan',broadcast:'Pelanggan',promos:'Pelanggan',qris:'Keuangan',packages:'Keuangan',tickets:'Dukungan',autopilot:'Operasional',integrity:'Operasional',links:'Operasional',updater:'Operasional',devset:'Operasional',audit:'Operasional',assistant:'Akun',profile:'Akun',security:'Akun',settings:'Akun'};
+const AGROUP={overview:'Ringkasan',analytics:'Ringkasan',health:'Ringkasan',clients:'Pelanggan',adminbackups:'Pelanggan',usersearch:'Pelanggan',broadcast:'Pelanggan',promos:'Pelanggan',qris:'Keuangan',packages:'Keuangan',tickets:'Dukungan',autopilot:'Operasional',integrity:'Operasional',links:'Operasional',updater:'Operasional',devset:'Operasional',audit:'Operasional',assistant:'Akun',profile:'Akun',security:'Akun',settings:'Akun'};
 const AORDER=['Ringkasan','Pelanggan','Keuangan','Dukungan','Operasional','Akun'];
 P.canOpen=id=>{const d=P.pages[id];if(!d)return false;if(P.mode==='admin')return ADMIN_SHARED.includes(id)||!!(d.role&&d.role());return !d.role};
 P.navFor=()=>{if(P.mode==='admin'){return P.nav.filter(n=>P.canOpen(n.id)).map(n=>({...n,group:AGROUP[n.id]||'Operasional',label:n.id==='overview'?'Dashboard':n.label})).map((n,i)=>[n,i]).sort((a,b)=>AORDER.indexOf(a[0].group)-AORDER.indexOf(b[0].group)||a[1]-b[1]).map(x=>x[0])}return P.nav.filter(n=>!n.role)};

@@ -923,8 +923,9 @@ export default async function handler(req, res) {
     // 0b. REGISTER NAMA SPPG
     if (body.action === 'register_sppg') {
       const devId = normalizeDeviceId(body.device_id);
-      const nama = String(body.sppg_name || '').trim().slice(0, 120);
+      const nama = String(body.sppg_name || '').replace(/\s+/g, ' ').trim().toUpperCase();
       if (!devId || !nama) return res.status(400).json({ success: false, error: 'Device ID dan nama SPPG wajib diisi.' });
+      if (!/^SPPG [A-Z0-9 .,'\-\/()]{3,75}$/.test(nama) || !/[A-Z]{3,}/.test(nama.slice(5)) || /(.)\1{4,}/.test(nama)) return res.status(400).json({ success: false, error: 'Format nama SPPG tidak valid. Gunakan format: SPPG NAMA UNIT.' });
       if (!jwtUid) return res.status(401).json({ success: false, error: 'Sesi login tidak valid.' });
 
       if (!(await userOwnsDevice(SUPABASE_URL, SUPABASE_KEY, devId, jwtUid))) {

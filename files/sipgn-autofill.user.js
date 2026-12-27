@@ -1141,6 +1141,20 @@
     }
   }
 
+  /* Validasi & normalisasi nama SPPG: wajib, format "SPPG <NAMA UNIT>" huruf kapital */
+  function validasiNamaSPPG(raw) {
+    let v = String(raw || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!v) return { ok: false, msg: 'Nama SPPG wajib diisi.' };
+    if (!/^[A-Z0-9 .,'\-\/()]+$/.test(v)) return { ok: false, msg: 'Gunakan huruf, angka, spasi, titik, koma, tanda hubung atau tanda kurung saja.' };
+    v = v.replace(/^SPPG\b[\s.:\-]*/, '').trim();
+    if (!/[A-Z]{3,}/.test(v)) return { ok: false, msg: 'Tulis nama unit yang lengkap, mis. SPPG MEDAN KOTA.' };
+    if (/(.)\1{4,}/.test(v)) return { ok: false, msg: 'Nama SPPG tidak valid (karakter berulang).' };
+    const full = 'SPPG ' + v;
+    if (full.length < 10) return { ok: false, msg: 'Nama SPPG terlalu pendek. Contoh: SPPG MEDAN KOTA.' };
+    if (full.length > 80) return { ok: false, msg: 'Nama SPPG maksimal 80 karakter.' };
+    return { ok: true, val: full };
+  }
+
   function simpanNamaSPPG(nama) {
     secureSetGM(SPPG_NAME_KEY, nama);
     localStorage.setItem(SPPG_NAME_KEY, nama);
@@ -2461,10 +2475,11 @@
       <div class="ms-aurora-shell ms-modal-box" style="padding: 28px 24px; border-radius: 24px; width: 420px; max-width: 92vw; text-align: center;">
         <div style="width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; background: color-mix(in srgb, var(--ms-cyan) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ms-cyan) 35%, transparent); display: flex; align-items: center; justify-content: center; font-size: 26px;">🏢</div>
         <h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 800;">Registrasi Awal Unit SPPG</h3>
-        <p style="margin: 0 0 18px; font-size: 12px; color: var(--ms-text-muted); line-height: 1.5;">Masukkan nama unit SPPG Anda satu kali untuk sinkronisasi otomatis ke profil perangkat & AI Assistant.</p>
+        <p style="margin: 0 0 18px; font-size: 12px; color: var(--ms-text-muted); line-height: 1.5;">Trial gratis 24 jam aktif otomatis. Masukkan nama unit SPPG Anda satu kali (wajib) untuk sinkronisasi otomatis ke profil perangkat & AI Assistant.</p>
         <div style="text-align: left; margin-bottom: 16px;">
           <label style="display: block; font-size: 10px; font-weight: 700; color: var(--ms-text-sub); margin-bottom: 6px; text-transform: uppercase;">Nama SPPG *</label>
-          <input type="text" id="sipgn-input-nama-sppg" class="ms-input" placeholder="Contoh: SPPG MEDAN KOTA" />
+          <input type="text" id="sipgn-input-nama-sppg" class="ms-input" placeholder="Contoh: SPPG MEDAN KOTA" maxlength="80" autocomplete="off" />
+          <div style="font-size: 10px; color: var(--ms-text-muted); margin-top: 6px;">Format: <b>SPPG &lt;NAMA UNIT&gt;</b> — otomatis huruf kapital.</div>
           <div id="sipgn-sppg-error" style="color: var(--ms-rose); font-size: 11px; margin-top: 6px; display: none;">Nama SPPG wajib diisi.</div>
         </div>
         <button id="sipgn-btn-save-sppg" class="ms-btn ms-btn-aurora" style="width: 100%; padding: 12px; font-size: 13px;">🚀 Simpan & Lanjutkan</button>
@@ -2477,13 +2492,16 @@
     inputSPPG.value = dapatkanNamaSPPG();
     inputSPPG.focus();
 
-    document.getElementById('sipgn-btn-save-sppg').onclick = () => {
-      const val = inputSPPG.value.trim();
-      if (!val) { errText.style.display = 'block'; return; }
-      simpanNamaSPPG(val);
+    const simpanSPPG = () => {
+      const cek = validasiNamaSPPG(inputSPPG.value);
+      if (!cek.ok) { errText.textContent = cek.msg; errText.style.display = 'block'; inputSPPG.focus(); return; }
+      simpanNamaSPPG(cek.val);
       overlay.remove();
       if (onSelesai) onSelesai();
     };
+    inputSPPG.addEventListener('input', () => { errText.style.display = 'none'; });
+    inputSPPG.addEventListener('keydown', (e) => { if (e.key === 'Enter') simpanSPPG(); });
+    document.getElementById('sipgn-btn-save-sppg').onclick = simpanSPPG;
   }
 
   function tampilkanModalKonfirmasiModern(judulText, pesanText, onKonfirmasi) {

@@ -1,0 +1,56 @@
+/* ===== MindHUB Glass — Phase 1: design tokens + utilitas motion (light-first, Liquid Glass 2.0) =====
+   Hanya token & utilitas. Shell/komponen dipakai di Phase 2–3. Tidak ada transform/opacity-less animasi berat. */
+:root{
+ /* kanvas: alabaster hangat -> porselen dingin + mesh ambient */
+ --g-a:#f8f6f1;--g-b:#eef3f9;
+ --g-mesh:radial-gradient(60% 50% at 12% 0%,rgba(125,211,252,.30),transparent 70%),radial-gradient(50% 45% at 100% 8%,rgba(196,181,253,.26),transparent 70%),radial-gradient(55% 50% at 70% 100%,rgba(253,230,138,.22),transparent 70%);
+ --g-canvas:var(--g-mesh),linear-gradient(160deg,var(--g-a),var(--g-b));
+ /* permukaan kaca */
+ --g-surface:rgba(255,255,255,.62);--g-surface-2:rgba(255,255,255,.82);--g-blur:18px;--g-sat:1.4;
+ --g-edge:rgba(255,255,255,.75);--g-line:rgba(15,23,42,.08);
+ --g-sh:0 1px 0 rgba(255,255,255,.9) inset,0 1px 2px rgba(15,23,42,.05),0 8px 24px -8px rgba(15,23,42,.10),0 24px 48px -24px rgba(15,23,42,.10);
+ --g-sh-up:0 1px 0 rgba(255,255,255,.95) inset,0 2px 4px rgba(15,23,42,.06),0 16px 36px -10px rgba(15,23,42,.16);
+ --g-r:20px;--g-r-sm:12px;
+ /* teks (kontras di atas kaca terang >= AA) */
+ --g-ink:#0f172a;--g-body:#334155;--g-mute:#475569;--g-faint:#64748b;
+ /* semantik status: teks / latar / garis */
+ --s-wait:#92400e;--s-wait-bg:#fef3c7;--s-wait-bd:#fcd34d;
+ --s-proc:#1d4ed8;--s-proc-bg:#dbeafe;--s-proc-bd:#93c5fd;
+ --s-ok:#047857;--s-ok-bg:#d1fae5;--s-ok-bd:#6ee7b7;
+ --s-err:#b91c1c;--s-err-bg:#fee2e2;--s-err-bd:#fca5a5;
+ --s-exp:#475569;--s-exp-bg:#e2e8f0;--s-exp-bd:#cbd5e1;
+ /* gerak */
+ --m-fast:140ms;--m-base:240ms;--m-slow:420ms;--m-ease:cubic-bezier(.2,.8,.2,1);--m-spring:cubic-bezier(.34,1.56,.64,1);
+}
+:root[data-theme=dark]{--g-a:#0b0e14;--g-b:#10141c;--g-surface:rgba(22,27,37,.66);--g-surface-2:rgba(28,34,46,.86);--g-edge:rgba(255,255,255,.10);--g-line:rgba(255,255,255,.10);--g-ink:#f1f5f9;--g-body:#cbd5e1;--g-mute:#a8b3c4;--g-faint:#8b97aa;
+ --s-wait:#fcd34d;--s-wait-bg:rgba(245,158,11,.16);--s-proc:#93c5fd;--s-proc-bg:rgba(59,130,246,.18);--s-ok:#6ee7b7;--s-ok-bg:rgba(16,185,129,.16);--s-err:#fca5a5;--s-err-bg:rgba(239,68,68,.18);--s-exp:#cbd5e1;--s-exp-bg:rgba(148,163,184,.16)}
+/* permukaan */
+.g-surface,.g-surface-2{background:var(--g-surface);border:1px solid var(--g-edge);outline:1px solid var(--g-line);outline-offset:-1px;border-radius:var(--g-r);box-shadow:var(--g-sh);-webkit-backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat))}
+.g-surface-2{background:var(--g-surface-2)}
+.g-lift{transition:transform var(--m-base) var(--m-ease),box-shadow var(--m-base) var(--m-ease)}.g-lift:hover{transform:translateY(-2px);box-shadow:var(--g-sh-up)}
+.g-num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.g-surface,.g-surface-2{background:var(--g-surface-2)}}
+@media (prefers-reduced-transparency:reduce){.g-surface,.g-surface-2{background:var(--g-surface-2);-webkit-backdrop-filter:none;backdrop-filter:none}}
+/* badge status semantik */
+.g-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font:600 12px/1.4 inherit;border:1px solid var(--b);background:var(--bg);color:var(--c)}
+.g-badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.g-badge[data-s=wait]{--c:var(--s-wait);--bg:var(--s-wait-bg);--b:var(--s-wait-bd)}.g-badge[data-s=proc]{--c:var(--s-proc);--bg:var(--s-proc-bg);--b:var(--s-proc-bd)}
+.g-badge[data-s=ok]{--c:var(--s-ok);--bg:var(--s-ok-bg);--b:var(--s-ok-bd)}.g-badge[data-s=err]{--c:var(--s-err);--bg:var(--s-err-bg);--b:var(--s-err-bd)}.g-badge[data-s=exp]{--c:var(--s-exp);--bg:var(--s-exp-bg);--b:var(--s-exp-bd)}
+.g-badge[data-s=wait]:before,.g-badge[data-s=proc]:before{animation:gPulse 1.6s ease-in-out infinite}
+/* loading: progress bar atas, skeleton kaca, tombol loading tanpa layout shift */
+#ms-prog{position:fixed;left:0;top:0;height:3px;width:100%;z-index:10000;pointer-events:none;transform:scaleX(0);transform-origin:left;opacity:0;background:linear-gradient(90deg,#38bdf8,#818cf8,#c084fc);transition:transform .4s var(--m-ease),opacity .3s}
+#ms-prog.on{opacity:1}
+.g-skel{position:relative;overflow:hidden;border-radius:var(--g-r-sm);background:rgba(148,163,184,.18);min-height:14px}
+.g-skel:after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);animation:gShimmer 1.4s var(--m-ease) infinite}
+.g-skel.line{height:12px;margin:8px 0}.g-skel.card{height:96px;border-radius:var(--g-r)}.g-skel.circ{border-radius:50%}
+.btn.is-loading{position:relative;pointer-events:none;color:transparent!important}
+.btn.is-loading:after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:2px solid rgba(127,127,127,.35);border-top-color:currentColor;color:var(--g-ink);animation:gSpin .7s linear infinite}
+/* validasi & transisi */
+.g-shake{animation:gShake .45s var(--m-ease)}.g-invalid{outline:2px solid var(--s-err-bd)!important;outline-offset:1px}
+.g-enter{animation:gEnter var(--m-slow) var(--m-ease) both}.g-spring{animation:gSpring var(--m-slow) var(--m-spring) both}
+@keyframes gShimmer{to{transform:translateX(100%)}}@keyframes gSpin{to{transform:rotate(360deg)}}
+@keyframes gPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(1.5)}}
+@keyframes gShake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes gEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes gSpring{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.g-skel:after,.g-badge:before,.btn.is-loading:after{animation:none!important}.g-shake,.g-enter,.g-spring{animation:none!important}.g-lift:hover{transform:none}#ms-prog{transition:none}}

@@ -1,0 +1,55 @@
+/* ===== MindHUB Glass — Phase 2: app shell + auth (light-first; dark tetap memakai v8) ===== */
+:root:not([data-theme=dark]) body{background:var(--g-canvas) fixed!important;background-color:var(--g-a)!important;color:var(--g-ink)}
+:root:not([data-theme=dark]){
+ --cv:rgba(255,255,255,.55);--cv2:rgba(255,255,255,.7);--hl:rgba(15,23,42,.07);--hl2:rgba(15,23,42,.13);--ring:inset 0 0 0 1px rgba(15,23,42,.08);
+ --tx:var(--g-ink);--ink:var(--g-ink);--mute:var(--g-mute);--soft:var(--g-faint);--ac:#4f46e5;--acd:#3730a3;--act:rgba(79,70,229,.10);--pill:#0f172a;--pillt:#fff}
+/* ---- shell ---- */
+:root:not([data-theme=dark]) #app{max-width:1600px!important;padding:16px!important;gap:16px!important;background:none!important;border:0!important}
+:root:not([data-theme=dark]) #side{top:16px!important;height:calc(100vh - 32px)!important;width:248px!important;border:1px solid var(--g-edge)!important;outline:1px solid var(--g-line);outline-offset:-1px;border-radius:24px!important;background:var(--g-surface)!important;box-shadow:var(--g-sh)!important;-webkit-backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat))}
+:root:not([data-theme=dark]) .brand{border-bottom:0;height:64px}
+:root:not([data-theme=dark]) .nav{border-radius:12px!important;transition:background var(--m-fast),transform var(--m-fast) var(--m-ease)}
+:root:not([data-theme=dark]) .nav:hover{background:rgba(255,255,255,.7)!important;transform:translateX(2px)}
+:root:not([data-theme=dark]) .nav.on{background:var(--g-surface-2)!important;box-shadow:var(--g-sh)!important}
+:root:not([data-theme=dark]) .nav.on:after{left:-6px;top:10px;bottom:10px;width:3px;border-radius:3px;background:linear-gradient(#38bdf8,#818cf8)}
+:root:not([data-theme=dark]) .nav-g{color:var(--g-faint)!important}
+:root:not([data-theme=dark]) #top{top:16px!important;margin:0 0 16px;padding:10px 20px 0!important;border:1px solid var(--g-edge)!important;outline:1px solid var(--g-line);outline-offset:-1px;border-radius:24px!important;background:var(--g-surface)!important;box-shadow:var(--g-sh)!important;-webkit-backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur)) saturate(var(--g-sat));z-index:50}
+:root:not([data-theme=dark]) #top.sc{top:calc(16px - var(--ttl-h,0px))!important}
+:root:not([data-theme=dark]) #top .srch,:root:not([data-theme=dark]) .ibtn,:root:not([data-theme=dark]) #uchip{background:rgba(255,255,255,.7)!important;box-shadow:var(--ring)!important}
+:root:not([data-theme=dark]) #top .ttl{margin:0 -20px;padding:18px 24px 16px;border-top:1px solid var(--g-line)}
+:root:not([data-theme=dark]) #top .ttl h1{font-size:30px!important;letter-spacing:-1.2px!important}
+:root:not([data-theme=dark]) #top .ttl p{font-size:14px!important;margin-top:4px}
+:root:not([data-theme=dark]) #page{padding:8px 4px 96px!important}
+/* freshness & koneksi */
+#fresh{order:3;display:inline-flex;align-items:center;gap:7px;font:500 12px var(--fm);color:var(--g-mute);padding:0 10px;height:32px;border-radius:99px;background:rgba(255,255,255,.55);box-shadow:var(--ring);white-space:nowrap}
+#fresh i{width:7px;height:7px;border-radius:50%;background:var(--s-ok);animation:gPulse 2.4s ease-in-out infinite}
+#fresh.off i{background:var(--s-err);animation:none}#fresh.off{color:var(--s-err);cursor:pointer}
+/* ---- bento: kartu, stat, hero ---- */
+:root:not([data-theme=dark]) .card,:root:not([data-theme=dark]) .stat,:root:not([data-theme=dark]) .acd,:root:not([data-theme=dark]) .insc,:root:not([data-theme=dark]) .tblw{background:var(--g-surface)!important;border:1px solid var(--g-edge)!important;outline:1px solid var(--g-line);outline-offset:-1px;border-radius:var(--g-r)!important;box-shadow:var(--g-sh)!important;-webkit-backdrop-filter:blur(14px) saturate(var(--g-sat));backdrop-filter:blur(14px) saturate(var(--g-sat));transition:transform var(--m-base) var(--m-ease),box-shadow var(--m-base) var(--m-ease)}
+:root:not([data-theme=dark]) .card:hover,:root:not([data-theme=dark]) .stat:hover,:root:not([data-theme=dark]) .acd:hover{transform:translateY(-2px);box-shadow:var(--g-sh-up)!important}
+:root:not([data-theme=dark]) .hero{margin:0!important;color:var(--g-ink)!important;border-radius:28px!important;border:1px solid var(--g-edge)!important;box-shadow:var(--g-sh-up)!important;background:radial-gradient(70% 120% at 100% 0%,rgba(129,140,248,.30),transparent 60%),radial-gradient(60% 100% at 0% 100%,rgba(56,189,248,.28),transparent 60%),var(--g-surface-2)!important;-webkit-backdrop-filter:blur(var(--g-blur));backdrop-filter:blur(var(--g-blur))}
+:root:not([data-theme=dark]) .hero .mu{color:var(--g-mute)!important}
+:root:not([data-theme=dark]) .hero .btn{background:var(--pill)!important;color:#fff!important}
+:root:not([data-theme=dark]) .hero .btn.g{background:rgba(255,255,255,.7)!important;color:var(--g-ink)!important;box-shadow:var(--ring)!important}
+:root:not([data-theme=dark]) .hero .bar{background:rgba(15,23,42,.10)!important}:root:not([data-theme=dark]) .hero .bar i{background:linear-gradient(90deg,#38bdf8,#6366f1)!important}
+:root:not([data-theme=dark]) #page .grid>.hero{grid-column:1/-1}
+:root:not([data-theme=dark]) .stat b{font-variant-numeric:tabular-nums}
+:root:not([data-theme=dark]) .card h3{color:var(--g-faint)!important}
+:root:not([data-theme=dark]) .grid>.card:nth-child(n) h3{color:var(--g-faint)!important}
+:root:not([data-theme=dark]) .modal,:root:not([data-theme=dark]) .chat,:root:not([data-theme=dark]) #look,:root:not([data-theme=dark]) #bell{background:var(--g-surface-2)!important;-webkit-backdrop-filter:blur(22px) saturate(var(--g-sat));backdrop-filter:blur(22px) saturate(var(--g-sat));animation:gSpring var(--m-slow) var(--m-spring) both}
+:root:not([data-theme=dark]) #ov{background:rgba(15,23,42,.28)!important;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+:root:not([data-theme=dark]) .btn{background:linear-gradient(180deg,#1e293b,#0f172a)!important;transition:transform var(--m-fast) var(--m-ease),box-shadow var(--m-base)}
+:root:not([data-theme=dark]) .btn:hover{opacity:1;transform:translateY(-1px);box-shadow:0 8px 18px -8px rgba(15,23,42,.5)}
+:root:not([data-theme=dark]) .btn.g,:root:not([data-theme=dark]) .btn.d,:root:not([data-theme=dark]) .btn.ok{background:rgba(255,255,255,.7)!important}
+:root:not([data-theme=dark]) .toast{background:var(--g-surface-2)!important;color:var(--g-ink)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:var(--g-sh-up)!important;border:1px solid var(--g-edge)!important;animation:gSpring var(--m-base) var(--m-spring) both}
+:root:not([data-theme=dark]) .toast.ok{box-shadow:inset 3px 0 0 var(--s-ok),var(--g-sh-up)!important}:root:not([data-theme=dark]) .toast.er,:root:not([data-theme=dark]) .toast.err{box-shadow:inset 3px 0 0 var(--s-err),var(--g-sh-up)!important}
+/* ---- auth ---- */
+body.login-page #auth{background:none!important}
+:root:not([data-theme=dark]) body.login-page #auth .acard{background:var(--g-surface-2)!important;border:1px solid var(--g-edge)!important;outline:1px solid var(--g-line);outline-offset:-1px;border-radius:28px!important;box-shadow:var(--g-sh-up)!important;-webkit-backdrop-filter:blur(22px) saturate(var(--g-sat));backdrop-filter:blur(22px) saturate(var(--g-sat))}
+.atab:not(.hide){animation:gEnter var(--m-slow) var(--m-ease) both}
+#a-msg .note{animation:gSpring var(--m-base) var(--m-spring) both}
+.acard.g-shake{animation:gShake .45s var(--m-ease)}
+.acard.g-ok{animation:gOk .7s var(--m-ease) both}
+@keyframes gOk{50%{transform:scale(1.015);box-shadow:0 0 0 8px rgba(16,185,129,.16),var(--g-sh-up)}to{transform:scale(.98);opacity:0}}
+.in.g-invalid{box-shadow:inset 0 0 0 1px var(--s-err),0 0 0 3px rgba(239,68,68,.16)!important;outline:0!important}
+@media(max-width:860px){:root:not([data-theme=dark]) #app{padding:8px!important;gap:8px!important}:root:not([data-theme=dark]) #top{border-radius:18px!important}}
+@media (prefers-reduced-motion:reduce){#fresh i,.atab,#a-msg .note,.acard.g-shake,.acard.g-ok{animation:none!important}:root:not([data-theme=dark]) .nav:hover,:root:not([data-theme=dark]) .card:hover,:root:not([data-theme=dark]) .btn:hover{transform:none}}

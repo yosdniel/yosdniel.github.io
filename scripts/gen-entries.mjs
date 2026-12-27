@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 /* cache-busting otomatis: ?v=<hash isi file> agar browser/CDN selalu memakai JS terbaru */
 const hv = n => { try { return crypto.createHash('md5').update(fs.readFileSync(new URL(`../assets/${n}.js`, import.meta.url))).digest('hex').slice(0, 8); } catch { return '0'; } };
 const S = n => `<script src="/assets/${n}.js?v=${hv(n)}"></script>`;
-const common = ['ms-receipt', 'portal-core', 'ms-motion', 'portal-user', 'portal-help', 'portal-extra', 'portal-pro', 'portal-ai'];
+const common = ['ms-receipt', 'portal-core', 'ms-motion', 'ms-shell', 'portal-user', 'portal-help', 'portal-extra', 'portal-pro', 'portal-ai'];
 const adminOnly = ['portal-admin', 'portal-ops', 'portal-integrity', 'portal-links', 'portal-autopilot'];
 const mk = (mode, title, scripts, head, edit = x => x) => {
   let h = T.replace('{{BODYCLS}}', mode === 'login' ? 'login-page' : '').replace('{{TITLE}}', title).replace('{{HEAD}}', head).replace('{{MODE}}', mode).replace('{{SCRIPTS}}', scripts.map(S).join('\n'));
@@ -21,7 +21,7 @@ const mk = (mode, title, scripts, head, edit = x => x) => {
 const hide = '<style>#auth{display:none}</style><meta name="robots" content="noindex">';
 mk('portal', 'Portal · MindHUB', [...common, 'portal-dash'], hide);
 mk('admin', 'Admin · MindHUB', [...common, ...adminOnly, 'portal-dash'], hide);
-mk('login', 'Masuk · MindHUB', ['portal-core', 'ms-motion'], '', h => {
+mk('login', 'Masuk · MindHUB', ['portal-core', 'ms-motion', 'ms-shell'], '', h => {
   h = h.replace(/<div id="app" class="hide">[\s\S]*?\n<\/div>\n\n?(?=<script)/, '');
   return h.replace('<main id="auth">', `<main id="auth">
  <section class="ahero"><div class="brand" style="padding:0"><i>.</i><div>MindHUB<div style="font:500 11px IBM Plex Mono,monospace;color:var(--ac)">MINDSPACE STUDIO</div></div></div>

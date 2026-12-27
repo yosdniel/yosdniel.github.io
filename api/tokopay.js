@@ -3,7 +3,7 @@ import { getJwtSecret, getSupabaseAdmin } from './_lib/core.js';
 import { evaluateClient, holdBody } from './_lib/integrity.js';
 import { promoCalc } from './_lib/features.js';
 
-const API_REV = '2026-12-27-v3';
+const API_REV = '2026-12-08-v2';
 
 // In-Memory Fallback Release Data
 let globalReleaseCache = {
@@ -500,25 +500,17 @@ function parseReffId(reffId) {
   return { deviceId, paketHari };
 }
 
-/* Kredensial dibersihkan dari spasi, baris baru, dan tanda kutip yang ikut tersalin ke env Vercel. */
-function tokopayCreds() {
-  const bersih = (v) => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
-  return {
-    merchantId: bersih(process.env.TOKOPAY_MERCHANT_ID),
-    secretKey: bersih(process.env.TOKOPAY_SECRET_KEY)
-  };
-}
-
-/* Cek status resmi: GET /v1/check-order (tidak membuat order baru). */
 async function fetchTokopayStatus(merchantId, secretKey, reffId) {
-  const params = new URLSearchParams({ merchant_id: merchantId, secret: secretKey, ref_id: String(reffId) });
-  const r = await fetch(`https://api.tokopay.id/v1/check-order?${params}`, { cache: 'no-store' });
+  const signature = crypto.createHash('md5').update(`${merchantId}${secretKey}${reffId}`).digest('hex');
+  const r = await fetch(
+    `https://api.tokopay.id/v1/order/status?merchant=${merchantId}&secret=${secretKey}&reff_id=${encodeURIComponent(reffId)}&ref_id=${encodeURIComponent(reffId)}&signature=${signature}`,
+    { cache: 'no-store' }
+  );
   const data = await r.json();
-  const inner = data?.data || {};
-  const status = String(inner.status || '').toLowerCase();
-  const paid = status === 'success' || status === 'completed';
-  if (Number(data?.status) === 0) console.warn('[Tokopay check-order]', r.status, data?.error_msg);
-  return { paid, inner, raw: data, nominal: Number(inner.nominal || inner.jumlah_bayar || 0) };
+  const inner = data?.data?.data || data?.data || data;
+  const status = String(inner?.status || inner?.raw_status || data?.status || '').toLowerCase();
+  const paid = status === 'success' || status === 'paid' || status === 'completed' || data?.is_paid === true;
+  return { paid, inner, raw: data, nominal: Number(inner?.total_bayar || inner?.nominal || 0) };
 }
 
 /* ============================================================================
@@ -1313,7 +1305,8 @@ export default async function handler(req, res) {
     }
 
     // 6. TOKOPAY / PAYMENT GATEWAY ORDER & WEBHOOK
-    const { merchantId, secretKey } = tokopayCreds();
+    const merchantId = process.env.TOKOPAY_MERCHANT_ID;
+    const secretKey = process.env.TOKOPAY_SECRET_KEY;
     const isWebhookTokopay = Boolean(!body.action && (body.tr_id || (body.status && body.reff_id && !body.paket_hari)));
 
     if (isWebhookTokopay) {
@@ -1395,27 +1388,15 @@ export default async function handler(req, res) {
     }
 
     const refIdOrder = `SIPGN__${cleanDevId}__${paketHariFix}__${Date.now()}`;
-    const metodeChannel = String(body.metode || body.kode_channel || 'QRISREALTIME').trim().toUpperCase();
+    const signature = crypto.createHash('md5').update(`${merchantId}${secretKey}${refIdOrder}`).digest('hex');
+    const metodeChannel = body.metode || body.kode_channel || 'QRISREALTIME';
 
     try {
-      /* Simple order sesuai dokumentasi: merchant, secret, ref_id, nominal, metode (tanpa signature) */
-      const params = new URLSearchParams({
-        merchant: merchantId,
-        secret: secretKey,
-        ref_id: refIdOrder,
-        nominal: String(nominal),
-        metode: metodeChannel
-      });
-      const tokopayRes = await fetch(`https://api.tokopay.id/v1/order?${params}`, { cache: 'no-store' });
-      const teks = await tokopayRes.text();
-      let tokopayData;
-      try {
-        tokopayData = JSON.parse(teks);
-      } catch {
-        console.error('tokopay balasan bukan JSON', tokopayRes.status, teks.slice(0, 300));
-        const msg = `Gateway membalas HTTP ${tokopayRes.status} (bukan JSON).`;
-        return res.status(502).json({ success: false, error: msg, message: msg });
-      }
+      const tokopayRes = await fetch(
+        `https://api.tokopay.id/v1/order?merchant=${merchantId}&secret=${secretKey}&reff_id=${encodeURIComponent(refIdOrder)}&ref_id=${encodeURIComponent(refIdOrder)}&nominal=${nominal}&metode=${encodeURIComponent(metodeChannel)}&kode_channel=${encodeURIComponent(metodeChannel)}&signature=${signature}`,
+        { cache: 'no-store' }
+      );
+      const tokopayData = await tokopayRes.json();
 
       const innerData = tokopayData?.data?.data || tokopayData?.data || tokopayData;
       const qr_link = innerData?.qr_link || innerData?.qr_url || innerData?.pay_url || null;
@@ -1439,9 +1420,8 @@ export default async function handler(req, res) {
         total_bayar,
         raw: tokopayData
       });
-    } catch (e) {
-      console.error('[Create order error]:', e?.message || e);
-      return res.status(500).json({ success: false, error: 'Gagal membuat order ke Tokopay.', message: 'Gagal membuat order ke Tokopay.' });
+    } catch {
+      return res.status(500).json({ error: 'Gagal membuat order ke Tokopay.' });
     }
   }
 
@@ -1449,7 +1429,8 @@ export default async function handler(req, res) {
   // POLLING STATUS PEMBAYARAN TOKOPAY
   // ==========================================
   if (reff_id) {
-    const { merchantId, secretKey } = tokopayCreds();
+    const merchantId = process.env.TOKOPAY_MERCHANT_ID;
+    const secretKey = process.env.TOKOPAY_SECRET_KEY;
     if (!merchantId || !secretKey) return res.status(200).json({ is_paid: false, error: 'Kunci Tokopay belum diatur.' });
 
     try {

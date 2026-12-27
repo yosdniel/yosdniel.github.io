@@ -6,7 +6,10 @@
  * Jalankan: node scripts/gen-entries.mjs  (setelah mengubah template). */
 import fs from 'node:fs';
 const T = fs.readFileSync(new URL('./shell.template.html', import.meta.url), 'utf8');
-const S = n => `<script src="/assets/${n}.js"></script>`;
+import crypto from 'node:crypto';
+/* cache-busting otomatis: ?v=<hash isi file> agar browser/CDN selalu memakai JS terbaru */
+const hv = n => { try { return crypto.createHash('md5').update(fs.readFileSync(new URL(`../assets/${n}.js`, import.meta.url))).digest('hex').slice(0, 8); } catch { return '0'; } };
+const S = n => `<script src="/assets/${n}.js?v=${hv(n)}"></script>`;
 const common = ['ms-receipt', 'portal-core', 'portal-user', 'portal-help', 'portal-extra', 'portal-pro', 'portal-ai'];
 const adminOnly = ['portal-admin', 'portal-ops', 'portal-integrity', 'portal-links', 'portal-autopilot'];
 const mk = (mode, title, scripts, head, edit = x => x) => {

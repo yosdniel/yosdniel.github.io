@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="id" class="dark">
 <head>
+<script>try{if(!localStorage.getItem("ms-theme"))document.documentElement.setAttribute("data-theme","light")}catch(e){}</script>
+<link rel="stylesheet" href="/assets/ms-glass.css?v=1">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
 <title>Perpanjang Lisensi SIPGN Autofill &bull; Mindspace Studio</title>
@@ -69,6 +71,33 @@
 .fx-conf{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;z-index:10000;pointer-events:none;animation:fxFall linear forwards}
 @keyframes fxFall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
 @media(prefers-reduced-motion:reduce){.qr-scan::after,.qr-scan::before,.fx-spin,.fx-conf{animation:none!important}.fx-ring,.fx-tick{animation-duration:.01s!important}}
+
+/* ===== Glass light-first (Phase 3) — aktif pada tema terang (default) ===== */
+:root[data-theme=light] body{background:var(--g-canvas) fixed!important;background-color:var(--g-a)!important;color:var(--g-body)!important}
+:root[data-theme=light] .bg-slate-950{background:transparent!important}
+:root[data-theme=light] .text-slate-100,:root[data-theme=light] .text-slate-200,:root[data-theme=light] .text-white:not(button):not(a):not(.bg-gradient-to-r){color:var(--g-ink)!important}
+:root[data-theme=light] .text-slate-300{color:var(--g-body)!important}
+:root[data-theme=light] .text-slate-400{color:var(--g-mute)!important}
+:root[data-theme=light] .text-slate-500{color:var(--g-faint)!important}
+:root[data-theme=light] .text-emerald-400{color:var(--s-ok)!important}
+:root[data-theme=light] .text-amber-400{color:var(--s-wait)!important}
+:root[data-theme=light] .text-brand-400{color:#4338ca!important}
+:root[data-theme=light] .bg-slate-900\/90,:root[data-theme=light] .bg-slate-900\/70,:root[data-theme=light] .bg-slate-900\/60,:root[data-theme=light] .bg-slate-800\/80{background:var(--g-surface)!important;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--g-sh)!important}
+:root[data-theme=light] .border-slate-800,:root[data-theme=light] .border-slate-700,:root[data-theme=light] .border-slate-800\/80{border-color:var(--g-line)!important}
+:root[data-theme=light] .hover\:bg-slate-700:hover{background:rgba(255,255,255,.95)!important}
+:root[data-theme=light] .bg-amber-500\/10{background:var(--s-wait-bg)!important;border-color:var(--s-wait-bd)!important}
+:root[data-theme=light] .bg-emerald-500\/10,:root[data-theme=light] .bg-emerald-500\/15{background:var(--s-ok-bg)!important}
+:root[data-theme=light] .bg-brand-500\/10,:root[data-theme=light] .bg-brand-500\/15{background:rgba(79,70,229,.10)!important}
+:root[data-theme=light] #pay-fx{background:rgba(241,245,249,.55)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+:root[data-theme=light] #pay-fx .box{background:var(--g-surface-2)!important;border:1px solid var(--g-edge)!important;box-shadow:var(--g-sh-up)!important;-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+:root[data-theme=light] #pay-fx h3{color:var(--g-ink)!important}
+:root[data-theme=light] #pay-fx p{color:var(--g-mute)!important}
+/* stepper status */
+#pay-steps{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+#pay-steps .g-badge{opacity:.45;transition:opacity var(--m-base) var(--m-ease),transform var(--m-base) var(--m-spring)}
+#pay-steps .g-badge.on{opacity:1;transform:scale(1.06)}
+#pay-steps .ln{width:18px;height:2px;border-radius:2px;background:var(--g-line)}
+#polling-status-text,#countdown{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-10 selection:bg-brand-500 selection:text-white relative">
@@ -150,6 +179,7 @@
 
     <!-- STEP QRIS -->
     <div id="step-qris" class="hidden space-y-6 text-center">
+      <div id="pay-steps" aria-live="polite"><span class="g-badge on" data-s="wait" data-k="wait">Menunggu</span><i class="ln"></i><span class="g-badge" data-s="proc" data-k="proc">Diproses</span><i class="ln"></i><span class="g-badge" data-s="ok" data-k="ok">Selesai</span></div>
       <div>
         <div class="inline-block px-3 py-1 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-bold mb-3">⏳ Menunggu Pembayaran QRIS Realtime</div>
         <h2 class="font-black text-xl sm:text-2xl text-white tracking-tight">Scan QRIS untuk Memperpanjang Lisensi</h2>
@@ -1147,9 +1177,20 @@ window.payFx=function(st,o){o=o||{};
  if(st==='proc'){show('<div class="ic fx-spin"></div><h3>Pembayaran diproses</h3><p>Kami sedang memverifikasi pembayaranmu. Jangan tutup halaman ini.</p>');return}
  if(st==='ok'){show(OK+'<h3>Pembayaran berhasil</h3><p>Lisensi perangkatmu sudah diperpanjang.</p><button>Lanjut</button>',0);confetti();return}
  if(st==='fail'){show('<div class="fx-shake">'+NO+'</div><h3>Pembayaran ditolak</h3><p>'+(o.msg||'Pembayaran tidak dapat diverifikasi. Hubungi admin bila ini keliru.')+'</p><button>Mengerti</button>',0,o.cb);return}
- if(st==='exp'){show(TM+'<h3>Waktu pembayaran habis</h3><p>QRIS sudah kedaluwarsa. Buat tagihan baru untuk melanjutkan.</p><button>Buat ulang</button>',0,o.cb);return}
+ if(st==='exp'){show(TM+'<h3>Waktu pembayaran habis</h3><p>QRIS sudah kedaluwarsa. Paket dan Device ID Anda tetap tersimpan, buat QRIS baru untuk melanjutkan.</p><button>Coba lagi</button>',0,o.cb);return}
  hide()};
 window.payFxHide=hide;
+})();
+</script>
+
+<script>
+(function(){
+var K={wait:0,proc:1,ok:2},box=document.getElementById('pay-steps');
+function set(st){if(!box)return;var bs=box.querySelectorAll('.g-badge');bs.forEach(function(b){b.classList.remove('on');if(b.dataset.s==='err'||b.dataset.s==='exp'){b.dataset.s=b.dataset.k;b.textContent={wait:'Menunggu',proc:'Diproses',ok:'Selesai'}[b.dataset.k]}});
+ if(st in K){for(var i=0;i<=K[st];i++)bs[i].classList.add('on')}
+ else{var last=bs[1];last.dataset.s=st==='fail'?'err':'exp';last.textContent=st==='fail'?'Ditolak':'Kedaluwarsa';bs[0].classList.add('on');last.classList.add('on')}}
+var q=document.getElementById('step-qris');if(q)new MutationObserver(function(){if(!q.classList.contains('hidden'))set('wait')}).observe(q,{attributes:true,attributeFilter:['class']});
+var o=window.payFx;window.payFx=function(st,x){if(st==='proc')set('proc');else if(st==='ok')set('ok');else if(st==='fail'||st==='exp')set(st);return o.apply(this,arguments)};
 })();
 </script>
 </body>

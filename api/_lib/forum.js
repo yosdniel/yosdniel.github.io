@@ -1,0 +1,528 @@
+/**
+ * Forum MindHUB (gaya Flarum). Akun = akun MindHUB. Migrasi: 20261229_forum.sql
+ * Izin: developer = semua; admin & grup "moderator" = moderasi; semua anggota = grup "member".
+ */
+import { ApiError, cleanStr, authenticate } from './core.js';
+import { getSetting, setSetting, auditLog } from './features.js';
+
+const ok = body => ({ status: 200, body: { success: true, ...body } });
+const migErr = () => new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261229_forum.sql di Supabase.');
+const PAGE = 20, POSTS_PER = 20;
+export const ALL_PERMS = {
+  'discussion.start': 'Memulai diskusi', 'discussion.reply': 'Membalas diskusi', 'post.like': 'Menyukai post', 'post.react': 'Memberi reaksi',
+  'post.edit_own': 'Mengedit/menghapus post sendiri', 'post.flag': 'Melaporkan post', 'poll.vote': 'Memberi suara polling',
+  'discussion.moderate': 'Moderasi diskusi (sticky, kunci, sembunyikan, pindah tag)', 'post.approve': 'Menyetujui post', 'flag.view': 'Melihat & menangani laporan',
+  'user.suspend': 'Menangguhkan (suspend) pengguna', 'discussion.skip_approval': 'Posting tanpa persetujuan'
+};
+export const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
+const DEFAULTS = { title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0 };
+const settings = async sb => ({ ...DEFAULTS, ...(await getSetting(sb, 'forum_settings', {}) || {}) });
+const roleOf = u => String(u?.role || 'user').toLowerCase();
+const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
+const slugify = t => String(t).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'diskusi';
+const dbErr = e => { if (!e) return null; const m = String(e.message || ''); return /does not exist|relation|forum_/.test(m) && /relation|does not exist|schema cache/i.test(m) ? migErr() : new ApiError(500, 'DB_ERROR', 'Kesalahan database forum.'); };
+const must = r => { if (r.error) throw dbErr(r.error); return r.data; };
+
+async function optUser(req, body, sb) {
+  const h = String(req.headers?.authorization || '');
+  if (!h.startsWith('Bearer ') && !body?.token) return null;
+  try { const a = await authenticate(req, body, sb); const { data } = await sb.from('user_accounts').select('*').eq('id', a.sub).maybeSingle(); return data || null; } catch { return null; }
+}
+async function reqUser(req, body, sb) {
+  const u = await optUser(req, body, sb);
+  if (!u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk dengan akun MindHUB untuk melakukan ini.');
+  return u;
+}
+async function stateOf(sb, uid) { const { data } = await sb.from('forum_user_state').select('*').eq('user_id', String(uid)).maybeSingle(); return data || null; }
+const suspendedNow = st => st?.suspended_until && new Date(st.suspended_until) > new Date();
+async function permsOf(sb, u) {
+  if (!u) return new Set();
+  if (roleOf(u) === 'developer') return new Set(['*']);
+  const ids = ['member'];
+  if (roleOf(u) === 'admin') ids.push('moderator');
+  const { data: ug } = await sb.from('forum_user_groups').select('group_id').eq('user_id', String(u.id));
+  (ug || []).forEach(x => ids.push(x.group_id));
+  const { data: gs } = await sb.from('forum_groups').select('id,perms').in('id', [...new Set(ids)]);
+  const set = new Set();
+  (gs || []).forEach(g => (g.perms || []).forEach(p => set.add(p)));
+  if (!(gs || []).length) ['discussion.start', 'discussion.reply', 'post.like', 'post.react', 'post.edit_own', 'post.flag', 'poll.vote'].forEach(p => set.add(p));
+  return set;
+}
+const can = (perms, p) => perms.has('*') || perms.has(p);
+const isMod = perms => can(perms, 'discussion.moderate');
+async function need(req, body, sb, perm, { write = true } = {}) {
+  const u = await reqUser(req, body, sb);
+  const perms = await permsOf(sb, u);
+  if (perm && !can(perms, perm)) throw new ApiError(403, 'FORBIDDEN', 'Anda tidak punya izin untuk tindakan ini.');
+  if (write) { const st = await stateOf(sb, u.id); if (suspendedNow(st)) throw new ApiError(403, 'SUSPENDED', `Akun Anda ditangguhkan di forum sampai ${new Date(st.suspended_until).toLocaleDateString('id-ID')}.${st.suspend_reason ? ' Alasan: ' + st.suspend_reason : ''}`); }
+  return { u, perms };
+}
+async function userMap(sb, names, { avatars = false } = {}) {
+  const list = [...new Set(names.filter(Boolean))];
+  if (!list.length) return {};
+  const cols = 'id,username,role,verified,created_at' + (avatars ? ',avatar_url' : '');
+  const { data } = await sb.from('user_accounts').select(cols).in('username', list);
+  const rows = data || [];
+  const { data: ug } = await sb.from('forum_user_groups').select('user_id,group_id').in('user_id', rows.map(r => String(r.id)));
+  const { data: gs } = await sb.from('forum_groups').select('id,name,color,icon');
+  const gm = new Map((gs || []).map(g => [g.id, g]));
+  const out = {};
+  rows.forEach(r => {
+    const groups = (ug || []).filter(x => String(x.user_id) === String(r.id)).map(x => gm.get(x.group_id)).filter(Boolean).map(g => ({ id: g.id, name: g.name, color: g.color, icon: g.icon }));
+    if (r.role === 'developer') groups.unshift({ id: 'developer', name: 'Developer', color: '#dc2626', icon: '⚙️' });
+    else if (r.role === 'admin') groups.unshift({ id: 'admin', name: 'Admin', color: '#6366f1', icon: '🛡️' });
+    out[r.username] = { username: r.username, role: r.role, verified: !!r.verified, joined: r.created_at, groups, ...(avatars ? { avatar: r.avatar_url || null } : {}) };
+  });
+  return out;
+}
+async function notify(sb, rows) {
+  const list = rows.filter(r => r && r.user_id);
+  if (list.length) await sb.from('forum_notifications').insert(list);
+}
+const mentionsOf = text => [...new Set((String(text).match(/(?:^|[^\w@])@([A-Za-z0-9_.-]{3,30})/g) || []).map(m => m.replace(/^[^@]*@/, '').toLowerCase()))].slice(0, 10);
+async function resolveMentions(sb, text) {
+  const names = mentionsOf(text);
+  if (!names.length) return [];
+  const { data } = await sb.from('user_accounts').select('id,username').in('username', names);
+  const got = new Map((data || []).map(r => [r.username.toLowerCase(), r]));
+  const { data: all } = await sb.from('user_accounts').select('id,username');
+  (all || []).forEach(r => { if (names.includes(String(r.username).toLowerCase())) got.set(String(r.username).toLowerCase(), r); });
+  return [...got.values()];
+}
+const cleanContent = (c, min = 1) => {
+  const t = String(c ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+  if (t.length < min) throw new ApiError(400, 'VALIDATION', 'Isi tidak boleh kosong.');
+  if (t.length > 20000) throw new ApiError(400, 'VALIDATION', 'Isi terlalu panjang (maks 20.000 karakter).');
+  return t;
+};
+async function cooldown(sb, u, perms, set) {
+  if (can(perms, 'discussion.skip_approval') || isMod(perms) || !set.post_cooldown_sec) return;
+  const { data } = await sb.from('forum_posts').select('created_at').eq('user_id', String(u.id)).order('created_at', { ascending: false }).limit(1);
+  if (data?.[0] && Date.now() - Date.parse(data[0].created_at) < set.post_cooldown_sec * 1000) throw new ApiError(429, 'RATE_LIMIT', `Tunggu ${set.post_cooldown_sec} detik sebelum posting lagi.`);
+}
+async function needsApproval(sb, u, perms, set) {
+  if (!set.approve_first_posts || isMod(perms) || can(perms, 'discussion.skip_approval')) return false;
+  const { data } = await sb.from('forum_posts').select('id').eq('user_id', String(u.id)).eq('is_approved', true).limit(set.approve_first_posts);
+  return (data || []).length < set.approve_first_posts;
+}
+async function recount(sb, id) {
+  const { data } = await sb.from('forum_posts').select('number,username,created_at').eq('discussion_id', id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: true });
+  const rows = data || [];
+  const last = rows[rows.length - 1];
+  await sb.from('forum_discussions').update({ comment_count: Math.max(0, rows.length - 1), ...(last ? { last_post_at: last.created_at, last_username: last.username } : {}) }).eq('id', id);
+}
+const discView = (d, mod) => ({
+  id: d.id, title: d.title, slug: d.slug, tags: d.tag_ids || [], user: d.username, created_at: d.created_at, last_post_at: d.last_post_at, last_user: d.last_username,
+  replies: d.comment_count, views: d.view_count, sticky: d.is_sticky, locked: d.is_locked, hidden: d.is_hidden, approved: d.is_approved, has_poll: !!d.poll
+});
+async function tagsAll(sb) { const { data } = await sb.from('forum_tags').select('*').order('position', { ascending: true }); return data || []; }
+const canSeeTags = (tags, perms) => new Set(tags.filter(t => !t.restricted || isMod(perms)).map(t => t.id));
+
+/* ---------------- PUBLIK ---------------- */
+export async function home(req, body, sb) {
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const set = await settings(sb);
+  if (set.view_requires_login && !u) return ok({ settings: pubSet(set), requires_login: true, tags: [], me: null });
+  const tags = await tagsAll(sb);
+  const vis = tags.filter(t => !t.restricted || isMod(perms));
+  const counts = await Promise.all(vis.map(t => sb.from('forum_discussions').select('id', { count: 'exact', head: true }).contains('tag_ids', [t.id]).eq('is_hidden', false).eq('is_approved', true)));
+  const [d, p, m] = await Promise.all([
+    sb.from('forum_discussions').select('id', { count: 'exact', head: true }).eq('is_hidden', false).eq('is_approved', true),
+    sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('is_hidden', false).eq('is_approved', true),
+    sb.from('user_accounts').select('id', { count: 'exact', head: true })
+  ]);
+  if (d.error) throw dbErr(d.error);
+  let me = null;
+  if (u) {
+    const st = await stateOf(sb, u.id);
+    const { count } = await sb.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('user_id', String(u.id)).eq('is_read', false);
+    let flags = 0; if (can(perms, 'flag.view')) { const r = await sb.from('forum_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'); flags = r.count || 0; }
+    me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, bio: st?.bio || '' };
+  }
+  return ok({ settings: pubSet(set), tags: vis.map((t, i) => ({ id: t.id, name: t.name, description: t.description, color: t.color, icon: t.icon, parent: t.parent, restricted: t.restricted, position: t.position, count: counts[i].count || 0 })), stats: { discussions: d.count || 0, posts: p.count || 0, members: m.count || 0 }, me, emoji: EMOJI, perms_catalog: ALL_PERMS });
+}
+const pubSet = s => ({ title: s.title, description: s.description, welcome_title: s.welcome_title, welcome_text: s.welcome_text, reactions: s.reactions, polls: s.polls, view_requires_login: s.view_requires_login });
+
+export async function list(req, body, sb) {
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const set = await settings(sb);
+  if (set.view_requires_login && !u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat forum.');
+  const mod = isMod(perms), page = Math.max(1, +body.page || 1), tag = cleanStr(body.tag, 40), sort = ['latest', 'top', 'newest', 'oldest'].includes(body.sort) ? body.sort : 'latest', filter = cleanStr(body.filter, 20);
+  const tags = await tagsAll(sb), visible = canSeeTags(tags, perms);
+  let q = sb.from('forum_discussions').select('*');
+  if (filter === 'hidden' && mod) q = q.eq('is_hidden', true); else if (filter === 'pending' && mod) q = q.eq('is_approved', false); else q = q.eq('is_hidden', false);
+  if (!(filter === 'pending' && mod)) { if (!mod) q = u ? q.or(`is_approved.eq.true,user_id.eq.${String(u.id).replace(/[^\w-]/g, '')}`) : q.eq('is_approved', true); else if (filter !== 'hidden') q = q.eq('is_approved', true); }
+  if (tag) { if (!visible.has(tag)) return ok({ discussions: [], users: {}, page, more: false }); q = q.contains('tag_ids', [tag]); }
+  if (filter === 'mine' && u) q = q.eq('user_id', String(u.id));
+  let followIds = null;
+  if (filter === 'following') { if (!u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat diskusi yang Anda ikuti.'); const { data } = await sb.from('forum_follows').select('discussion_id').eq('user_id', String(u.id)).eq('state', 'follow'); followIds = (data || []).map(x => x.discussion_id); if (!followIds.length) return ok({ discussions: [], users: {}, page, more: false }); q = q.in('id', followIds); }
+  const col = sort === 'top' ? 'comment_count' : sort === 'latest' ? 'last_post_at' : 'created_at';
+  q = q.order('is_sticky', { ascending: false }).order(col, { ascending: sort === 'oldest' }).range((page - 1) * PAGE, page * PAGE);
+  const rows = must(await q);
+  const more = rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));
+  let fmap = new Map();
+  if (u && ds.length) { const { data } = await sb.from('forum_follows').select('discussion_id,state,last_read').eq('user_id', String(u.id)).in('discussion_id', ds.map(d => d.id)); fmap = new Map((data || []).map(x => [x.discussion_id, x])); }
+  const out = ds.filter(d => (fmap.get(d.id)?.state) !== 'ignore' || filter === 'following').map(d => { const f = fmap.get(d.id); return { ...discView(d, mod), me: f ? { state: f.state, last_read: f.last_read, unread: Math.max(0, d.comment_count + 1 - f.last_read) } : u ? { state: 'none', last_read: 0, unread: d.comment_count + 1 } : null }; });
+  return ok({ discussions: out, users: await userMap(sb, out.flatMap(d => [d.user, d.last_user])), page, more });
+}
+
+export async function get(req, body, sb) {
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const set = await settings(sb); const mod = isMod(perms);
+  if (set.view_requires_login && !u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat forum.');
+  const id = Number(body.id); if (!id) throw new ApiError(400, 'VALIDATION', 'ID diskusi tidak valid.');
+  const { data: d } = await sb.from('forum_discussions').select('*').eq('id', id).maybeSingle();
+  if (!d || (d.is_hidden && !mod) || (!d.is_approved && !mod && String(d.user_id) !== String(u?.id))) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  const tags = await tagsAll(sb);
+  if ((d.tag_ids || []).some(t => tags.find(x => x.id === t)?.restricted) && !mod) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  let q = sb.from('forum_posts').select('*').eq('discussion_id', id).order('number', { ascending: true });
+  const all = must(await sb.from('forum_posts').select('number,is_approved,user_id').eq('discussion_id', id).order('number', { ascending: true }));
+  const vis = all.filter(p => p.is_approved || mod || String(p.user_id) === String(u?.id));
+  const total = vis.length, near = Math.max(0, +body.near || 0);
+  let page = Math.max(1, +body.page || 1);
+  if (near) { const idx = vis.findIndex(p => p.number >= near); page = Math.floor((idx < 0 ? total - 1 : idx) / POSTS_PER) + 1; }
+  const nums = vis.slice((page - 1) * POSTS_PER, page * POSTS_PER).map(p => p.number);
+  const posts = nums.length ? must(await sb.from('forum_posts').select('*').eq('discussion_id', id).in('number', nums).order('number', { ascending: true })) : [];
+  const pids = posts.map(p => p.id);
+  const [lk, rc, fl] = await Promise.all([
+    pids.length ? sb.from('forum_likes').select('post_id,user_id').in('post_id', pids) : { data: [] },
+    pids.length ? sb.from('forum_reactions').select('post_id,user_id,emoji').in('post_id', pids) : { data: [] },
+    mod && pids.length ? sb.from('forum_flags').select('id,post_id,reason,detail,reporter,created_at').eq('status', 'open').in('post_id', pids) : { data: [] }
+  ]);
+  const likes = lk.data || [], reacts = rc.data || [], flags = fl.data || [];
+  const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by)], { avatars: true });
+  const likerNames = {};
+  if (likes.length) { const { data: us } = await sb.from('user_accounts').select('id,username').in('id', [...new Set(likes.map(l => l.user_id))]); const m = new Map((us || []).map(x => [String(x.id), x.username])); likes.forEach(l => { (likerNames[l.post_id] ||= []).push(m.get(String(l.user_id))); }); }
+  const outPosts = posts.map(p => {
+    const hid = p.is_hidden, canSee = !hid || mod, mine = u && String(p.user_id) === String(u.id);
+    const rx = {}; reacts.filter(r => r.post_id === p.id).forEach(r => { rx[r.emoji] = (rx[r.emoji] || 0) + 1; });
+    return { id: p.id, number: p.number, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
+      likes: likes.filter(l => l.post_id === p.id).length, liked: !!u && likes.some(l => l.post_id === p.id && String(l.user_id) === String(u.id)), likers: (likerNames[p.id] || []).filter(Boolean).slice(0, 6),
+      reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
+  });
+  let poll = null;
+  if (d.poll) { const { data: vs } = await sb.from('forum_poll_votes').select('option_id,user_id').eq('discussion_id', id); const votes = vs || []; poll = { ...d.poll, votes: Object.fromEntries((d.poll.options || []).map(o => [o.id, votes.filter(v => v.option_id === o.id).length])), voters: new Set(votes.map(v => v.user_id)).size, mine: u ? votes.filter(v => String(v.user_id) === String(u.id)).map(v => v.option_id) : [], closed: !!d.poll.ends && Date.parse(d.poll.ends) < Date.now() }; }
+  let me = null;
+  if (u) {
+    const { data: f } = await sb.from('forum_follows').select('state,last_read').eq('user_id', String(u.id)).eq('discussion_id', id).maybeSingle();
+    me = { state: f?.state || 'none', last_read: f?.last_read || 0 };
+    const maxn = nums[nums.length - 1] || 0;
+    if (maxn > (f?.last_read || 0)) await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: id, state: f?.state || 'none', last_read: maxn }, { onConflict: 'user_id,discussion_id' });
+  }
+  sb.from('forum_discussions').update({ view_count: (d.view_count || 0) + 1 }).eq('id', id).then(() => {}, () => {});
+  return ok({ discussion: { ...discView(d, mod), user_id: undefined }, posts: outPosts, poll, users, me, page, pages: Math.max(1, Math.ceil(total / POSTS_PER)), total, numbers: vis.map(p => p.number), tags: tags.filter(t => (d.tag_ids || []).includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon })), locked_for_me: d.is_locked && !mod });
+}
+
+export async function search(req, body, sb) {
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const mod = isMod(perms);
+  const qs = cleanStr(body.q, 80).replace(/[%_,()*\\]/g, ' ').trim();
+  if (qs.length < 2) throw new ApiError(400, 'VALIDATION', 'Kata kunci minimal 2 karakter.');
+  const [t, p] = await Promise.all([
+    sb.from('forum_discussions').select('*').ilike('title', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('last_post_at', { ascending: false }).limit(15),
+    sb.from('forum_posts').select('id,discussion_id,number,username,content,created_at').ilike('content', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(20)
+  ]);
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
+  const dis = (t.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)));
+  const pd = new Map(); const ids = [...new Set((p.data || []).map(x => x.discussion_id))];
+  if (ids.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', ids); (data || []).forEach(d => pd.set(d.id, d)); }
+  const posts = (p.data || []).filter(x => { const d = pd.get(x.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(y => vis.has(y) || !tags.find(z => z.id === y)); }).map(x => {
+    const i = x.content.toLowerCase().indexOf(qs.toLowerCase()); const s = Math.max(0, i - 60);
+    return { id: x.id, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
+  });
+  return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, dis.map(d => d.username)) });
+}
+
+export async function userProfile(req, body, sb) {
+  const me = await optUser(req, body, sb); const perms = await permsOf(sb, me); const mod = isMod(perms);
+  const name = cleanStr(body.username, 40);
+  const { data: u } = await sb.from('user_accounts').select('id,username,role,verified,created_at,avatar_url').ilike('username', name).maybeSingle();
+  if (!u) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
+  const uid = String(u.id), st = await stateOf(sb, uid);
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
+  const [dc, pc, pr, dr, bd] = await Promise.all([
+    sb.from('forum_discussions').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true),
+    sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true),
+    sb.from('forum_posts').select('id,discussion_id,number,content,created_at').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(15),
+    sb.from('forum_discussions').select('*').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(10),
+    sb.from('user_badges').select('badge_id,revoked').eq('user_id', uid)
+  ]);
+  const myPosts = pr.data || []; const dmap = new Map();
+  if (myPosts.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', [...new Set(myPosts.map(p => p.discussion_id))]); (data || []).forEach(d => dmap.set(d.id, d)); }
+  const pids = (await sb.from('forum_posts').select('id').eq('user_id', uid).limit(500)).data || [];
+  let likesRecv = 0; if (pids.length) likesRecv = (await sb.from('forum_likes').select('post_id', { count: 'exact', head: true }).in('post_id', pids.map(p => p.id))).count || 0;
+  const um = await userMap(sb, [u.username], { avatars: true });
+  return ok({ user: { ...um[u.username], bio: st?.bio || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+    posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
+    discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
+}
+
+export async function members(req, body, sb) {
+  const page = Math.max(1, +body.page || 1), qs = cleanStr(body.q, 40).replace(/[%_,()*\\]/g, ' ').trim();
+  let q = sb.from('user_accounts').select('id,username,role,verified,created_at');
+  if (qs) q = q.ilike('username', `%${qs}%`);
+  const sort = body.sort === 'name' ? ['username', true] : body.sort === 'oldest' ? ['created_at', true] : ['created_at', false];
+  const rows = must(await q.order(sort[0], { ascending: sort[1] }).range((page - 1) * 40, page * 40));
+  const um = await userMap(sb, rows.slice(0, 40).map(r => r.username));
+  return ok({ members: rows.slice(0, 40).map(r => um[r.username] || { username: r.username, role: r.role, verified: !!r.verified, joined: r.created_at, groups: [] }), page, more: rows.length > 40 });
+}
+
+/* ---------------- ANGGOTA ---------------- */
+export async function create(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, 'discussion.start'); const set = await settings(sb);
+  const title = cleanStr(body.title, 140).replace(/\s+/g, ' ');
+  if (title.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.');
+  const content = cleanContent(body.content, 3);
+  const tags = await tagsAll(sb);
+  const ids = [...new Set((Array.isArray(body.tags) ? body.tags : []).map(t => cleanStr(t, 40)))].slice(0, 3);
+  if (!ids.length) throw new ApiError(400, 'VALIDATION', 'Pilih minimal satu tag.');
+  for (const t of ids) { const tg = tags.find(x => x.id === t); if (!tg) throw new ApiError(400, 'VALIDATION', 'Tag tidak dikenal.'); if (tg.restricted && !isMod(perms)) throw new ApiError(403, 'FORBIDDEN', `Tag "${tg.name}" khusus staf.`); }
+  await cooldown(sb, u, perms, set);
+  let poll = null;
+  if (body.poll && set.polls) {
+    const opts = (Array.isArray(body.poll.options) ? body.poll.options : []).map(o => cleanStr(o, 80)).filter(Boolean).slice(0, 10);
+    const qn = cleanStr(body.poll.question, 140);
+    if (qn.length < 3 || opts.length < 2) throw new ApiError(400, 'VALIDATION', 'Polling butuh pertanyaan dan minimal 2 opsi.');
+    const ends = body.poll.ends ? new Date(body.poll.ends) : null;
+    poll = { question: qn, multi: !!body.poll.multi, options: opts.map((t, i) => ({ id: 'o' + (i + 1), text: t })), ends: ends && !isNaN(ends) ? ends.toISOString() : null };
+  }
+  const approved = !(await needsApproval(sb, u, perms, set));
+  const now = new Date().toISOString();
+  const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: ids, user_id: String(u.id), username: u.username, created_at: now, last_post_at: now, last_username: u.username, comment_count: 0, is_approved: approved, poll }).select('*').single());
+  const men = await resolveMentions(sb, content);
+  must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: men.map(m => m.username) }));
+  await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: d.id, state: 'follow', last_read: 1 }, { onConflict: 'user_id,discussion_id' });
+  if (approved) await notify(sb, men.filter(m => String(m.id) !== String(u.id)).map(m => ({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: d.id, post_number: 1, title: d.title })));
+  return ok({ id: d.id, slug: d.slug, approved });
+}
+
+export async function reply(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, 'discussion.reply'); const set = await settings(sb);
+  const did = Number(body.discussion_id); const content = cleanContent(body.content);
+  const { data: d } = await sb.from('forum_discussions').select('*').eq('id', did).maybeSingle();
+  if (!d || d.is_hidden) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  if (d.is_locked && !isMod(perms)) throw new ApiError(403, 'LOCKED', 'Diskusi ini dikunci.');
+  await cooldown(sb, u, perms, set);
+  const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', did).order('number', { ascending: false }).limit(1);
+  const number = (mx?.[0]?.number || 0) + 1; const approved = !(await needsApproval(sb, u, perms, set)); const now = new Date().toISOString();
+  const men = await resolveMentions(sb, content);
+  const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: men.map(m => m.username) }).select('id,number').single());
+  if (approved) {
+    await recount(sb, did);
+    const { data: fol } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'follow');
+    const notified = new Set();
+    const rows = [];
+    men.forEach(m => { if (String(m.id) !== String(u.id)) { notified.add(String(m.id)); rows.push({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: did, post_id: p.id, post_number: number, title: d.title }); } });
+    [...(fol || []).map(f => f.user_id), String(d.user_id)].forEach(uid => { if (String(uid) !== String(u.id) && !notified.has(String(uid))) { notified.add(String(uid)); rows.push({ user_id: String(uid), type: 'reply', from_user: u.username, discussion_id: did, post_id: p.id, post_number: number, title: d.title }); } });
+    const { data: ign } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'ignore');
+    const ignSet = new Set((ign || []).map(x => String(x.user_id)));
+    await notify(sb, rows.filter(r => !ignSet.has(r.user_id)));
+  }
+  const { data: f } = await sb.from('forum_follows').select('state').eq('user_id', String(u.id)).eq('discussion_id', did).maybeSingle();
+  await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: did, state: f?.state && f.state !== 'none' ? f.state : 'follow', last_read: number }, { onConflict: 'user_id,discussion_id' });
+  return ok({ post_id: p.id, number, approved });
+}
+
+async function postFor(sb, id) { const { data } = await sb.from('forum_posts').select('*').eq('id', Number(id)).maybeSingle(); if (!data) throw new ApiError(404, 'NOT_FOUND', 'Post tidak ditemukan.'); return data; }
+export async function editPost(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, null); const set = await settings(sb); const p = await postFor(sb, body.post_id);
+  const own = String(p.user_id) === String(u.id);
+  if (!(isMod(perms) || (own && can(perms, 'post.edit_own')))) throw new ApiError(403, 'FORBIDDEN', 'Anda tidak bisa mengedit post ini.');
+  if (own && !isMod(perms) && set.edit_window_min && Date.now() - Date.parse(p.created_at) > set.edit_window_min * 60000) throw new ApiError(403, 'EXPIRED', `Batas waktu edit ${set.edit_window_min} menit sudah lewat.`);
+  const content = cleanContent(body.content);
+  must(await sb.from('forum_posts').update({ content, edited_at: new Date().toISOString(), edited_by: u.username }).eq('id', p.id));
+  return ok({ id: p.id });
+}
+export async function hidePost(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, null); const p = await postFor(sb, body.post_id); const hide = body.hidden !== false;
+  const own = String(p.user_id) === String(u.id);
+  if (!(isMod(perms) || (own && can(perms, 'post.edit_own') && hide))) throw new ApiError(403, 'FORBIDDEN', 'Anda tidak bisa mengubah post ini.');
+  if (p.number === 1) throw new ApiError(400, 'VALIDATION', 'Post pertama tidak dapat disembunyikan; sembunyikan diskusinya.');
+  must(await sb.from('forum_posts').update({ is_hidden: hide, hidden_by: hide ? u.username : null }).eq('id', p.id));
+  await recount(sb, p.discussion_id);
+  return ok({ id: p.id, hidden: hide });
+}
+export async function like(req, body, sb) {
+  const { u } = await need(req, body, sb, 'post.like'); const p = await postFor(sb, body.post_id); const on = body.on !== false;
+  if (on) {
+    const { error } = await sb.from('forum_likes').upsert({ post_id: p.id, user_id: String(u.id) }, { onConflict: 'post_id,user_id' }); if (error) throw dbErr(error);
+    if (String(p.user_id) !== String(u.id)) { const { data: ex } = await sb.from('forum_notifications').select('id').eq('user_id', String(p.user_id)).eq('type', 'like').eq('post_id', p.id).eq('from_user', u.username).limit(1); if (!ex?.length) { const { data: d } = await sb.from('forum_discussions').select('title').eq('id', p.discussion_id).maybeSingle(); await notify(sb, [{ user_id: String(p.user_id), type: 'like', from_user: u.username, discussion_id: p.discussion_id, post_id: p.id, post_number: p.number, title: d?.title }]); } }
+  } else await sb.from('forum_likes').delete().eq('post_id', p.id).eq('user_id', String(u.id));
+  return ok({ id: p.id, liked: on });
+}
+export async function react(req, body, sb) {
+  const { u } = await need(req, body, sb, 'post.react'); const set = await settings(sb); if (!set.reactions) throw new ApiError(403, 'DISABLED', 'Reaksi dinonaktifkan.');
+  const p = await postFor(sb, body.post_id); const e = body.emoji;
+  if (!e) await sb.from('forum_reactions').delete().eq('post_id', p.id).eq('user_id', String(u.id));
+  else { if (!EMOJI.includes(e)) throw new ApiError(400, 'VALIDATION', 'Reaksi tidak tersedia.'); must(await sb.from('forum_reactions').upsert({ post_id: p.id, user_id: String(u.id), emoji: e }, { onConflict: 'post_id,user_id' })); }
+  return ok({ id: p.id, emoji: e || null });
+}
+export async function follow(req, body, sb) {
+  const { u } = await need(req, body, sb, null, { write: false }); const st = ['follow', 'ignore', 'none'].includes(body.state) ? body.state : 'none';
+  const did = Number(body.discussion_id); const { data: f } = await sb.from('forum_follows').select('last_read').eq('user_id', String(u.id)).eq('discussion_id', did).maybeSingle();
+  must(await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: did, state: st, last_read: f?.last_read || 0 }, { onConflict: 'user_id,discussion_id' }));
+  return ok({ state: st });
+}
+export async function markAllRead(req, body, sb) {
+  const { u } = await need(req, body, sb, null, { write: false });
+  const { data } = await sb.from('forum_discussions').select('id,comment_count').eq('is_hidden', false).eq('is_approved', true).order('last_post_at', { ascending: false }).limit(200);
+  const { data: fs } = await sb.from('forum_follows').select('discussion_id,state').eq('user_id', String(u.id));
+  const sm = new Map((fs || []).map(f => [f.discussion_id, f.state]));
+  if ((data || []).length) must(await sb.from('forum_follows').upsert(data.map(d => ({ user_id: String(u.id), discussion_id: d.id, state: sm.get(d.id) || 'none', last_read: d.comment_count + 1 })), { onConflict: 'user_id,discussion_id' }));
+  return ok({});
+}
+export async function vote(req, body, sb) {
+  const { u } = await need(req, body, sb, 'poll.vote'); const did = Number(body.discussion_id);
+  const { data: d } = await sb.from('forum_discussions').select('poll,is_locked,is_hidden').eq('id', did).maybeSingle();
+  if (!d?.poll || d.is_hidden) throw new ApiError(404, 'NOT_FOUND', 'Polling tidak ditemukan.');
+  if (d.poll.ends && Date.parse(d.poll.ends) < Date.now()) throw new ApiError(400, 'CLOSED', 'Polling sudah ditutup.');
+  const valid = new Set((d.poll.options || []).map(o => o.id)); let ids = [...new Set((Array.isArray(body.option_ids) ? body.option_ids : []).map(String))].filter(x => valid.has(x));
+  if (!d.poll.multi) ids = ids.slice(0, 1);
+  await sb.from('forum_poll_votes').delete().eq('discussion_id', did).eq('user_id', String(u.id));
+  if (ids.length) must(await sb.from('forum_poll_votes').insert(ids.map(o => ({ discussion_id: did, user_id: String(u.id), option_id: o }))));
+  return ok({ mine: ids });
+}
+export async function flag(req, body, sb) {
+  const { u } = await need(req, body, sb, 'post.flag'); const p = await postFor(sb, body.post_id);
+  const reason = ['spam', 'tidak-pantas', 'menyinggung', 'lainnya'].includes(body.reason) ? body.reason : 'lainnya';
+  const { data: ex } = await sb.from('forum_flags').select('id').eq('post_id', p.id).eq('reporter', u.username).eq('status', 'open').limit(1);
+  if (ex?.length) throw new ApiError(409, 'DUPLICATE', 'Anda sudah melaporkan post ini.');
+  must(await sb.from('forum_flags').insert({ post_id: p.id, reporter: u.username, reason, detail: cleanStr(body.detail, 300) || null }));
+  return ok({});
+}
+export async function notifs(req, body, sb) {
+  const { u } = await need(req, body, sb, null, { write: false });
+  const { data } = await sb.from('forum_notifications').select('*').eq('user_id', String(u.id)).order('created_at', { ascending: false }).limit(40);
+  return ok({ notifications: (data || []).map(n => ({ id: n.id, type: n.type, from: n.from_user, discussion_id: n.discussion_id, post_number: n.post_number, title: n.title, read: n.is_read, created_at: n.created_at })), unread: (data || []).filter(n => !n.is_read).length });
+}
+export async function notifRead(req, body, sb) {
+  const { u } = await need(req, body, sb, null, { write: false });
+  let q = sb.from('forum_notifications').update({ is_read: true }).eq('user_id', String(u.id)); if (body.id) q = q.eq('id', Number(body.id));
+  await q; return ok({});
+}
+export async function profileSet(req, body, sb) {
+  const { u } = await need(req, body, sb, null);
+  must(await sb.from('forum_user_state').upsert({ user_id: String(u.id), bio: cleanStr(body.bio, 300), updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+  return ok({});
+}
+
+/* ---------------- MODERASI ---------------- */
+export async function mod(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, 'discussion.moderate'); const did = Number(body.discussion_id);
+  const { data: d } = await sb.from('forum_discussions').select('*').eq('id', did).maybeSingle(); if (!d) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  const op = String(body.op); let upd = {};
+  if (op === 'sticky' || op === 'unsticky') upd.is_sticky = op === 'sticky';
+  else if (op === 'lock' || op === 'unlock') upd.is_locked = op === 'lock';
+  else if (op === 'hide' || op === 'unhide') upd.is_hidden = op === 'hide';
+  else if (op === 'approve') { upd.is_approved = true; await sb.from('forum_posts').update({ is_approved: true }).eq('discussion_id', did).eq('number', 1); }
+  else if (op === 'rename') { const t = cleanStr(body.title, 140); if (t.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.'); upd.title = t; upd.slug = slugify(t); }
+  else if (op === 'tags') { const tags = await tagsAll(sb); const ids = [...new Set((body.tags || []).map(String))].filter(t => tags.some(x => x.id === t)).slice(0, 3); if (!ids.length) throw new ApiError(400, 'VALIDATION', 'Pilih minimal satu tag.'); upd.tag_ids = ids; }
+  else if (op === 'delete') { if (roleOf(u) !== 'developer' && !perms.has('*')) throw new ApiError(403, 'FORBIDDEN', 'Hapus permanen hanya developer.'); must(await sb.from('forum_discussions').delete().eq('id', did)); await auditLog(sb, req, u, 'forum_delete_discussion', String(did), { title: d.title }); return ok({ deleted: true }); }
+  else throw new ApiError(400, 'VALIDATION', 'Operasi tidak dikenal.');
+  must(await sb.from('forum_discussions').update(upd).eq('id', did));
+  if (op === 'approve') { await recount(sb, did); await notify(sb, [{ user_id: String(d.user_id), type: 'approved', from_user: u.username, discussion_id: did, post_number: 1, title: d.title }]); }
+  await auditLog(sb, req, u, 'forum_mod_' + op, String(did), { title: d.title });
+  return ok({ id: did, op });
+}
+export async function approvePost(req, body, sb) {
+  const { u } = await need(req, body, sb, 'post.approve'); const p = await postFor(sb, body.post_id); const approve = body.approve !== false;
+  if (approve) { must(await sb.from('forum_posts').update({ is_approved: true }).eq('id', p.id)); await recount(sb, p.discussion_id); const { data: d } = await sb.from('forum_discussions').select('title').eq('id', p.discussion_id).maybeSingle(); await notify(sb, [{ user_id: String(p.user_id), type: 'approved', from_user: u.username, discussion_id: p.discussion_id, post_id: p.id, post_number: p.number, title: d?.title }]); }
+  else must(await sb.from('forum_posts').update({ is_hidden: true, hidden_by: u.username, is_approved: true }).eq('id', p.id));
+  await auditLog(sb, req, u, approve ? 'forum_approve_post' : 'forum_reject_post', String(p.id), {});
+  return ok({ id: p.id });
+}
+export async function flagsList(req, body, sb) {
+  await need(req, body, sb, 'flag.view', { write: false });
+  const { data } = await sb.from('forum_flags').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(100);
+  const fl = data || []; const posts = new Map();
+  if (fl.length) { const { data: ps } = await sb.from('forum_posts').select('id,discussion_id,number,username,content,is_hidden').in('id', fl.map(f => f.post_id)); (ps || []).forEach(p => posts.set(p.id, p)); }
+  const dm = new Map(); const dids = [...new Set([...posts.values()].map(p => p.discussion_id))];
+  if (dids.length) { const { data: ds } = await sb.from('forum_discussions').select('id,title').in('id', dids); (ds || []).forEach(d => dm.set(d.id, d.title)); }
+  return ok({ flags: fl.map(f => { const p = posts.get(f.post_id); return { id: f.id, reason: f.reason, detail: f.detail, reporter: f.reporter, created_at: f.created_at, post: p ? { id: p.id, discussion_id: p.discussion_id, number: p.number, user: p.username, content: p.content.slice(0, 300), hidden: p.is_hidden, title: dm.get(p.discussion_id) } : null }; }) });
+}
+export async function flagResolve(req, body, sb) {
+  const { u } = await need(req, body, sb, 'flag.view'); const id = Number(body.id);
+  const { data: f } = await sb.from('forum_flags').select('*').eq('id', id).maybeSingle(); if (!f) throw new ApiError(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+  if (body.resolution === 'hide') { await sb.from('forum_posts').update({ is_hidden: true, hidden_by: u.username }).eq('id', f.post_id).gt('number', 1); const p = await postFor(sb, f.post_id); await recount(sb, p.discussion_id); }
+  await sb.from('forum_flags').update({ status: 'resolved', resolved_by: u.username }).eq('post_id', f.post_id).eq('status', 'open');
+  await auditLog(sb, req, u, 'forum_flag_' + (body.resolution === 'hide' ? 'hide' : 'dismiss'), String(f.post_id), {});
+  return ok({});
+}
+export async function pendingList(req, body, sb) {
+  await need(req, body, sb, 'post.approve', { write: false });
+  const { data } = await sb.from('forum_posts').select('id,discussion_id,number,username,content,created_at').eq('is_approved', false).eq('is_hidden', false).order('created_at', { ascending: true }).limit(100);
+  const ps = data || []; const dm = new Map();
+  if (ps.length) { const { data: ds } = await sb.from('forum_discussions').select('id,title').in('id', [...new Set(ps.map(p => p.discussion_id))]); (ds || []).forEach(d => dm.set(d.id, d.title)); }
+  return ok({ posts: ps.map(p => ({ ...p, content: p.content.slice(0, 400), title: dm.get(p.discussion_id) })) });
+}
+export async function suspend(req, body, sb) {
+  const { u } = await need(req, body, sb, 'user.suspend'); const name = cleanStr(body.username, 40);
+  const { data: t } = await sb.from('user_accounts').select('id,username,role').ilike('username', name).maybeSingle(); if (!t) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
+  if (['admin', 'developer'].includes(roleOf(t)) || String(t.id) === String(u.id)) throw new ApiError(403, 'FORBIDDEN', 'Akun ini tidak dapat ditangguhkan.');
+  const days = body.days === null || body.days === 0 || body.days === '0' ? 0 : Math.min(3650, Math.max(1, +body.days || 0));
+  const until = days ? new Date(Date.now() + days * 864e5).toISOString() : null;
+  must(await sb.from('forum_user_state').upsert({ user_id: String(t.id), suspended_until: until, suspend_reason: days ? cleanStr(body.reason, 200) : null, suspended_by: days ? u.username : null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+  await auditLog(sb, req, u, days ? 'forum_suspend' : 'forum_unsuspend', t.username, { days, reason: cleanStr(body.reason, 200) });
+  return ok({ username: t.username, until });
+}
+
+/* ---------------- ADMIN FORUM (developer) ---------------- */
+const adminOnly = async (req, body, sb) => { const u = await reqUser(req, body, sb); if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer yang dapat mengelola pengaturan forum.'); return u; };
+export async function tagSave(req, body, sb) {
+  const u = await adminOnly(req, body, sb);
+  const id = cleanStr(body.id, 30).toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(id)) throw new ApiError(400, 'VALIDATION', 'ID tag 2–30 karakter: huruf kecil, angka, -.');
+  const name = cleanStr(body.name, 40); if (name.length < 2) throw new ApiError(400, 'VALIDATION', 'Nama tag minimal 2 karakter.');
+  const color = /^#[0-9a-fA-F]{6}$/.test(body.color) ? body.color : '#6366f1';
+  const parent = body.parent && body.parent !== id ? cleanStr(body.parent, 30) : null;
+  must(await sb.from('forum_tags').upsert({ id, name, description: cleanStr(body.description, 200), color, icon: cleanStr(body.icon, 8) || '💬', position: Math.max(0, Math.min(999, +body.position || 0)), parent, restricted: body.restricted === true }, { onConflict: 'id' }));
+  await auditLog(sb, req, u, 'forum_tag_save', id, { name }); return ok({ id });
+}
+export async function tagDelete(req, body, sb) {
+  const u = await adminOnly(req, body, sb); const id = cleanStr(body.id, 30);
+  const { count } = await sb.from('forum_discussions').select('id', { count: 'exact', head: true }).contains('tag_ids', [id]);
+  if (count) throw new ApiError(409, 'IN_USE', `Tag dipakai ${count} diskusi. Pindahkan dulu diskusinya.`);
+  must(await sb.from('forum_tags').delete().eq('id', id)); await auditLog(sb, req, u, 'forum_tag_delete', id); return ok({ id });
+}
+export async function groupsGet(req, body, sb) {
+  await adminOnly(req, body, sb);
+  const [g, ug] = await Promise.all([sb.from('forum_groups').select('*'), sb.from('forum_user_groups').select('user_id,group_id')]);
+  const rows = ug.data || []; const ids = [...new Set(rows.map(r => r.user_id))];
+  const { data: us } = ids.length ? await sb.from('user_accounts').select('id,username').in('id', ids) : { data: [] };
+  const um = new Map((us || []).map(x => [String(x.id), x.username]));
+  return ok({ groups: (g.data || []).map(x => ({ ...x, members: rows.filter(r => r.group_id === x.id).map(r => um.get(String(r.user_id))).filter(Boolean) })), perms: ALL_PERMS });
+}
+export async function groupSave(req, body, sb) {
+  const u = await adminOnly(req, body, sb); const id = cleanStr(body.id, 30).toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(id)) throw new ApiError(400, 'VALIDATION', 'ID grup 2–30 karakter: huruf kecil, angka, -.');
+  const name = cleanStr(body.name, 40); if (name.length < 2) throw new ApiError(400, 'VALIDATION', 'Nama grup minimal 2 karakter.');
+  const perms = [...new Set((Array.isArray(body.perms) ? body.perms : []).filter(p => ALL_PERMS[p]))];
+  must(await sb.from('forum_groups').upsert({ id, name, color: /^#[0-9a-fA-F]{6}$/.test(body.color) ? body.color : '#6366f1', icon: cleanStr(body.icon, 8) || '👥', perms }, { onConflict: 'id' }));
+  await auditLog(sb, req, u, 'forum_group_save', id, { perms }); return ok({ id });
+}
+export async function groupDelete(req, body, sb) {
+  const u = await adminOnly(req, body, sb); const id = cleanStr(body.id, 30); const { data: g } = await sb.from('forum_groups').select('built_in').eq('id', id).maybeSingle();
+  if (!g) throw new ApiError(404, 'NOT_FOUND', 'Grup tidak ditemukan.'); if (g.built_in) throw new ApiError(400, 'VALIDATION', 'Grup bawaan tidak bisa dihapus.');
+  must(await sb.from('forum_groups').delete().eq('id', id)); await auditLog(sb, req, u, 'forum_group_delete', id); return ok({ id });
+}
+export async function memberGroup(req, body, sb) {
+  const u = await adminOnly(req, body, sb); const { data: t } = await sb.from('user_accounts').select('id,username').ilike('username', cleanStr(body.username, 40)).maybeSingle();
+  if (!t) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.'); const gid = cleanStr(body.group_id, 30);
+  if (gid === 'member') throw new ApiError(400, 'VALIDATION', 'Semua pengguna otomatis anggota.');
+  const { data: g } = await sb.from('forum_groups').select('id').eq('id', gid).maybeSingle(); if (!g) throw new ApiError(404, 'NOT_FOUND', 'Grup tidak ditemukan.');
+  if (body.on === false) await sb.from('forum_user_groups').delete().eq('user_id', String(t.id)).eq('group_id', gid);
+  else must(await sb.from('forum_user_groups').upsert({ user_id: String(t.id), group_id: gid }, { onConflict: 'user_id,group_id' }));
+  await auditLog(sb, req, u, body.on === false ? 'forum_group_remove' : 'forum_group_add', t.username, { group: gid }); return ok({});
+}
+export async function settingsGet(req, body, sb) { await adminOnly(req, body, sb); return ok({ settings: await settings(sb), defaults: DEFAULTS }); }
+export async function settingsSet(req, body, sb) {
+  const u = await adminOnly(req, body, sb); const s = body.settings || {};
+  const next = {
+    title: cleanStr(s.title, 60) || DEFAULTS.title, description: cleanStr(s.description, 200), welcome_title: cleanStr(s.welcome_title, 80), welcome_text: cleanStr(s.welcome_text, 300),
+    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
+    view_requires_login: s.view_requires_login === true, reactions: s.reactions !== false, polls: s.polls !== false
+  };
+  await setSetting(sb, 'forum_settings', next, u.username); await auditLog(sb, req, u, 'forum_settings', '', next); return ok({ settings: next });
+}
+
+export const PUBLIC = { forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
+export const AUTH = {
+  forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
+  forum_vote: vote, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
+  forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
+  forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
+};

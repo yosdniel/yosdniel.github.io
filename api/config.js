@@ -26,6 +26,7 @@ import * as PRO from './_lib/pro.js';
 import * as INT from './_lib/integrity.js';
 import * as SL from './_lib/shortlinks.js';
 import * as BDG from './_lib/badges.js';
+import * as FORUM from './_lib/forum.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -646,6 +647,7 @@ async function aReleaseSave(req, body, sb, auth) {
 // ROUTER
 // ============================================================
 const PUBLIC_ACTIONS = {
+  ...FORUM.PUBLIC,
   client_check: INT.clientCheck, login: aLogin, refresh: aRefresh, register: aRegister, verify_email: aVerifyEmail,
   resend_verification: aResendVerification, forgot_password: aForgotPassword, reset_password: aResetPassword,
   qris_create: async (r, b, sb) => ({ status: 200, body: (await F.qrisCreate(r, b, sb)).body }),
@@ -653,6 +655,7 @@ const PUBLIC_ACTIONS = {
   payment_config: F.paymentConfig, app_notice: OPS.appNotice, client_error: OPS.clientError, promo_check: OPS.promoCheck
 };
 const AUTH_ACTIONS = {
+  ...FORUM.AUTH,
   me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity, device_history: aDeviceHistory, revoke_session: aRevokeSession,
   change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
   change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,

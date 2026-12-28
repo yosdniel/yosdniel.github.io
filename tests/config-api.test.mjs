@@ -470,5 +470,11 @@ r=await call('POST',{action:'badge_revoke',username:'fitur',badge_id:'early'},to
 r=await call('POST',{action:'my_badges'},tok2);ok('badge dicabut tidak diberikan ulang oleh quest',r.badges.find(b=>b.id==='early').earned===false);
 r=await call('POST',{action:'badge_user_get',username:'fitur'},tokDV);ok('developer lihat badge pengguna',r.success&&r.user.username==='fitur'&&Array.isArray(r.badges));
 r=await call('POST',{action:'badge_def_delete',id:'mvp'},tokDV);ok('hapus badge kustom',r.success&&!T.user_badges.some(b=>b.badge_id==='mvp'));
+r=await call('POST',{action:'badge_def_save',id:'dev1',name:'Tautkan Perangkat',icon:'🔌',rarity:'rare',desc:'diubah',quest:{metric:'devices',min:2}},tokDV);ok('developer edit badge bawaan',r.success&&r.badge.name==='Tautkan Perangkat'&&r.badge.quest.min===2);
+r=await call('POST',{action:'badge_catalog'},tokDV);ok('katalog memuat override bawaan',r.builtin.find(b=>b.id==='dev1').overridden===true&&r.builtin.find(b=>b.id==='dev1').name==='Tautkan Perangkat');
+r=await call('POST',{action:'badge_def_save',id:'early',name:'Pengguna Awal',rarity:'rare',desc:'x',disabled:true},tokDV);ok('badge bawaan bisa dinonaktifkan (syarat tanggal tetap)',r.success&&r.badge.quest.metric==='joined_before'&&r.badge.disabled===true);
+r=await call('POST',{action:'my_badges'},tok2);ok('badge nonaktif hilang dari pengguna',!r.badges.some(b=>b.id==='early')&&r.badges.find(b=>b.id==='dev1').name==='Tautkan Perangkat');
+r=await call('POST',{action:'badge_def_delete',id:'early'},tokDV);r=await call('POST',{action:'badge_def_delete',id:'dev1'},tokDV);ok('reset badge bawaan',r.success&&r.reset===true);
+r=await call('POST',{action:'my_badges'},tok2);ok('setelah reset kembali bawaan',r.badges.find(b=>b.id==='dev1').name==='Perangkat Pertama'&&!!r.badges.find(b=>b.id==='early'));
 r=await call('POST',{action:'me'},tok2);ok('me memuat flag verified',r.success&&r.user.verified===false);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

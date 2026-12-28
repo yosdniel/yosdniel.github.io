@@ -25,10 +25,10 @@ export const BUILTIN = [
   { id: 'age365', name: 'Veteran 1 Tahun', icon: '🏆', desc: 'Akun aktif lebih dari 1 tahun.', rarity: 'legendary', quest: { metric: 'age_days', min: 365 }, builtin: true }
 ];
 
-const cleanDef = d => {
+const cleanDef = (d, builtinOk = false) => {
   const id = cleanStr(d.id, 32).toLowerCase();
   if (!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(id)) throw new ApiError(400, 'VALIDATION', 'ID badge 2–32 karakter: huruf kecil, angka, - atau _.');
-  if (BUILTIN.some(b => b.id === id)) throw new ApiError(400, 'VALIDATION', 'ID dipakai badge bawaan.');
+  if (!builtinOk && BUILTIN.some(b => b.id === id)) throw new ApiError(400, 'VALIDATION', 'ID dipakai badge bawaan.');
   const name = cleanStr(d.name, 40); if (name.length < 2) throw new ApiError(400, 'VALIDATION', 'Nama badge minimal 2 karakter.');
   const rarity = RARITY[d.rarity] ? d.rarity : 'common';
   let quest = null;
@@ -40,7 +40,10 @@ const cleanDef = d => {
   return { id, name, icon: cleanStr(d.icon, 8) || '🏅', desc: cleanStr(d.desc, 140), rarity, quest };
 };
 async function customDefs(sb) { const v = await getSetting(sb, 'badge_defs', []); return Array.isArray(v) ? v : []; }
-const allDefs = async sb => [...BUILTIN, ...(await customDefs(sb))];
+async function overrides(sb) { const v = await getSetting(sb, 'badge_over', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+const mergeBuiltin = (b, o) => o ? { ...b, ...o, id: b.id, builtin: true, overridden: true } : b;
+const builtinsWith = async sb => { const o = await overrides(sb); return BUILTIN.map(b => mergeBuiltin(b, o[b.id])); };
+const allDefs = async sb => [...(await builtinsWith(sb)).filter(b => !b.disabled), ...(await customDefs(sb))];
 
 async function metricsFor(sb, user) {
   const uid = String(user.id);
@@ -99,10 +102,22 @@ export async function myBadges(req, body, sb, auth) {
 }
 export async function badgeCatalog(req, body, sb, auth) {
   await requireRole(sb, auth, ['developer']);
-  return ok({ builtin: BUILTIN, custom: await customDefs(sb), metrics: METRICS, rarity: RARITY });
+  return ok({ builtin: await builtinsWith(sb), custom: await customDefs(sb), metrics: METRICS, rarity: RARITY });
 }
 export async function badgeDefSave(req, body, sb, auth) {
   const me = await requireRole(sb, auth, ['developer']);
+  const bi = BUILTIN.find(b => b.id === cleanStr(body.id, 32).toLowerCase());
+  if (bi) {
+    const o = await overrides(sb);
+    const q = body.quest === undefined || (bi.quest.metric === 'joined_before' && !(body.quest && body.quest.metric && body.quest.metric !== 'joined_before')) ? bi.quest : null;
+    const d = cleanDef({ ...body, quest: q && q.metric === 'joined_before' ? null : (body.quest === undefined ? bi.quest : body.quest) }, true);
+    d.quest = q && q.metric === 'joined_before' ? bi.quest : d.quest || bi.quest;
+    d.disabled = body.disabled === true || body.disabled === 'true';
+    o[bi.id] = { name: d.name, icon: d.icon, desc: d.desc, rarity: d.rarity, quest: d.quest, disabled: d.disabled };
+    await setSetting(sb, 'badge_over', o, me.username);
+    await auditLog(sb, req, me, 'badge_builtin_edit', bi.id, { name: d.name, disabled: d.disabled, quest: d.quest });
+    return ok({ badge: { ...bi, ...o[bi.id], overridden: true } });
+  }
   const def = cleanDef(body);
   const list = (await customDefs(sb)).filter(x => x.id !== def.id);
   if (list.length >= 40) throw new ApiError(400, 'LIMIT', 'Maksimal 40 badge kustom.');
@@ -113,6 +128,12 @@ export async function badgeDefSave(req, body, sb, auth) {
 export async function badgeDefDelete(req, body, sb, auth) {
   const me = await requireRole(sb, auth, ['developer']);
   const id = cleanStr(body.id, 32).toLowerCase();
+  if (BUILTIN.some(b => b.id === id)) {
+    const o = await overrides(sb); delete o[id];
+    await setSetting(sb, 'badge_over', o, me.username);
+    await auditLog(sb, req, me, 'badge_builtin_reset', id);
+    return ok({ id, reset: true });
+  }
   const list = await customDefs(sb);
   if (!list.some(x => x.id === id)) throw new ApiError(404, 'NOT_FOUND', 'Badge kustom tidak ditemukan.');
   await setSetting(sb, 'badge_defs', list.filter(x => x.id !== id), me.username);

@@ -5,7 +5,7 @@ process.env.EMAIL_ID='a@b.c';process.env.EMAIL_PASS='x';
 const mails=[];
 nodemailer.createTransport=()=>({sendMail:async m=>{mails.push(m);return{messageId:'1',accepted:[m.to],rejected:[]}},close(){}});
 // ---- fake PostgREST ----
-const T={user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[],client_versions:[],release_hashes:[],short_links:[],link_clicks:[]};let seq=1;
+const T={user_badges:[],user_accounts:[],licenses:[],auth_attempts:[],auth_otps:[],auth_sessions:[],auth_activity:[],user_devices:[],releases:[],audit_log:[],ai_memory:[],autopilot_reports:[],ai_usage:[],ai_feedback:[],trials:[],qris_payments:[],transactions:[],packages:[],portion_history:[],backup_versions:[],referrals:[],referral_uses:[],backups:[],support_tickets:[],support_messages:[],support_presence:[],app_settings:[],canned_replies:[],promo_codes:[],client_errors:[],client_versions:[],release_hashes:[],short_links:[],link_clicks:[]};let seq=1;
 const uuid=()=>crypto.randomUUID();
 let oc='';const parse=(url)=>{oc='';const u=new URL(url);const t=u.pathname.split('/').pop();const f=[];let order,limit,sel='*';
  for(const [k,v] of u.searchParams){if(k==='select')sel=v;else if(k==='order')order=v;else if(k==='limit')limit=+v;else if(k==='on_conflict'){oc=v}else{const i=v.indexOf('.');f.push([k,v.slice(0,i),v.slice(i+1)])}}return{t,f,order,limit,sel}};
@@ -447,4 +447,28 @@ T.user_accounts.find(u=>u.username==='bosdev').role='developer';
 r=await call('POST',{action:'dev_staff_list'},tok2);ok('daftar tim: admin 403',r.status===403);
 fu2.role=keepRole;
 fu2.role=role2;
+
+// ---- verifikasi & badge ----
+const uB=T.user_accounts.find(u=>u.username==='baru2');
+r=await call('POST',{action:'user_verify_set',username:'baru2',verified:true},tok2);ok('verifikasi: non-developer 403',r.status===403);
+r=await call('POST',{action:'user_verify_set',username:'baru2',verified:true,note:'tokoh'},tokDV);ok('developer memberi centang biru',r.success&&uB.verified===true&&uB.verified_by==='bosdev');
+ok('verifikasi tercatat di audit',T.audit_log.some(a=>a.action==='user_verify'&&a.target==='baru2'));
+r=await call('POST',{action:'user_verify_set',username:'baru2',verified:false},tokDV);ok('developer mencabut centang',r.success&&uB.verified===false);
+r=await call('POST',{action:'badge_grant',username:'baru2',badge_id:'early'},tok2);ok('badge grant: non-developer 403',r.status===403);
+r=await call('POST',{action:'badge_grant',username:'baru2',badge_id:'tidakada'},tokDV);ok('badge tak dikenal 404',r.status===404);
+r=await call('POST',{action:'badge_def_save',id:'mvp',name:'MVP Bulan Ini',icon:'🌟',rarity:'epic'},tokDV);ok('developer buat badge kustom manual',r.success&&r.badge.id==='mvp'&&r.badge.quest===null);
+r=await call('POST',{action:'badge_def_save',id:'early',name:'x'},tokDV);ok('ID badge bawaan ditolak',r.status===400);
+r=await call('POST',{action:'badge_def_save',id:'q9',name:'Quest',quest:{metric:'ngawur',min:1}},tokDV);ok('metrik quest tak dikenal 400',r.status===400);
+r=await call('POST',{action:'badge_def_save',id:'dev2',name:'Dua Perangkat',quest:{metric:'devices',min:2},rarity:'rare'},tokDV);ok('badge kustom dengan quest otomatis',r.success&&r.badge.quest.min===2);
+r=await call('POST',{action:'badge_grant',username:'fitur',badge_id:'mvp',note:'juara'},tokDV);ok('developer beri badge manual',r.success);
+fu2.created_at='2026-11-01T00:00:00Z';
+r=await call('POST',{action:'my_badges'},tok2);const mine=r.badges||[];ok('my_badges: badge manual diterima',r.success&&mine.find(b=>b.id==='mvp')?.earned&&mine.find(b=>b.id==='mvp').source==='manual');
+ok('quest otomatis: Pengguna Awal didapat, badge email mengikuti status email',mine.find(b=>b.id==='early')?.earned===true&&mine.find(b=>b.id==='email').earned===(fu2.email_verified!==false));
+ok('quest belum tercapai memberi progres',mine.find(b=>b.id==='ref5')?.earned===false&&mine.find(b=>b.id==='ref5').progress.min===5);
+ok('poin & level dihitung',r.points>=10&&typeof r.level.name==='string');
+r=await call('POST',{action:'badge_revoke',username:'fitur',badge_id:'early'},tokDV);ok('developer cabut badge otomatis',r.success);
+r=await call('POST',{action:'my_badges'},tok2);ok('badge dicabut tidak diberikan ulang oleh quest',r.badges.find(b=>b.id==='early').earned===false);
+r=await call('POST',{action:'badge_user_get',username:'fitur'},tokDV);ok('developer lihat badge pengguna',r.success&&r.user.username==='fitur'&&Array.isArray(r.badges));
+r=await call('POST',{action:'badge_def_delete',id:'mvp'},tokDV);ok('hapus badge kustom',r.success&&!T.user_badges.some(b=>b.badge_id==='mvp'));
+r=await call('POST',{action:'me'},tok2);ok('me memuat flag verified',r.success&&r.user.verified===false);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

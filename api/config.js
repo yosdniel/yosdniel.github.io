@@ -25,6 +25,7 @@ import * as SUP from './_lib/support.js';
 import * as PRO from './_lib/pro.js';
 import * as INT from './_lib/integrity.js';
 import * as SL from './_lib/shortlinks.js';
+import * as BDG from './_lib/badges.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -39,7 +40,7 @@ function publicUser(u, deviceIds, limitInfo = null) {
   const maxDev = typeof limitInfo === 'number' ? limitInfo : (limitInfo?.max_devices || MAX_DEVICES_PER_ACCOUNT);
   return {
     id: u.id, uuid: u.uuid || u.uid || null, uid: u.uuid || u.uid || null, username: u.username, email: u.email,
-    role: roleOf(u), avatar_url: u.avatar_url || null, email_verified: u.email_verified ?? u.is_verified ?? null,
+    role: roleOf(u), avatar_url: u.avatar_url || null, email_verified: u.email_verified ?? u.is_verified ?? null, verified: !!u.verified,
     device_ids: deviceIds, max_devices: maxDev, device_tier: limitInfo?.tier || (maxDev <= 3 ? 'personal' : maxDev <= 5 ? 'keluarga' : maxDev <= 10 ? 'tim' : 'kustom'),
     device_limit_note: limitInfo?.note || '', expired_at: u.expired_at || null,
     created_at: u.created_at || null, last_active: u.last_active || null
@@ -675,6 +676,7 @@ const AUTH_ACTIONS = {
   admin_reconcile: OPS.adminReconcile, admin_churn: OPS.adminChurn,
   admin_device_limits_get: OPS.adminDeviceLimitsGet, admin_device_limit_set: OPS.adminDeviceLimitSet, admin_default_device_limit_set: OPS.adminDefaultDeviceLimitSet,
   prefs_get: OPS.prefsGet, prefs_set: OPS.prefsSet, export_my_data: OPS.exportMyData,
+  my_badges: BDG.myBadges, badge_catalog: BDG.badgeCatalog, badge_def_save: BDG.badgeDefSave, badge_def_delete: BDG.badgeDefDelete, badge_user_get: BDG.badgeUserGet, user_verify_set: BDG.userVerifySet, badge_grant: BDG.badgeGrant, badge_revoke: BDG.badgeRevoke,
   referral_leaderboard: OPS.referralLeaderboard, weekly_summary: OPS.weeklySummary, release_info: OPS.releaseInfo,
   ticket_assign: SUP.ticketAssign, ticket_merge: SUP.ticketMerge, canned_list: SUP.cannedList, canned_save: SUP.cannedSave, canned_delete: SUP.cannedDelete,
   support_status: SUP.supportStatus, ticket_create: SUP.ticketCreate, ticket_list: SUP.ticketList, ticket_get: SUP.ticketGet, ticket_reply: SUP.ticketReply, ticket_set_status: SUP.ticketSetStatus, admin_ticket_list: SUP.adminTicketList, admin_support_ping: SUP.adminSupportPing,

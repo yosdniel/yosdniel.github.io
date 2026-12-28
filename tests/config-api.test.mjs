@@ -476,5 +476,10 @@ r=await call('POST',{action:'badge_def_save',id:'early',name:'Pengguna Awal',rar
 r=await call('POST',{action:'my_badges'},tok2);ok('badge nonaktif hilang dari pengguna',!r.badges.some(b=>b.id==='early')&&r.badges.find(b=>b.id==='dev1').name==='Tautkan Perangkat');
 r=await call('POST',{action:'badge_def_delete',id:'early'},tokDV);r=await call('POST',{action:'badge_def_delete',id:'dev1'},tokDV);ok('reset badge bawaan',r.success&&r.reset===true);
 r=await call('POST',{action:'my_badges'},tok2);ok('setelah reset kembali bawaan',r.badges.find(b=>b.id==='dev1').name==='Perangkat Pertama'&&!!r.badges.find(b=>b.id==='early'));
+r=await call('POST',{action:'admin_device_limit_set',user_id:fu2.id,tier:'kustom',max_devices:12,tier_name:'Tim SPPG Raya'},tok2);ok('nama tim kustom: non-developer ditolak',r.status===403||r.status===400);
+r=await call('POST',{action:'admin_device_limit_set',user_id:fu2.id,tier:'kustom',max_devices:12,tier_name:'Tim SPPG Raya'},tokDV);ok('developer mengisi nama tim kustom',r.success&&r.tier_name==='Tim SPPG Raya');
+r=await call('POST',{action:'admin_device_limit_set',user_id:fu2.id,tier:'tim',max_devices:10,tier_name:'Salah'},tokDV);ok('nama kustom hanya untuk paket Kustom (400)',r.status===400);
+r=await call('POST',{action:'admin_device_limits_get'},tokDV);ok('daftar batas memuat nama kustom',r.success&&(r.limits.find(l=>String(l.user_id)===String(fu2.id))||{}).tier_name==='Tim SPPG Raya');
+r=await call('POST',{action:'admin_device_limit_set',user_id:fu2.id,reset:true},tokDV);
 r=await call('POST',{action:'me'},tok2);ok('me memuat flag verified',r.success&&r.user.verified===false);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

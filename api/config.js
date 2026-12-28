@@ -377,7 +377,7 @@ async function aListDevices(req, body, sb, auth) {
   const user = await getUserById(sb, auth.sub);
   const lim = await OPS.getDeviceLimitInfo(sb, user);
   const ids = normalizeDeviceIds(user.device_ids ?? user.device_id, lim.max_devices);
-  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: lim.max_devices, tier: lim.tier, note: lim.note } };
+  return { status: 200, body: { success: true, devices: await buildDevices(sb, user, ids), max_devices: lim.max_devices, tier: lim.tier, tier_name: lim.tier_name || '', note: lim.note } };
 }
 
 async function aDeviceLabel(req, body, sb, auth) {

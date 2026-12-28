@@ -434,7 +434,7 @@ export async function getDeviceLimitInfo(sb, user) {
   const colMax = user?.max_devices != null ? clampLim(user.max_devices, 0, 50) : 0;
   const maxDevices = cfg && cfg.max_devices != null ? clampLim(cfg.max_devices, defMax, 50) : (colMax || defMax);
   const tier = ['personal', 'keluarga', 'tim', 'kustom'].includes(cfg?.tier) ? cfg.tier : inferTier(maxDevices);
-  return { max_devices: maxDevices, tier, note: cfg?.note ? String(cfg.note) : '', custom: !!(cfg && cfg.max_devices != null), default_max: defMax, updated_at: cfg?.updated_at || null, updated_by: cfg?.updated_by || null };
+  return { max_devices: maxDevices, tier, tier_name: tier === 'kustom' && cfg?.tier_name ? String(cfg.tier_name) : '', note: cfg?.note ? String(cfg.note) : '', custom: !!(cfg && cfg.max_devices != null), default_max: defMax, updated_at: cfg?.updated_at || null, updated_by: cfg?.updated_by || null };
 }
 
 export async function adminDeviceLimitsGet(req, body, sb, auth) {
@@ -460,7 +460,7 @@ export async function adminDeviceLimitsGet(req, body, sb, auth) {
       user_id: u.id, username: u.username, email: u.email, role: u.role,
       used_devices: devs.length, max_devices,
       tier: ['personal', 'keluarga', 'tim', 'kustom'].includes(v.tier) ? v.tier : inferTier(max_devices),
-      note: v.note || '', updated_at: v.updated_at || c.updated_at || null, updated_by: v.updated_by || c.updated_by || null
+      tier_name: v.tier === 'kustom' ? v.tier_name || '' : '', note: v.note || '', updated_at: v.updated_at || c.updated_at || null, updated_by: v.updated_by || c.updated_by || null
     };
   }).filter(Boolean);
   return ok({ default_max, limits, tiers: DEVICE_TIERS });
@@ -498,12 +498,21 @@ export async function adminDeviceLimitSet(req, body, sb, auth) {
   }
   const tier = ['personal', 'keluarga', 'tim', 'kustom'].includes(tierIn) ? tierIn : inferTier(maxDevices);
   const note = cleanStr(body.note, 120);
-  const val = { max_devices: maxDevices, tier, note, updated_at: new Date().toISOString(), updated_by: me.username };
+  let tier_name = '';
+  if (body.tier_name != null && String(body.tier_name).trim() !== '') {
+    if (roleOf(me) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Nama tim kustom hanya dapat diisi developer.');
+    if (tier !== 'kustom') throw new ApiError(400, 'VALIDATION', 'Nama kustom hanya untuk paket Kustom.');
+    tier_name = cleanStr(body.tier_name, 40).replace(/[<>]/g, '');
+    if (tier_name.length < 2) throw new ApiError(400, 'VALIDATION', 'Nama tim kustom minimal 2 karakter.');
+  } else if (tier === 'kustom' && roleOf(me) !== 'developer') {
+    const prev = await getSetting(sb, 'devlimit:' + u.id, null); tier_name = prev?.tier_name || '';
+  }
+  const val = { max_devices: maxDevices, tier, tier_name, note, updated_at: new Date().toISOString(), updated_by: me.username };
   await setSetting(sb, 'devlimit:' + u.id, val, me.username);
   set.add(String(u.id));
   await setSetting(sb, 'devlimit_index', [...set], me.username);
-  await auditLog(sb, req, me, 'device_limit_set', u.username, { max_devices: maxDevices, tier, note });
-  return ok({ message: `Batas perangkat @${u.username} diatur ke ${maxDevices} slot (${tier}).`, user_id: u.id, username: u.username, max_devices: maxDevices, tier, note, custom: true });
+  await auditLog(sb, req, me, 'device_limit_set', u.username, { max_devices: maxDevices, tier, tier_name, note });
+  return ok({ message: `Batas perangkat @${u.username} diatur ke ${maxDevices} slot (${tier}).`, user_id: u.id, username: u.username, max_devices: maxDevices, tier, tier_name, note, custom: true });
 }
 
 export async function adminDefaultDeviceLimitSet(req, body, sb, auth) {

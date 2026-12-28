@@ -62,3 +62,20 @@ body.login-page #auth{background:none!important}
 :root:not([data-theme=dark]) .li,:root:not([data-theme=dark]) .note{background:rgba(255,255,255,.6)!important;border:1px solid var(--g-edge)!important;box-shadow:var(--g-sh)!important}
 :root:not([data-theme=dark]) .chip{background:rgba(255,255,255,.7)!important}
 :root:not([data-theme=dark]) .empty{border:1px dashed var(--g-line);border-radius:var(--g-r);padding:28px;text-align:center;color:var(--g-mute)}
+
+/* ---- Profil (gaya profil sosial) ---- */
+.pf{max-width:1040px;margin:0 auto}.pf-cover{height:200px;border-radius:24px;position:relative;background:radial-gradient(80% 140% at 10% 0,#818cf8,transparent 60%),radial-gradient(70% 120% at 90% 20%,#22d3ee,transparent 60%),radial-gradient(80% 120% at 60% 110%,#d946ef,transparent 60%),#312e81;transition:background .4s}
+.pf-cover.c-b{background:radial-gradient(80% 140% at 0 0,#34d399,transparent 60%),radial-gradient(70% 120% at 100% 30%,#38bdf8,transparent 60%),#0f766e}.pf-cover.c-c{background:radial-gradient(80% 140% at 90% 0,#fb923c,transparent 60%),radial-gradient(70% 120% at 10% 100%,#f472b6,transparent 60%),#7c2d12}.pf-cover.c-d{background:radial-gradient(90% 140% at 20% 0,#64748b,transparent 60%),radial-gradient(70% 120% at 90% 100%,#6366f1,transparent 60%),#0f172a}
+.pf-cover .btn{position:absolute;right:14px;top:14px}
+.pf-head{display:flex;gap:18px;align-items:flex-end;margin:-52px 22px 0;flex-wrap:wrap}.pf-avw{position:relative}.pf-av{width:112px!important;height:112px!important;font-size:44px!important;border:5px solid var(--g-surface,#fff);box-shadow:0 10px 28px -8px rgba(15,23,42,.35)}
+.pf-cam{position:absolute;right:2px;bottom:4px;width:30px;height:30px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;font-size:13px}
+.pf-id{flex:1;min-width:200px;padding-bottom:6px}.pf-id h2{font-size:26px;letter-spacing:-.6px;display:flex;gap:8px;align-items:center}.pf-vf{width:20px;height:20px;border-radius:50%;background:#4f46e5;color:#fff;font-size:12px;display:inline-grid;place-items:center}
+.pf-act{display:flex;gap:8px;padding-bottom:8px;flex-wrap:wrap}.pf-st{display:flex;gap:28px;margin:14px 0 0 150px;flex-wrap:wrap}.pf-st div{font-size:12px;color:var(--mu,#6b7391)}.pf-st b{display:block;font-size:19px;color:inherit;letter-spacing:-.4px}
+.pf-tabs{display:flex;gap:4px;border-bottom:1px solid rgba(127,138,170,.25);margin:20px 0;overflow-x:auto}.pf-tabs a{padding:11px 16px;font-weight:600;font-size:14px;cursor:pointer;color:var(--mu,#6b7391);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;outline-offset:-2px}.pf-tabs a.on{color:inherit;border-color:#4f46e5}
+.pf-cols{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start}.pf-stack{display:grid;gap:18px}.pf .card h3{display:flex;justify-content:space-between;align-items:center}.pf .card h3 a{font-size:12px;font-weight:600;color:#4f46e5;cursor:pointer}
+.pf-r{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid rgba(127,138,170,.18)}.pf-r:first-of-type{border-top:0}.pf-r small{display:block;color:var(--mu,#7a829e);font-size:12px}.pf-r>small{width:86px;display:inline}.sp{flex:1}
+.pf-ic{width:38px;height:38px;border-radius:12px;background:rgba(99,102,241,.12);display:grid;place-items:center;flex:none}.pf-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.pf-bd{display:flex;gap:10px;flex-wrap:wrap}.pf-b{width:62px;text-align:center;font-size:24px}.pf-b small{display:block;font-size:10px;line-height:1.2;margin-top:3px;color:var(--mu,#7a829e)}.pf-b.off{opacity:.35;filter:grayscale(1)}
+@media(max-width:860px){.pf-cols{grid-template-columns:1fr}.pf-st{margin-left:0}.pf-head{margin:-52px 8px 0}.pf-cover{height:150px}}
+.pf .pf-tabs a,.pf .card h3 a{text-decoration:none!important}.pf .pf-tabs a{border-bottom:2px solid transparent!important}.pf .pf-tabs a.on{border-bottom-color:#4f46e5!important;color:var(--g-ink,#0b1020)}
+.pf-chips .pill{width:auto!important;display:inline-flex!important;flex:none}.pf-st b{color:var(--g-ink,#0b1020)!important;opacity:1}.pf-st div{opacity:1}.pf-b{display:grid;justify-items:center}

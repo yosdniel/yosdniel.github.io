@@ -54,3 +54,14 @@
 @keyframes gEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes gSpring{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.g-skel:after,.g-badge:before,.btn.is-loading:after{animation:none!important}.g-shake,.g-enter,.g-spring{animation:none!important}.g-lift:hover{transform:none}#ms-prog{transition:none}}
+/* ---- kartu pemeliharaan (menggantikan banner oranye) ---- */
+.ms-mc{position:relative;margin:10px 12px 12px;padding:14px;border-radius:22px;background:var(--g-surface-2);box-shadow:var(--g-sh-up);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);animation:gSpring var(--m-slow) var(--m-spring) both;font-family:inherit}
+.ms-mc:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,#fbbf24,#fb7185 55%,#a78bfa);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.ms-mc.fl{position:fixed;left:16px;bottom:16px;width:min(300px,calc(100vw - 32px));margin:0;z-index:80}
+.ms-mc .mc-h{display:flex;gap:10px;align-items:center}.ms-mc .mc-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#fde68a,#fda4af);font-size:17px;flex:none}
+.ms-mc .mc-t{min-width:0}.ms-mc .mc-t b{display:block;font-size:13px;color:var(--g-ink)}.ms-mc .mc-t small{display:block;font-size:12px;color:var(--g-mute);line-height:1.35}
+.ms-mc .mc-r{display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;font-size:12px;color:var(--g-mute)}
+.ms-mc .mc-r b{font:600 13px var(--fm,ui-monospace,monospace);font-variant-numeric:tabular-nums;color:var(--s-wait)}
+.ms-mc .mc-bar{height:4px;border-radius:9px;background:var(--g-line);overflow:hidden}.ms-mc .mc-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#fbbf24,#fb7185);transition:width 1s linear}
+.ms-mc .mc-b{margin-top:12px;width:100%;border:0;border-radius:99px;padding:8px;font:600 12px inherit;cursor:pointer;background:#0f172a;color:#fff;transition:transform var(--m-fast) var(--m-ease)}.ms-mc .mc-b:hover{transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){.ms-mc{animation:none}}

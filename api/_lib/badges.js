@@ -13,7 +13,7 @@ export const METRICS = { devices: 'Perangkat tertaut', paid: 'Pembayaran sukses'
 export const LEVELS = [[0, 'Pemula'], [30, 'Aktif'], [90, 'Terpercaya'], [200, 'Pro'], [400, 'Legenda']];
 
 export const BUILTIN = [
-  { id: 'early', name: 'Pengguna Awal', icon: '🚀', desc: 'Bergabung di masa awal MindHUB.', rarity: 'rare', quest: { metric: 'joined_before', min: '2027-04-01' }, builtin: true },
+  { id: 'early', name: 'Pengguna Awal', icon: '🚀', desc: 'Bergabung di masa awal MindHUB.', rarity: 'rare', quest: { metric: 'joined_before', min: '2027-01-31' }, builtin: true },
   { id: 'email', name: 'Email Terverifikasi', icon: '✉️', desc: 'Memverifikasi email akun.', rarity: 'common', quest: { metric: 'email', min: 1 }, builtin: true },
   { id: 'dev1', name: 'Perangkat Pertama', icon: '🖥️', desc: 'Menautkan perangkat pertama.', rarity: 'common', quest: { metric: 'devices', min: 1 }, builtin: true },
   { id: 'dev3', name: 'Multi-Perangkat', icon: '🧩', desc: 'Menautkan 3 perangkat.', rarity: 'rare', quest: { metric: 'devices', min: 3 }, builtin: true },

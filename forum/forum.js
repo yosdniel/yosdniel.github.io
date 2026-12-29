@@ -86,7 +86,7 @@ function renderSide(){
  $('#sd').onclick=()=>compose({mode:'new',tag:tg});
  $('#side').classList.remove('open');
 }
-async function loadHome(){try{const d=await api('forum_home');S.home=d;S.me=d.me;if(d.requires_login&&!S.me){main().innerHTML=`<div class="card pad empty"><h2>Forum privat</h2><p>Masuk dengan akun MindHUB untuk melihat forum.</p><button class="btn p" onclick="location.href='/login?next='+encodeURIComponent(location.pathname+location.search+location.hash)">Masuk</button></div>`}}catch(e){main().innerHTML=`<div class="card pad empty"><h2>Forum belum siap</h2><p>${esc(e.message)}</p></div>`;throw e}renderHeader()}
+async function loadHome(){try{const d=await api('forum_home');S.home=d;S.me=d.me;if(d.requires_login&&!S.me){S.gated=true;location.replace('/login?next='+encodeURIComponent(location.pathname+location.search+location.hash));return}}catch(e){main().innerHTML=`<div class="card pad empty"><h2>Forum belum siap</h2><p>${esc(e.message)}</p></div>`;throw e}renderHeader()}
 /* ---------- router ---------- */
 function internal(){const p=location.pathname.replace(/^\/forum(\/index\.html)?\/?/,'').replace(/\/+$/,'');const h=location.hash.replace(/^#/,'');
  if(h.startsWith('/'))return h;
@@ -113,7 +113,7 @@ function parse(){const h=internal();const [path,qs]=h.split('?');const p=path.sp
  if(p[0]==='search')return{name:'search',q:decodeURIComponent(p.slice(1).join('/'))};
  return{name:'404'}}
 let navTok=0;
-async function route(){const tok=++navTok;S.route=parse();if(location.hash.startsWith('#/')){try{history.replaceState(null,'',pretty(internal()))}catch(e){}}$$('.menu').forEach(m=>m.remove());if(!S.home)return;renderSide();window.scrollTo({top:0});
+async function route(){const tok=++navTok;S.route=parse();if(location.hash.startsWith('#/')){try{history.replaceState(null,'',pretty(internal()))}catch(e){}}$$('.menu').forEach(m=>m.remove());if(!S.home)return;if(S.gated||(S.home.requires_login&&!S.me)){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search+location.hash));return}renderSide();window.scrollTo({top:0});
  const R={home:pgList,following:pgList,mine:pgList,tags:pgTags,members:pgMembers,notifications:pgNotifs,mod:pgMod,admin:pgAdmin,disc:pgDisc,dm:pgDM,blocks:pgBlocks,user:pgUser,search:pgSearch,'404':()=>{main().innerHTML='<div class="card pad empty"><h2>Halaman tidak ditemukan</h2><a href="#/">Kembali ke beranda</a></div>'}};
  main().innerHTML='<div class="skl"></div><div class="skl"></div><div class="skl"></div>';
  try{await R[S.route.name](tok)}catch(e){if(tok===navTok)main().innerHTML=`<div class="card pad empty"><h2>${e.status===404?'Tidak ditemukan':'Ups'}</h2><p>${esc(e.message)}</p>${e.status===401?'<button class="btn p" id="lgi">Masuk</button>':'<a href="#/">Kembali</a>'}</div>`;const b=$('#lgi');if(b)b.onclick=login}}

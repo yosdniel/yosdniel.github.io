@@ -187,3 +187,10 @@ export async function badgeRevoke(req, body, sb, auth) {
   await auditLog(sb, req, me, 'badge_revoke', u.username, { badge: id });
   return ok({ user_id: u.id, badge_id: id });
 }
+
+/** Definisi lencana (nama/ikon) untuk daftar id — dipakai profil Forum. */
+export async function badgeDefsFor(sb, ids) {
+  const set = new Set(ids); if (!set.size) return [];
+  const all = [...(await builtinsWith(sb)), ...(await customDefs(sb))];
+  return all.filter(b => set.has(b.id) && !b.disabled).map(b => ({ id: b.id, name: b.name, icon: b.icon, desc: b.desc, rarity: b.rarity || 'common' }));
+}

@@ -4,6 +4,7 @@
  */
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
+import { badgeDefsFor } from './badges.js';
 import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf } from './forum-ai.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
@@ -311,7 +312,7 @@ export async function userProfile(req, body, sb) {
   const level = { n: li + 1, name: LV[li][1], points, next: LV[li + 1] ? LV[li + 1][0] : null };
   const self0 = !!me && String(me.id) === uid;
   return ok({ level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
-    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
     posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
     discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
 }

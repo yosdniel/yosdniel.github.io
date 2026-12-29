@@ -29,9 +29,9 @@ export const AUTH = {
     const u = await reqUser(req, body, sb);
     const { data } = await sb.from('forum_blocks').select('blocked_id,created_at').eq('blocker_id', String(u.id)).order('created_at', { ascending: false });
     const ids = (data || []).map(x => x.blocked_id);
-    const { data: us } = ids.length ? await sb.from('user_accounts').select('id,username').in('id', ids) : { data: [] };
-    const m = new Map((us || []).map(x => [String(x.id), x.username]));
-    return ok({ blocks: (data || []).map(x => ({ username: m.get(String(x.blocked_id)) || '?', created_at: x.created_at })) });
+    const { data: us } = ids.length ? await sb.from('user_accounts').select('id,username,verified').in('id', ids) : { data: [] };
+    const m = new Map((us || []).map(x => [String(x.id), x]));
+    return ok({ blocks: (data || []).map(x => ({ username: m.get(String(x.blocked_id))?.username || '?', verified: !!m.get(String(x.blocked_id))?.verified, created_at: x.created_at })) });
   },
   async forum_pin_post(req, body, sb) {
     const u = await reqUser(req, body, sb);

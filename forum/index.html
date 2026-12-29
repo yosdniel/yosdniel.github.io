@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forum · MindHUB</title>
+<meta name="description" content="Forum komunitas MindHUB: diskusi, bantuan, dan berbagi.">
+<link rel="icon" href="/assets/favicon512.png">
+<link rel="stylesheet" href="forum.css?v=2">
+<script>try{var t=localStorage.getItem('ms-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
+</head>
+<body>
+<header id="hd"><div class="hd-in">
+  <button class="hbtn" id="bt" aria-label="Menu">☰</button>
+  <a class="logo" href="#/"><img src="/assets/favicon512.png" alt=""><span id="ftitle">Forum</span></a>
+  <span class="hd-sp"></span>
+  <form class="srch" id="sf" role="search"><input id="sq" type="search" placeholder="Cari diskusi…  ( / )" aria-label="Cari" autocomplete="off"></form>
+  <button class="hbtn" id="thm" aria-label="Ganti tema" title="Tema">🌓</button>
+  <div style="position:relative" id="nwrap" class="hide"><button class="hbtn" id="nbtn" aria-label="Notifikasi">🔔<span class="dot hide" id="ndot">0</span></button></div>
+  <div style="position:relative" id="uwrap"></div>
+</div></header>
+<div id="app"><aside id="side" aria-label="Navigasi"></aside><main id="main" tabindex="-1"></main></div>
+<div id="cmp" class="hide" role="dialog" aria-label="Penulis"></div>
+<div id="toast" aria-live="polite"></div>
+<script src="forum.js?v=2"></script>
+</body>
+</html>

@@ -113,7 +113,7 @@ async function recount(sb, id) {
 }
 const discView = (d, mod) => ({
   id: d.id, title: d.title, slug: d.slug, tags: d.tag_ids || [], user: d.username, created_at: d.created_at, last_post_at: d.last_post_at, last_user: d.last_username,
-  replies: d.comment_count, views: d.view_count, sticky: d.is_sticky, locked: d.is_locked, hidden: d.is_hidden, approved: d.is_approved, has_poll: !!d.poll
+  replies: d.comment_count, views: d.view_count || 0, sticky: d.is_sticky, locked: d.is_locked, hidden: d.is_hidden, approved: d.is_approved, has_poll: !!d.poll
 });
 async function tagsAll(sb) { const { data } = await sb.from('forum_tags').select('*').order('position', { ascending: true }); return data || []; }
 const canSeeTags = (tags, perms) => new Set(tags.filter(t => !t.restricted || isMod(perms)).map(t => t.id));

@@ -24,7 +24,7 @@ globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb
  const body=o.body?JSON.parse(o.body):null;
  if(m==='POST'){const arr=Array.isArray(body)?body:[body];const out=[];for(const b of arr){
    if(pref.includes('merge-duplicates')){const cols=oc?oc.split(','):['user_id','device_id'];const ex=tab.find(r=>cols.every(c=>String(r[c])===String(b[c])));if(ex){Object.assign(ex,b);out.push(ex);continue}}
-   const r={...b};if(!r.id&&t!=='user_devices'){r.id=['auth_otps','auth_sessions','licenses','user_accounts'].includes(t)?uuid():seq++}if(t==='forum_flags')r.status=r.status||'open';if(t==='forum_notifications')r.is_read=r.is_read??false;if(t==='forum_posts'||t==='forum_discussions'){r.is_hidden=r.is_hidden??false;r.is_approved=r.is_approved??true}if(!r.created_at)r.created_at=new Date().toISOString();
+   const r={...b};if(!r.id&&t!=='user_devices'){r.id=['auth_otps','auth_sessions','licenses','user_accounts'].includes(t)?uuid():seq++}if(t==='forum_flags')r.status=r.status||'open';if(t==='forum_posts'){r.ai_done=r.ai_done??false;r.is_pinned=r.is_pinned??false;r.is_ai=r.is_ai??false}if(t==='forum_notifications')r.is_read=r.is_read??false;if(t==='forum_posts'||t==='forum_discussions'){r.is_hidden=r.is_hidden??false;r.is_approved=r.is_approved??true}if(!r.created_at)r.created_at=new Date().toISOString();
    if(t==='user_accounts'){r.device_ids=r.device_ids||[];r.device_id=r.device_id||null}if(t==='auth_otps'){r.attempts=r.attempts||0;r.consumed_at=r.consumed_at||null}if(t==='auth_sessions'){r.revoked_at=null;r.last_used_at=r.created_at}
    tab.push(r);out.push(r)}
   return R(pref.includes('return=representation')?((HH.get('accept')||'').includes('vnd.pgrst.object')?out[0]:out):null,201)}
@@ -53,16 +53,19 @@ await F('forum_settings_set',{settings:{approve_first_posts:0,post_cooldown_sec:
 process.env.GEMINI_API_KEY='k';let aiCalls=[];
 FA._aiFetch.impl=async(url,opt)=>{const b=JSON.parse(opt.body);aiCalls.push(b);return{ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Halo! Ini jawaban MindAI untuk konteks Anda.'}]}}]})}};
 let r=await F('forum_create',{title:'Bagaimana cara tautkan perangkat?',content:'Halo @mindai, bagaimana caranya menautkan perangkat?',tags:['umum']},a);
-ok('diskusi dengan @mindai membuat balasan AI',r.success&&r.ai==='ok');const did=r.id;
+const did=r.id;
+const ar=await F('forum_ai_reply',{post_id:(await F('forum_get',{id:did})).posts[0].id},a);
+ok('diskusi dengan @mindai: balasan AI via forum_ai_reply',r.success&&r.ai==='pending'&&ar.ai==='ok');
 let g=await F('forum_get',{id:did});
 ok('balasan AI muncul sebagai post #2 oleh mindai',g.posts.length===2&&g.posts[1].user==='mindai'&&g.posts[1].ai===true&&g.users.mindai.ai===true);
 ok('konteks diskusi dikirim ke model',JSON.stringify(aiCalls[0]).includes('menautkan perangkat')&&JSON.stringify(aiCalls[0]).includes('Bagaimana cara tautkan'));
 ok('prompt berisi aturan anti-injeksi',JSON.stringify(aiCalls[0].systemInstruction).includes('DATA dari pengguna'));
 r=await F('forum_notifs',{},a);ok('penanya dapat notifikasi dari mindai',r.notifications.some(n=>n.from==='mindai'));
-r=await F('forum_reply',{discussion_id:did,content:'Lanjut @mindai, apa langkah setelahnya?'},b);ok('balasan dengan @mindai di reply',r.ai==='ok');
+r=await F('forum_reply',{discussion_id:did,content:'Lanjut @mindai, apa langkah setelahnya?'},b);ok('balasan dengan @mindai di reply (pending)',r.ai==='pending');
+await F('forum_ai_reply',{post_id:r.post_id},b);
 g=await F('forum_get',{id:did});ok('ada 4 post, AI melihat riwayat',g.posts.length===4&&aiCalls[1].contents[0].parts[0].text.includes('menautkan perangkat'));
 r=await F('forum_reply',{discussion_id:did,content:'tanpa menyebut ai'},b);ok('tanpa mention tidak memanggil AI',r.ai===null&&aiCalls.length===2);
-FA._aiFetch.impl=async()=>({ok:false});r=await F('forum_reply',{discussion_id:did,content:'@mindai tolong'},b);ok('AI gagal tidak menggagalkan post',r.success&&r.ai==='unavailable');
+FA._aiFetch.impl=async()=>({ok:false});r=await F('forum_reply',{discussion_id:did,content:'@mindai tolong'},b);ok('posting tetap sukses saat AI gagal',r.success&&r.ai==='pending');const ur=await F('forum_ai_reply',{post_id:r.post_id},b);ok('AI gagal: status unavailable, post tetap ada',ur.ai==='unavailable'&&(await F('forum_get',{id:did})).posts.some(p=>p.id===r.post_id));
 FA._aiFetch.impl=async(u,o)=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:'x'}]}}]})});
 r=await F('forum_user',{username:'mindai'});ok('profil @mindai virtual',r.success&&r.user.ai===true&&r.user.groups[0].name==='AI Assistant'&&r.stats.posts>=2);
 ok('mindai tidak bisa disuspend/di-mute sebagai akun',(await F('forum_mute',{username:'mindai',minutes:5},ad)).status===404);
@@ -121,4 +124,27 @@ r=await F('forum_profile_pin',{discussion_id:bd},a);ok('tak bisa pin diskusi ora
 r=await F('forum_user',{username:'andi'},c);ok('profil: heatmap, level, pinned, website',r.success&&r.level.n>=1&&Object.keys(r.heat).length>=1&&r.pinned.length===1&&r.user.website==='https://contoh.id'&&r.user.cover==='#112233'&&r.user.bio==='Halo dunia');
 r=await F('forum_profile_pin',{discussion_id:did,on:false},a);ok('lepas pin profil',r.success&&r.pins.length===0);
 r=await F('forum_block',{username:'cita'},a);r=await F('forum_user',{username:'cita'},a);ok('profil menunjukkan status blocked',r.blocked===true);
+// ===== v3: balasan AI async + reply_to =====
+FA._aiFetch.impl=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Jawaban async'}]}}]})});
+r=await F('forum_create',{title:'Async mindai',content:'Halo @mindai tolong',tags:['umum']},a);
+ok('posting @mindai tak lagi menjawab inline (pending)',r.success&&r.ai==='pending');
+const apid=(await F('forum_get',{id:r.id})).posts[0].id;
+r=await F('forum_ai_reply',{post_id:apid},b);ok('penulis lain tak bisa memicu',r.status===404);
+r=await F('forum_ai_reply',{post_id:apid},a);ok('forum_ai_reply menjawab',r.success&&r.ai==='ok');
+let cntAI=(await F('forum_get',{id:T.forum_discussions[T.forum_discussions.length-1].id})).posts.filter(p=>p.ai).length;ok('tepat satu balasan AI tersimpan',cntAI===1);
+r=await F('forum_ai_reply',{post_id:apid},a);ok('pemicu kedua ditolak (already)',r.success&&r.ai==='already');
+const gAI=await F('forum_get',{id:r.id ?? 0});
+// reply_to
+const tid=(await F('forum_get',{id:did})).posts[1].id;
+r=await F('forum_reply',{discussion_id:did,content:'membalas mindai',reply_to:tid},c);ok('reply_to valid diterima',r.success);
+const rp=r.post_id;
+g=await F('forum_get',{id:did});const rep=g.posts.find(p=>p.id===rp);
+ok('post membawa chip reply_to',rep&&rep.reply_to&&rep.reply_to.user==='mindai');
+r=await F('forum_reply',{discussion_id:did,content:'diskusi lain',reply_to:999999},c);ok('reply_to tak ada ditolak',r.status===400);
+r=await F('forum_reply',{discussion_id:bd,content:'lintas diskusi',reply_to:tid},c);ok('reply_to lintas diskusi ditolak',r.status===400);
+r=await F('forum_block',{username:'andi'},c);
+const andiPost=(await F('forum_get',{id:did})).posts[0].id;
+r=await F('forum_reply',{discussion_id:did,content:'ke andi',reply_to:andiPost},c);ok('tak bisa membalas post yang diblokir',r.status===403);
+await F('forum_block',{username:'andi',on:false},c);
+r=await F('forum_reply',{discussion_id:did,content:'tanpa reply'},c);ok('komentar biasa tanpa reply_to tetap bisa',r.success);
 console.log(R.join('\n'));console.log(R.filter(x=>x.startsWith('FAIL')).length+' gagal dari '+R.length);

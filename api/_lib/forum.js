@@ -234,10 +234,16 @@ export async function get(req, body, sb) {
   const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by), ...pinned.map(p => p.user)], { avatars: true });
   const likerNames = {};
   if (likes.length) { const { data: us } = await sb.from('user_accounts').select('id,username').in('id', [...new Set(likes.map(l => l.user_id))]); const m = new Map((us || []).map(x => [String(x.id), x.username])); likes.forEach(l => { (likerNames[l.post_id] ||= []).push(m.get(String(l.user_id))); }); }
+  const parentIds = [...new Set(posts.map(p => p.reply_to_id).filter(Boolean))];
+  const parents = new Map();
+  if (parentIds.length) (await sb.from('forum_posts').select('id,number,username,user_id,content,is_hidden,is_approved').in('id', parentIds)).data?.forEach(x => parents.set(String(x.id), x));
   const outPosts = posts.map(p => {
+    const par = p.reply_to_id ? parents.get(String(p.reply_to_id)) : null;
+    const parOk = par && !par.is_hidden && par.is_approved && !(u && bl.iBlocked.has(String(par.user_id)));
+    const replyTo = par ? { id: par.id, number: par.number, user: parOk ? par.username : null, excerpt: parOk ? String(par.content || '').replace(/\s+/g, ' ').slice(0, 140) : null, unavailable: !parOk } : null;
     const blk = !!u && bl.iBlocked.has(String(p.user_id)); const hid = p.is_hidden, canSee = (!hid || mod) && !blk, mine = u && String(p.user_id) === String(u.id);
     const rx = {}; reacts.filter(r => r.post_id === p.id).forEach(r => { rx[r.emoji] = (rx[r.emoji] || 0) + 1; });
-    return { id: p.id, number: p.number, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
+    return { id: p.id, number: p.number, reply_to: replyTo, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
       likes: likes.filter(l => l.post_id === p.id).length, liked: !!u && likes.some(l => l.post_id === p.id && String(l.user_id) === String(u.id)), likers: (likerNames[p.id] || []).filter(Boolean).slice(0, 6),
       reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
   });
@@ -350,11 +356,10 @@ export async function create(req, body, sb) {
   const now = new Date().toISOString();
   const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: ids, user_id: String(u.id), username: u.username, created_at: now, last_post_at: now, last_username: u.username, comment_count: 0, is_approved: approved, poll }).select('*').single());
   const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
-  must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }));
+  const firstPost = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id').single());
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: d.id, state: 'follow', last_read: 1 }, { onConflict: 'user_id,discussion_id' });
   if (approved) await notify(sb, men.filter(m => String(m.id) !== String(u.id)).map(m => ({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: d.id, post_number: 1, title: d.title })));
-  const ai = approved && callsAI ? await aiReply(sb, d, u, content, _aiFetch.impl) : null;
-  return ok({ id: d.id, slug: d.slug, approved, ai });
+  return ok({ id: d.id, slug: d.slug, approved, post_id: firstPost?.id || null, ai: approved && callsAI ? 'pending' : null });
 }
 
 export async function reply(req, body, sb) {
@@ -367,7 +372,15 @@ export async function reply(req, body, sb) {
   const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', did).order('number', { ascending: false }).limit(1);
   const number = (mx?.[0]?.number || 0) + 1; const approved = !(await needsApproval(sb, u, perms, set)); const now = new Date().toISOString();
   const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
-  const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id,number').single());
+  const replyId = body.reply_to ? Number(body.reply_to) : null;
+  if (body.reply_to && !replyId) throw new ApiError(400, 'VALIDATION', 'Balasan tidak valid.');
+  if (replyId) {
+    const { data: rp } = await sb.from('forum_posts').select('id,discussion_id,user_id,is_hidden,is_approved').eq('id', replyId).maybeSingle();
+    if (!rp || String(rp.discussion_id) !== String(did) || rp.is_hidden || !rp.is_approved) throw new ApiError(400, 'VALIDATION', 'Post yang dibalas tidak ditemukan di diskusi ini.');
+    const bl2 = await blocksOf(sb, u.id);
+    if (bl2.iBlocked.has(String(rp.user_id)) || bl2.blockedMe.has(String(rp.user_id))) throw new ApiError(403, 'BLOCKED', 'Tidak dapat membalas post dari pengguna ini.');
+  }
+  const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, reply_to_id: replyId, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id,number').single());
   if (approved) {
     await recount(sb, did);
     const { data: fol } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'follow');
@@ -381,8 +394,7 @@ export async function reply(req, body, sb) {
   }
   const { data: f } = await sb.from('forum_follows').select('state').eq('user_id', String(u.id)).eq('discussion_id', did).maybeSingle();
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: did, state: f?.state && f.state !== 'none' ? f.state : 'follow', last_read: number }, { onConflict: 'user_id,discussion_id' });
-  const ai = approved && callsAI ? await aiReply(sb, d, u, content, _aiFetch.impl) : null;
-  return ok({ post_id: p.id, number, approved, ai });
+  return ok({ post_id: p.id, number, approved, ai: approved && callsAI ? 'pending' : null });
 }
 
 async function postFor(sb, id) { const { data } = await sb.from('forum_posts').select('*').eq('id', Number(id)).maybeSingle(); if (!data) throw new ApiError(404, 'NOT_FOUND', 'Post tidak ditemukan.'); return data; }
@@ -591,7 +603,25 @@ export async function settingsSet(req, body, sb) {
 }
 
 export const PUBLIC = { forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
+/** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
+async function aiAnswer(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  const pid = Number(body.post_id);
+  const { data: p } = await sb.from('forum_posts').select('id,discussion_id,user_id,content,mentions,is_hidden,is_approved,ai_done').eq('id', pid).maybeSingle();
+  if (!p || String(p.user_id) !== String(u.id) || p.is_hidden || !p.is_approved) throw new ApiError(404, 'NOT_FOUND', 'Post tidak ditemukan.');
+  if (!(p.mentions || []).includes(AI_NAME)) throw new ApiError(400, 'VALIDATION', 'Post ini tidak memanggil @mindai.');
+  // klaim atomik: hanya satu permintaan yang boleh menjawab post ini
+  const claim = await sb.from('forum_posts').update({ ai_done: true }).eq('id', pid).eq('ai_done', false).select('id');
+  if (!claim.data || !claim.data.length) return ok({ ai: 'already' });
+  const { data: d } = await sb.from('forum_discussions').select('*').eq('id', p.discussion_id).maybeSingle();
+  if (!d) { await sb.from('forum_posts').update({ ai_done: false }).eq('id', pid); throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.'); }
+  const res = await aiReply(sb, d, u, p.content, _aiFetch.impl);
+  if (res !== 'ok') await sb.from('forum_posts').update({ ai_done: false }).eq('id', pid);
+  return ok({ ai: res });
+}
+
 export const AUTH = {
+  forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
   forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,

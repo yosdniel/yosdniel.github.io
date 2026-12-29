@@ -130,3 +130,15 @@ select.sel{height:40px;border-radius:11px;border:1px solid var(--ln);background:
 .aiind[hidden]{display:none}.aiind .dots{display:inline-flex;gap:3px}.aiind .dots i{width:6px;height:6px;border-radius:50%;background:#8b5cf6;animation:aidot 1.2s infinite ease-in-out}.aiind .dots i:nth-child(2){animation-delay:.15s}.aiind .dots i:nth-child(3){animation-delay:.3s}
 @keyframes aidot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.aiind .dots i{animation:none}}
+/* v3 mobile polish */
+#main,#app>*{min-width:0}
+.pf,.pcov{max-width:100%}
+@media (max-width:860px){
+ .logo span,.logo b{display:none}
+ .pf .phd{padding:0 16px}
+ .pf .phd>div:nth-child(2){padding-top:50px}
+ .pf .pact{margin-top:14px;width:100%}
+ .pf .pact>*{flex:1 1 auto;justify-content:center}
+ .pst>div{padding:12px 8px}
+ .pst b{font-size:18px}
+}

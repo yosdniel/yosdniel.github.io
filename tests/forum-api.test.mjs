@@ -29,7 +29,7 @@ globalThis.fetch=async(url,o={})=>{url=String(url);if(!url.startsWith('http://sb
    tab.push(r);out.push(r)}
   return R(pref.includes('return=representation')?((HH.get('accept')||'').includes('vnd.pgrst.object')?out[0]:out):null,201)}
  if(m==='PATCH'){rows.forEach(r=>Object.assign(r,body));return R(pref.includes('return=representation')?rows:null,200)}
- if(m==='DELETE'){for(const r of rows)tab.splice(tab.indexOf(r),1);return R(null,204)}
+ if(m==='DELETE'){for(const r of rows)tab.splice(tab.indexOf(r),1);return new Response(null,{status:204})}
  return R(null,200)};
 const {default:h}=await import('../api/config.js');
 let ip=1;const call=async(method,body,tok,q={},origin,xh)=>{let out;const hd={'x-forwarded-for':'9.9.9.'+ip,...(xh||{})};if(tok)hd.authorization='Bearer '+tok;if(origin)hd.origin=origin;const heads={};

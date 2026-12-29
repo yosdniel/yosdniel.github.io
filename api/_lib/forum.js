@@ -4,6 +4,7 @@
  */
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
+import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf } from './forum-ai.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const migErr = () => new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261229_forum.sql di Supabase.');
@@ -54,8 +55,9 @@ async function need(req, body, sb, perm, { write = true } = {}) {
   const u = await reqUser(req, body, sb);
   const perms = await permsOf(sb, u);
   if (perm && !can(perms, perm)) throw new ApiError(403, 'FORBIDDEN', 'Anda tidak punya izin untuk tindakan ini.');
-  if (write) { const st = await stateOf(sb, u.id); if (suspendedNow(st)) throw new ApiError(403, 'SUSPENDED', `Akun Anda ditangguhkan di forum sampai ${new Date(st.suspended_until).toLocaleDateString('id-ID')}.${st.suspend_reason ? ' Alasan: ' + st.suspend_reason : ''}`); }
-  return { u, perms };
+  let st = null;
+  if (write) { st = await stateOf(sb, u.id); if (suspendedNow(st)) throw new ApiError(403, 'SUSPENDED', `Akun Anda ditangguhkan di forum sampai ${new Date(st.suspended_until).toLocaleDateString('id-ID')}.${st.suspend_reason ? ' Alasan: ' + st.suspend_reason : ''}`); }
+  return { u, perms, st };
 }
 async function userMap(sb, names, { avatars = false } = {}) {
   const list = [...new Set(names.filter(Boolean))];
@@ -73,11 +75,22 @@ async function userMap(sb, names, { avatars = false } = {}) {
     else if (r.role === 'admin') groups.unshift({ id: 'admin', name: 'Admin', color: '#6366f1', icon: '🛡️' });
     out[r.username] = { username: r.username, role: r.role, verified: !!r.verified, joined: r.created_at, groups, ...(avatars ? { avatar: r.avatar_url || null } : {}) };
   });
+  list.forEach(n => { if (String(n).toLowerCase() === AI_NAME && !out[n]) out[n] = { ...AI_PROFILE, username: AI_NAME }; });
   return out;
 }
 async function notify(sb, rows) {
-  const list = rows.filter(r => r && r.user_id);
-  if (list.length) await sb.from('forum_notifications').insert(list);
+  let list = rows.filter(r => r && r.user_id);
+  if (list.length) {
+    try {
+      const names = [...new Set(list.map(r => r.from_user).filter(Boolean))];
+      const { data: us } = names.length ? await sb.from('user_accounts').select('id,username').in('username', names) : { data: [] };
+      const idOf = new Map((us || []).map(x => [x.username, String(x.id)]));
+      const { data: bl } = await sb.from('forum_blocks').select('blocker_id,blocked_id').in('blocker_id', [...new Set(list.map(r => String(r.user_id)))]);
+      const bset = new Set((bl || []).map(b => b.blocker_id + '>' + b.blocked_id));
+      list = list.filter(r => !bset.has(String(r.user_id) + '>' + (idOf.get(r.from_user) || '')));
+    } catch { /* tabel forum_blocks belum ada: abaikan */ }
+    if (list.length) await sb.from('forum_notifications').insert(list);
+  }
 }
 const mentionsOf = text => [...new Set((String(text).match(/(?:^|[^\w@])@([A-Za-z0-9_.-]{3,30})/g) || []).map(m => m.replace(/^[^@]*@/, '').toLowerCase()))].slice(0, 10);
 async function resolveMentions(sb, text) {
@@ -89,6 +102,32 @@ async function resolveMentions(sb, text) {
   (all || []).forEach(r => { if (names.includes(String(r.username).toLowerCase())) got.set(String(r.username).toLowerCase(), r); });
   return [...got.values()];
 }
+const mutedNow = st => st?.muted_until && new Date(st.muted_until) > new Date();
+function muteGuard(st, kind, u) {
+  if (String(u?.username || '').toLowerCase() === AI_NAME) throw new ApiError(403, 'FORBIDDEN', 'Nama pengguna ini dicadangkan untuk AI Assistant.');
+  if (!mutedNow(st)) return;
+  const sc = st.mute_scope || 'all';
+  if (sc === 'all' || sc === kind) throw new ApiError(403, 'MUTED', `Anda di-mute di forum sampai ${new Date(st.muted_until).toLocaleString('id-ID')}${sc === 'replies' ? ' (tidak bisa membalas)' : sc === 'topics' ? ' (tidak bisa membuat postingan)' : ''}.${st.mute_reason ? ' Alasan: ' + st.mute_reason : ''}`);
+}
+async function aiReply(sb, d, asker, question, fetchImpl) {
+  try {
+    const since = new Date(Date.now() - 3600e3).toISOString();
+    const { data: rc } = await sb.from('forum_posts').select('id').eq('user_id', String(asker.id)).contains('mentions', [AI_NAME]).gt('created_at', since).limit(12);
+    if ((rc || []).length > 10) return 'limit';
+    const { data: ps } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(10);
+    let hist = (ps || []).reverse();
+    if (hist.length && hist[0].number > 1) { const { data: f } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('number', 1).maybeSingle(); if (f) hist = [f, ...hist]; }
+    const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content })), asker: asker.username, question }, fetchImpl);
+    if (!text) return 'unavailable';
+    const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', d.id).order('number', { ascending: false }).limit(1);
+    const number = (mx?.[0]?.number || 0) + 1; const now = new Date().toISOString();
+    const p = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number, user_id: AI_UID, username: AI_NAME, content: text, created_at: now, is_approved: true, is_ai: true, mentions: [asker.username] }).select('id,number').single());
+    await recount(sb, d.id);
+    await notify(sb, [{ user_id: String(asker.id), type: 'mention', from_user: AI_NAME, discussion_id: d.id, post_id: p.id, post_number: number, title: d.title }]);
+    return 'ok';
+  } catch { return 'unavailable'; }
+}
+export const _aiFetch = { impl: undefined };
 const cleanContent = (c, min = 1) => {
   const t = String(c ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
   if (t.length < min) throw new ApiError(400, 'VALIDATION', 'Isi tidak boleh kosong.');
@@ -136,7 +175,7 @@ export async function home(req, body, sb) {
     const st = await stateOf(sb, u.id);
     const { count } = await sb.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('user_id', String(u.id)).eq('is_read', false);
     let flags = 0; if (can(perms, 'flag.view')) { const r = await sb.from('forum_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'); flags = r.count || 0; }
-    me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, bio: st?.bio || '' };
+    me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, muted: mutedNow(st) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: st.mute_reason || null } : null, bio: st?.bio || '' };
   }
   return ok({ settings: pubSet(set), tags: vis.map((t, i) => ({ id: t.id, name: t.name, description: t.description, color: t.color, icon: t.icon, parent: t.parent, restricted: t.restricted, position: t.position, count: counts[i].count || 0 })), stats: { discussions: d.count || 0, posts: p.count || 0, members: m.count || 0 }, me, emoji: EMOJI, perms_catalog: ALL_PERMS });
 }
@@ -157,7 +196,8 @@ export async function list(req, body, sb) {
   const col = sort === 'top' ? 'comment_count' : sort === 'latest' ? 'last_post_at' : 'created_at';
   q = q.order('is_sticky', { ascending: false }).order(col, { ascending: sort === 'oldest' }).range((page - 1) * PAGE, page * PAGE);
   const rows = must(await q);
-  const more = rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));
+  const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
+  const more = rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => !bl.iBlocked.has(String(d.user_id))).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));
   let fmap = new Map();
   if (u && ds.length) { const { data } = await sb.from('forum_follows').select('discussion_id,state,last_read').eq('user_id', String(u.id)).in('discussion_id', ds.map(d => d.id)); fmap = new Map((data || []).map(x => [x.discussion_id, x])); }
   const out = ds.filter(d => (fmap.get(d.id)?.state) !== 'ignore' || filter === 'following').map(d => { const f = fmap.get(d.id); return { ...discView(d, mod), me: f ? { state: f.state, last_read: f.last_read, unread: Math.max(0, d.comment_count + 1 - f.last_read) } : u ? { state: 'none', last_read: 0, unread: d.comment_count + 1 } : null }; });
@@ -187,13 +227,16 @@ export async function get(req, body, sb) {
     mod && pids.length ? sb.from('forum_flags').select('id,post_id,reason,detail,reporter,created_at').eq('status', 'open').in('post_id', pids) : { data: [] }
   ]);
   const likes = lk.data || [], reacts = rc.data || [], flags = fl.data || [];
-  const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by)], { avatars: true });
+  const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
+  const pinRows = ((await sb.from('forum_posts').select('id,number,username,user_id,content,created_at').eq('discussion_id', id).eq('is_pinned', true).eq('is_hidden', false).eq('is_approved', true).order('number', { ascending: true })).data || []).filter(p => !bl.iBlocked.has(String(p.user_id)));
+  const pinned = pinRows.map(p => ({ id: p.id, number: p.number, user: p.username, excerpt: p.content.replace(/\s+/g, ' ').slice(0, 180), created_at: p.created_at }));
+  const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by), ...pinned.map(p => p.user)], { avatars: true });
   const likerNames = {};
   if (likes.length) { const { data: us } = await sb.from('user_accounts').select('id,username').in('id', [...new Set(likes.map(l => l.user_id))]); const m = new Map((us || []).map(x => [String(x.id), x.username])); likes.forEach(l => { (likerNames[l.post_id] ||= []).push(m.get(String(l.user_id))); }); }
   const outPosts = posts.map(p => {
-    const hid = p.is_hidden, canSee = !hid || mod, mine = u && String(p.user_id) === String(u.id);
+    const blk = !!u && bl.iBlocked.has(String(p.user_id)); const hid = p.is_hidden, canSee = (!hid || mod) && !blk, mine = u && String(p.user_id) === String(u.id);
     const rx = {}; reacts.filter(r => r.post_id === p.id).forEach(r => { rx[r.emoji] = (rx[r.emoji] || 0) + 1; });
-    return { id: p.id, number: p.number, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
+    return { id: p.id, number: p.number, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
       likes: likes.filter(l => l.post_id === p.id).length, liked: !!u && likes.some(l => l.post_id === p.id && String(l.user_id) === String(u.id)), likers: (likerNames[p.id] || []).filter(Boolean).slice(0, 6),
       reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
   });
@@ -207,7 +250,7 @@ export async function get(req, body, sb) {
     if (maxn > (f?.last_read || 0)) await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: id, state: f?.state || 'none', last_read: maxn }, { onConflict: 'user_id,discussion_id' });
   }
   sb.from('forum_discussions').update({ view_count: (d.view_count || 0) + 1 }).eq('id', id).then(() => {}, () => {});
-  return ok({ discussion: { ...discView(d, mod), user_id: undefined }, posts: outPosts, poll, users, me, page, pages: Math.max(1, Math.ceil(total / POSTS_PER)), total, numbers: vis.map(p => p.number), tags: tags.filter(t => (d.tag_ids || []).includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon })), locked_for_me: d.is_locked && !mod });
+  return ok({ pinned, discussion: { ...discView(d, mod), user_id: undefined }, posts: outPosts, poll, users, me, page, pages: Math.max(1, Math.ceil(total / POSTS_PER)), total, numbers: vis.map(p => p.number), tags: tags.filter(t => (d.tag_ids || []).includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon })), locked_for_me: d.is_locked && !mod });
 }
 
 export async function search(req, body, sb) {
@@ -229,10 +272,18 @@ export async function search(req, body, sb) {
   return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, dis.map(d => d.username)) });
 }
 
+async function aiProfile(sb, me) {
+  const ps = (await sb.from('forum_posts').select('id,discussion_id,number,content,created_at').eq('user_id', AI_UID).eq('is_hidden', false).order('created_at', { ascending: false }).limit(15)).data || [];
+  const dm = new Map(); if (ps.length) ((await sb.from('forum_discussions').select('id,title,is_hidden,is_approved,tag_ids').in('id', [...new Set(ps.map(p => p.discussion_id))])).data || []).forEach(d => dm.set(d.id, d));
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, await permsOf(sb, me));
+  return ok({ user: { ...AI_PROFILE, bio: 'Asisten AI resmi Forum MindHUB. Mention @mindai di diskusi mana pun untuk meminta bantuan — jawabannya mengikuti konteks diskusi tersebut. Kamu bisa menanyakan cara memakai fitur, ringkasan diskusi, atau ide solusi.', badges: [], website: '', location: 'Mindspace Studio', cover: '#8b5cf6' }, stats: { discussions: 0, posts: ps.length, likes: 0 }, level: { n: 5, name: 'Asisten Resmi', points: 0, next: null }, heat: {}, pinned: [], blocked: false, muted: null,
+    posts: ps.filter(p => { const d = dm.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dm.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })), discussions: [], self: false, ai: true });
+}
 export async function userProfile(req, body, sb) {
   const me = await optUser(req, body, sb); const perms = await permsOf(sb, me); const mod = isMod(perms);
   const name = cleanStr(body.username, 40);
   const { data: u } = await sb.from('user_accounts').select('id,username,role,verified,created_at,avatar_url').ilike('username', name).maybeSingle();
+  if (!u && name.toLowerCase() === AI_NAME) return aiProfile(sb, me);
   if (!u) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
   const uid = String(u.id), st = await stateOf(sb, uid);
   const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
@@ -248,7 +299,19 @@ export async function userProfile(req, body, sb) {
   const pids = (await sb.from('forum_posts').select('id').eq('user_id', uid).limit(500)).data || [];
   let likesRecv = 0; if (pids.length) likesRecv = (await sb.from('forum_likes').select('post_id', { count: 'exact', head: true }).in('post_id', pids.map(p => p.id))).count || 0;
   const um = await userMap(sb, [u.username], { avatars: true });
-  return ok({ user: { ...um[u.username], bio: st?.bio || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+  const since = new Date(Date.now() - 84 * 864e5).toISOString();
+  const act = (await sb.from('forum_posts').select('created_at').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).gt('created_at', since).limit(2000)).data || [];
+  const heat = {}; act.forEach(p => { const k = String(p.created_at).slice(0, 10); heat[k] = (heat[k] || 0) + 1; });
+  const pinIds = Array.isArray(st?.pins) ? st.pins.map(Number).filter(Boolean).slice(0, 3) : [];
+  const pinned = pinIds.length ? ((await sb.from('forum_discussions').select('*').in('id', pinIds).eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true)).data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)) : [];
+  const bl = me ? await blocksOf(sb, me.id) : { iBlocked: new Set() };
+  const points = (dc.count || 0) * 5 + (pc.count || 0) * 2 + likesRecv;
+  const LV = [[0, 'Pendatang'], [20, 'Anggota Aktif'], [100, 'Kontributor'], [300, 'Veteran'], [800, 'Legenda']];
+  let li = 0; LV.forEach((l, i) => { if (points >= l[0]) li = i; });
+  const level = { n: li + 1, name: LV[li][1], points, next: LV[li + 1] ? LV[li + 1][0] : null };
+  const self0 = !!me && String(me.id) === uid;
+  return ok({ level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
+    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
     posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
     discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
 }
@@ -265,7 +328,7 @@ export async function members(req, body, sb) {
 
 /* ---------------- ANGGOTA ---------------- */
 export async function create(req, body, sb) {
-  const { u, perms } = await need(req, body, sb, 'discussion.start'); const set = await settings(sb);
+  const { u, perms, st } = await need(req, body, sb, 'discussion.start'); const set = await settings(sb); muteGuard(st, 'topics', u);
   const title = cleanStr(body.title, 140).replace(/\s+/g, ' ');
   if (title.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.');
   const content = cleanContent(body.content, 3);
@@ -285,15 +348,16 @@ export async function create(req, body, sb) {
   const approved = !(await needsApproval(sb, u, perms, set));
   const now = new Date().toISOString();
   const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: ids, user_id: String(u.id), username: u.username, created_at: now, last_post_at: now, last_username: u.username, comment_count: 0, is_approved: approved, poll }).select('*').single());
-  const men = await resolveMentions(sb, content);
-  must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: men.map(m => m.username) }));
+  const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
+  must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }));
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: d.id, state: 'follow', last_read: 1 }, { onConflict: 'user_id,discussion_id' });
   if (approved) await notify(sb, men.filter(m => String(m.id) !== String(u.id)).map(m => ({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: d.id, post_number: 1, title: d.title })));
-  return ok({ id: d.id, slug: d.slug, approved });
+  const ai = approved && callsAI ? await aiReply(sb, d, u, content, _aiFetch.impl) : null;
+  return ok({ id: d.id, slug: d.slug, approved, ai });
 }
 
 export async function reply(req, body, sb) {
-  const { u, perms } = await need(req, body, sb, 'discussion.reply'); const set = await settings(sb);
+  const { u, perms, st } = await need(req, body, sb, 'discussion.reply'); const set = await settings(sb); muteGuard(st, 'replies', u);
   const did = Number(body.discussion_id); const content = cleanContent(body.content);
   const { data: d } = await sb.from('forum_discussions').select('*').eq('id', did).maybeSingle();
   if (!d || d.is_hidden) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
@@ -301,8 +365,8 @@ export async function reply(req, body, sb) {
   await cooldown(sb, u, perms, set);
   const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', did).order('number', { ascending: false }).limit(1);
   const number = (mx?.[0]?.number || 0) + 1; const approved = !(await needsApproval(sb, u, perms, set)); const now = new Date().toISOString();
-  const men = await resolveMentions(sb, content);
-  const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: men.map(m => m.username) }).select('id,number').single());
+  const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
+  const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id,number').single());
   if (approved) {
     await recount(sb, did);
     const { data: fol } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'follow');
@@ -316,7 +380,8 @@ export async function reply(req, body, sb) {
   }
   const { data: f } = await sb.from('forum_follows').select('state').eq('user_id', String(u.id)).eq('discussion_id', did).maybeSingle();
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: did, state: f?.state && f.state !== 'none' ? f.state : 'follow', last_read: number }, { onConflict: 'user_id,discussion_id' });
-  return ok({ post_id: p.id, number, approved });
+  const ai = approved && callsAI ? await aiReply(sb, d, u, content, _aiFetch.impl) : null;
+  return ok({ post_id: p.id, number, approved, ai });
 }
 
 async function postFor(sb, id) { const { data } = await sb.from('forum_posts').select('*').eq('id', Number(id)).maybeSingle(); if (!data) throw new ApiError(404, 'NOT_FOUND', 'Post tidak ditemukan.'); return data; }
@@ -398,7 +463,12 @@ export async function notifRead(req, body, sb) {
 }
 export async function profileSet(req, body, sb) {
   const { u } = await need(req, body, sb, null);
-  must(await sb.from('forum_user_state').upsert({ user_id: String(u.id), bio: cleanStr(body.bio, 300), updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+  const row = { user_id: String(u.id), updated_at: new Date().toISOString() };
+  if (body.bio !== undefined) row.bio = cleanStr(body.bio, 300);
+  if (body.location !== undefined) row.location = cleanStr(body.location, 60);
+  if (body.website !== undefined) { const w = cleanStr(body.website, 120); if (w && !/^https?:\/\/[^\s<>"']+$/i.test(w)) throw new ApiError(400, 'VALIDATION', 'Website harus diawali http:// atau https://'); row.website = w; }
+  if (body.cover !== undefined) { const c = cleanStr(body.cover, 9); if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new ApiError(400, 'VALIDATION', 'Warna sampul tidak valid.'); row.cover = c; }
+  must(await sb.from('forum_user_state').upsert(row, { onConflict: 'user_id' }));
   return ok({});
 }
 
@@ -526,4 +596,4 @@ export const AUTH = {
   forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
   forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
 };
-export const _h = { reqUser, stateOf, suspendedNow, ok, must, migErr };
+export const _h = { mutedNow, reqUser, stateOf, suspendedNow, ok, must, migErr };

@@ -54,12 +54,13 @@ export const AUTH = {
       const { data: us } = await sb.from('user_accounts').select('id,username').in('id', others); (us || []).forEach(x => { names[String(x.id)] = x.username; });
       const { data: ks } = await sb.from('forum_keys').select('user_id,public_key').in('user_id', others); (ks || []).forEach(x => { keys[String(x.user_id)] = x.public_key; });
     }
+    const { data: myb } = await sb.from('forum_blocks').select('blocked_id').eq('blocker_id', me); const mb = new Set((myb || []).map(x => String(x.blocked_id)));
     const out = [];
     for (const t of ths) {
       const o = t.user_a === me ? t.user_b : t.user_a;
       const { data: un } = await sb.from('forum_dm_messages').select('id').eq('thread_id', t.id).neq('sender_id', me).is('read_at', null).limit(100);
       const { data: last } = await sb.from('forum_dm_messages').select('id,sender_id,ciphertext,iv,created_at').eq('thread_id', t.id).order('id', { ascending: false }).limit(1);
-      out.push({ id: t.id, user: names[o] || '?', last_at: t.last_at, unread: (un || []).length, public_key: keys[o] || null, last: (last || [])[0] ? { mine: String(last[0].sender_id) === me, ciphertext: last[0].ciphertext, iv: last[0].iv } : null });
+      out.push({ id: t.id, blocked: mb.has(String(o)), user: names[o] || '?', last_at: t.last_at, unread: (un || []).length, public_key: keys[o] || null, last: (last || [])[0] ? { mine: String(last[0].sender_id) === me, ciphertext: last[0].ciphertext, iv: last[0].iv } : null });
     }
     return ok({ threads: out, unread: out.reduce((s, t) => s + t.unread, 0) });
   },
@@ -77,6 +78,9 @@ export const AUTH = {
     if (suspendedNow(st)) throw new ApiError(403, 'SUSPENDED', 'Akun Anda ditangguhkan.');
     const t = await byName(sb, body.username);
     if (String(t.id) === me) throw new ApiError(400, 'VALIDATION', 'Tidak bisa mengirim pesan ke diri sendiri.');
+    { const [x1, x2] = await Promise.all([sb.from('forum_blocks').select('blocker_id').eq('blocker_id', me).eq('blocked_id', String(t.id)), sb.from('forum_blocks').select('blocker_id').eq('blocker_id', String(t.id)).eq('blocked_id', me)]);
+      if ((x1.data || []).length) throw new ApiError(403, 'BLOCKED', 'Anda memblokir pengguna ini. Buka blokir untuk mengirim pesan.');
+      if ((x2.data || []).length) throw new ApiError(403, 'BLOCKED', 'Pesan tidak dapat dikirim ke pengguna ini.'); }
     const ct = String(body.ciphertext || ''), iv = String(body.iv || '');
     if (!ct || ct.length > 16000 || !B64.test(ct) || iv.length < 12 || iv.length > 32 || !B64.test(iv)) throw new ApiError(400, 'VALIDATION', 'Pesan terenkripsi tidak valid.');
     const { data: myk } = await sb.from('forum_keys').select('user_id').eq('user_id', me).maybeSingle();
@@ -106,7 +110,8 @@ export const AUTH = {
     const o = th.user_a === me ? th.user_b : th.user_a;
     const { data: ou } = await sb.from('user_accounts').select('username').eq('id', o).maybeSingle();
     const { data: ok2 } = await sb.from('forum_keys').select('public_key').eq('user_id', o).maybeSingle();
-    return ok({ thread_id: tid, user: ou?.username || '?', public_key: ok2?.public_key || null, more: rows.length === 40, messages: rows.map(r => ({ id: r.id, mine: String(r.sender_id) === me, ciphertext: r.ciphertext, iv: r.iv, created_at: r.created_at, read: !!r.read_at })) });
+    const { data: b1 } = await sb.from('forum_blocks').select('blocker_id').eq('blocker_id', me).eq('blocked_id', o); const { data: b2 } = await sb.from('forum_blocks').select('blocker_id').eq('blocker_id', o).eq('blocked_id', me);
+    return ok({ thread_id: tid, blocked_by_me: (b1 || []).length > 0, blocked_me: (b2 || []).length > 0, user: ou?.username || '?', public_key: ok2?.public_key || null, more: rows.length === 40, messages: rows.map(r => ({ id: r.id, mine: String(r.sender_id) === me, ciphertext: r.ciphertext, iv: r.iv, created_at: r.created_at, read: !!r.read_at })) });
   },
   async dm_thread_delete(req, body, sb) {
     const u = await reqUser(req, body, sb); const me = String(u.id);

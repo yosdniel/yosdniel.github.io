@@ -71,7 +71,7 @@ function renderHeader(){
  $('#nwrap').classList.toggle('hide',!S.me);const dot=$('#ndot'),n=S.me?S.me.unread:0;dot.textContent=n>99?'99+':n;dot.classList.toggle('hide',!n);
  const u=$('#uwrap');
  if(!S.me){u.innerHTML=`<button class="hbtn" id="lg">Masuk</button>`;$('#lg').onclick=login;return}
- u.innerHTML=`<button class="hbtn" id="ub" aria-haspopup="menu">${avatar(S.me.username,'sm')}<span class="hide-m">${esc(S.me.username)}${S.me.verified?" "+vb(14):""}</span>${S.me.verified?vb(15):''}</button>`;
+ u.innerHTML=`<button class="hbtn" id="ub" aria-haspopup="menu">${avatar(S.me.username,'sm')}<span class="hide-m">${esc(S.me.username)}</span>${S.me.verified?vb(15):''}</button>`;
  $('#ub').onclick=e=>{e.stopPropagation();toggleMenu('#uwrap',`<a href="#/u/${encodeURIComponent(S.me.username)}">👤 Profil saya</a><a href="#/following">⭐ Diskusi diikuti</a><a href="#/notifications">🔔 Notifikasi</a><a href="#/blocks">🚫 Pengguna diblokir</a><hr><a href="/portal">🏠 Portal MindHUB</a><button id="lo">🚪 Keluar</button>`);const lo=$('#lo');if(lo)lo.onclick=()=>{try{localStorage.removeItem('mindhub_tk');localStorage.removeItem('mindhub_rt');sessionStorage.removeItem('mindhub_tk');sessionStorage.removeItem('mindhub_rt')}catch(e){}location.reload()}};
 }
 function toggleMenu(wrapSel,html,cls=''){const w=$(wrapSel),old=$('.menu',w);$$('.menu').forEach(m=>m.remove());if(old)return;const m=document.createElement('div');m.className='menu '+cls;m.setAttribute('role','menu');m.innerHTML=html;w.appendChild(m);m.addEventListener('click',e=>{if(e.target.closest('a,button.cl'))m.remove()})}

@@ -526,3 +526,4 @@ export const AUTH = {
   forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
   forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
 };
+export const _h = { reqUser, stateOf, suspendedNow, ok, must, migErr };

@@ -27,6 +27,7 @@ import * as INT from './_lib/integrity.js';
 import * as SL from './_lib/shortlinks.js';
 import * as BDG from './_lib/badges.js';
 import * as FORUM from './_lib/forum.js';
+import * as FDM from './_lib/forum-dm.js';
 import * as OPS from './_lib/ops.js';
 import { mailVerification, mailReset, mailChangeEmail, mailWelcome, mailSecurity } from './_lib/mail.js';
 
@@ -656,6 +657,7 @@ const PUBLIC_ACTIONS = {
 };
 const AUTH_ACTIONS = {
   ...FORUM.AUTH,
+  ...FDM.AUTH,
   me: aMe, logout: aLogout, logout_all: aLogoutAll, sessions: aSessions, activity: aActivity, device_history: aDeviceHistory, revoke_session: aRevokeSession,
   change_password_otp: aChangePasswordOtp, change_password: aChangePassword,
   change_email_otp: aChangeEmailOtp, change_email: aChangeEmail,

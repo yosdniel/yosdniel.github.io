@@ -29,7 +29,7 @@ async function api(action,body={},retry=true){const tk=store.get('mindhub_tk');c
  if(d.users)Object.assign(S.users,d.users);return d}
 const must=async(fn,btn)=>{if(btn)btn.disabled=true;try{return await fn()}catch(e){toast(e.message,'er')}finally{if(btn)btn.disabled=false}};
 const needLogin=()=>{if(S.me)return true;toast('Masuk dulu untuk melakukan ini.');setTimeout(()=>login(),500);return false};
-const login=()=>{location.href='/login?next='+encodeURIComponent('/forum'+location.hash)};
+const login=()=>{location.href='/login?next='+encodeURIComponent(location.pathname+location.search+location.hash)};
 /* ---------- modal ---------- */
 function modal(html,{onMount}={}){closeModal();const m=document.createElement('div');m.id='mdl';m.innerHTML=`<div class="mdl" role="dialog" aria-modal="true">${html}</div>`;m.addEventListener('mousedown',e=>{if(e.target===m)closeModal()});document.body.appendChild(m);const f=$('input,textarea,select,button',m);if(f)f.focus();onMount&&onMount(m);return m}
 const closeModal=()=>{const m=$('#mdl');if(m)m.remove()};
@@ -86,9 +86,22 @@ function renderSide(){
  $('#sd').onclick=()=>compose({mode:'new',tag:tg});
  $('#side').classList.remove('open');
 }
-async function loadHome(){try{const d=await api('forum_home');S.home=d;S.me=d.me;if(d.requires_login&&!S.me){main().innerHTML=`<div class="card pad empty"><h2>Forum privat</h2><p>Masuk dengan akun MindHUB untuk melihat forum.</p><button class="btn p" onclick="location.href='/login?next='+encodeURIComponent('/forum')">Masuk</button></div>`}}catch(e){main().innerHTML=`<div class="card pad empty"><h2>Forum belum siap</h2><p>${esc(e.message)}</p></div>`;throw e}renderHeader()}
+async function loadHome(){try{const d=await api('forum_home');S.home=d;S.me=d.me;if(d.requires_login&&!S.me){main().innerHTML=`<div class="card pad empty"><h2>Forum privat</h2><p>Masuk dengan akun MindHUB untuk melihat forum.</p><button class="btn p" onclick="location.href='/login?next='+encodeURIComponent(location.pathname+location.search+location.hash)">Masuk</button></div>`}}catch(e){main().innerHTML=`<div class="card pad empty"><h2>Forum belum siap</h2><p>${esc(e.message)}</p></div>`;throw e}renderHeader()}
 /* ---------- router ---------- */
-function parse(){const h=location.hash.replace(/^#/,'')||'/';const [path,qs]=h.split('?');const p=path.split('/').filter(Boolean);const q=new URLSearchParams(qs||'');
+function internal(){const p=location.pathname.replace(/^\/forum(\/index\.html)?\/?/,'').replace(/\/+$/,'');const h=location.hash.replace(/^#/,'');
+ if(h.startsWith('/'))return h;
+ let r;if(/^post-\d/.test(p))r='/d/'+p.slice(5);else if(p[0]==='@')r='/u/'+p.slice(1);else r='/'+p;
+ if(r==='/'&&h)return '/t/'+h;return r+(location.search||'')}
+function pretty(r){const [pa,qs]=r.split('?');const q=qs?'?'+qs:'';let m;
+ if(m=pa.match(/^\/d\/(\d+(?:-[^/]*)?)(\/\d+)?$/))return '/forum/post-'+m[1]+(m[2]||'')+q;
+ if(m=pa.match(/^\/u\/(.+)$/))return '/forum/@'+m[1]+q;
+ if(m=pa.match(/^\/t\/([^/]+)$/))return '/forum/#'+m[1]+q;
+ return '/forum'+(pa==='/'?'/':pa)+q}
+function go(r){const u=pretty(r);if(u!==location.pathname+location.search+location.hash)history.pushState(null,'',u);route()}
+function fixLinks(){document.querySelectorAll('a[href^="#/"]').forEach(a=>{const r=a.getAttribute('href').slice(1);a.dataset.r=r;a.setAttribute('href',pretty(r))})}
+new MutationObserver(fixLinks).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-r]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button||a.target)return;e.preventDefault();go(a.dataset.r)},true);
+function parse(){const h=internal();const [path,qs]=h.split('?');const p=path.split('/').filter(Boolean);const q=new URLSearchParams(qs||'');
  if(!p.length)return{name:'home'};
  const m={following:'following',mine:'mine',tags:'tags',members:'members',notifications:'notifications',mod:'mod',admin:'admin'};
  if(m[p[0]]&&p.length===1)return{name:m[p[0]],q};
@@ -98,7 +111,7 @@ function parse(){const h=location.hash.replace(/^#/,'')||'/';const [path,qs]=h.s
  if(p[0]==='search')return{name:'search',q:decodeURIComponent(p.slice(1).join('/'))};
  return{name:'404'}}
 let navTok=0;
-async function route(){const tok=++navTok;S.route=parse();$$('.menu').forEach(m=>m.remove());if(!S.home)return;renderSide();window.scrollTo({top:0});
+async function route(){const tok=++navTok;S.route=parse();if(location.hash.startsWith('#/')){try{history.replaceState(null,'',pretty(internal()))}catch(e){}}$$('.menu').forEach(m=>m.remove());if(!S.home)return;renderSide();window.scrollTo({top:0});
  const R={home:pgList,following:pgList,mine:pgList,tags:pgTags,members:pgMembers,notifications:pgNotifs,mod:pgMod,admin:pgAdmin,disc:pgDisc,user:pgUser,search:pgSearch,'404':()=>{main().innerHTML='<div class="card pad empty"><h2>Halaman tidak ditemukan</h2><a href="#/">Kembali ke beranda</a></div>'}};
  main().innerHTML='<div class="skl"></div><div class="skl"></div><div class="skl"></div>';
  try{await R[S.route.name](tok)}catch(e){if(tok===navTok)main().innerHTML=`<div class="card pad empty"><h2>${e.status===404?'Tidak ditemukan':'Ups'}</h2><p>${esc(e.message)}</p>${e.status===401?'<button class="btn p" id="lgi">Masuk</button>':'<a href="#/">Kembali</a>'}</div>`;const b=$('#lgi');if(b)b.onclick=login}}
@@ -152,7 +165,7 @@ function pollHtml(){const p=D.poll;if(!p)return'';const tot=Object.values(p.vote
 async function loadDisc(opts){const d=await api('forum_get',opts);D={...D,...d,d:d.discussion};return d}
 async function pgDisc(tok){const rt=S.route;D=null;const d=await api('forum_get',{id:rt.id,near:rt.near});if(tok!==navTok)return;D={...d,d:d.discussion,minPage:d.page,maxPage:d.page,posts:d.posts};renderDisc();if(rt.near)setTimeout(()=>jump(rt.near),50)}
 function followLbl(s){return s==='follow'?'⭐ Mengikuti':s==='ignore'?'🔕 Diabaikan':'☆ Ikuti'}
-function renderDisc(){const d=D.d,t=D.tags[0],mod=isMod();document.title=d.title+' · '+S.home.settings.title;const first=D.posts.length?D.posts[0].number:1,last=D.posts.length?D.posts.at(-1).number:1;
+function renderDisc(){const d=D.d,t=D.tags[0],mod=isMod();document.title=d.title+' · '+S.home.settings.title;try{const u=pretty('/d/'+d.id+'-'+(d.slug||'diskusi')+(S.route.near?'/'+S.route.near:''));if(location.pathname+location.search!==u.split('#')[0])history.replaceState(null,'',u)}catch(e){}const first=D.posts.length?D.posts[0].number:1,last=D.posts.length?D.posts.at(-1).number:1;
  main().innerHTML=`<div class="dh" style="--tc:${esc(t?t.color:'#4f46e5')}"><div>${chips(d.tags)}${d.sticky?' 📌':''}${d.locked?' 🔒':''}${d.hidden?' 🙈':''}${!d.approved?' ⏳':''}</div><h1>${esc(d.title)}</h1><div class="meta">${avatar(d.user,'sm')} ${uname(d.user)} · ${tm(d.created_at)} · ${d.views} dilihat · ${d.replies} balasan</div><div class="dh-a">${S.me?`<button class="btn" id="flw">${followLbl(D.me&&D.me.state)}</button>`:''}${(!D.locked_for_me)&&S.me&&has('discussion.reply')?`<button class="btn" id="rpl">↩ Balas</button>`:''}${mod?`<button class="btn" id="dm">🛡️ Moderasi ▾</button>`:''}<button class="btn" id="shr">🔗 Bagikan</button></div></div>
  <div class="stream"><div><button class="btn more s ${D.minPage>1?'':'hide'}" id="pv">↑ Muat sebelumnya</button><div class="card" id="posts">${D.posts.map(postHtml).join('')}</div><button class="btn more s ${D.maxPage<D.pages?'':'hide'}" id="nx">↓ Muat berikutnya</button>${D.d.locked&&!mod?'<div class="card pad empty" style="margin-top:14px">🔒 Diskusi ini dikunci.</div>':S.me?(has('discussion.reply')?'<button class="btn p w" id="rp2" style="margin-top:14px">↩ Tulis balasan</button>':''):'<div class="card pad empty" style="margin-top:14px"><button class="btn p" id="lg2">Masuk untuk membalas</button></div>'}</div>
  <aside class="scr"><div class="card"><div class="scr-t">Posisi</div><div class="num" id="scn">${first}</div><div class="scr-t">dari ${D.total}</div><input type="range" id="scr" min="1" max="${Math.max(1,D.total)}" value="${first}" aria-label="Pindah ke post"><div class="tb" style="justify-content:center;margin:8px 0 0"><button class="btn s" id="sf1" title="Awal">⏮</button><button class="btn s" id="sf2" title="Akhir">⏭</button></div></div></aside></div>`;
@@ -265,7 +278,7 @@ async function pgAdmin(tok){if(!isDev()){main().innerHTML='<div class="card pad 
   const sv=$('#ssv');if(sv)sv.onclick=()=>must(async()=>{await api('forum_settings_set',{settings:{title:$('#s1').value,description:$('#s2').value,welcome_title:$('#s3').value,welcome_text:$('#s4').value,approve_first_posts:+$('#s5').value,post_cooldown_sec:+$('#s6').value,edit_window_min:+$('#s7').value,reactions:$('#s8').checked,polls:$('#s9').checked,view_requires_login:$('#s10').checked}});toast('Pengaturan disimpan','ok');await refreshMe()},sv)};
  await draw()}
 /* ---------- boot ---------- */
-async function boot(){initHeader();window.addEventListener('hashchange',route);
+async function boot(){initHeader();window.addEventListener('popstate',route);fixLinks();
  try{await loadHome()}catch(e){return}
  if(S.me&&!S.me.suspended===false){}
  await route();

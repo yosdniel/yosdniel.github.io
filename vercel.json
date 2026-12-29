@@ -253,6 +253,10 @@
   ],
   "rewrites": [
     {
+      "source": "/forum/:path*",
+      "destination": "/forum/index.html"
+    },
+    {
       "source": "/s/:code",
       "destination": "/api/go?code=:code"
     },

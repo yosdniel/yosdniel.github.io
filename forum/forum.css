@@ -439,3 +439,76 @@ body{background:var(--bg)}
 .logo{font-weight:700}
 #side>.btn.p{background:var(--ac);color:#fff;border:0;box-shadow:none}
 #side>.btn.p:hover{filter:brightness(1.08)}
+
+/* ===== SOFT NEUMORPHIC + animasi premium ===== */
+:root{
+  --bg:#e6ebf1;--bg2:#e6ebf1;--sf:#e6ebf1;--sf2:#e6ebf1;--sf3:#dde3eb;
+  --tx:#2b3445;--tx2:#3f4a5e;--mu:#7a8599;--mu2:#a3acbc;--ln:transparent;--ln2:transparent;
+  --ac:#5a67d8;--ac2:#5a67d8;--ac-s:#dfe3fb;--ac-tx:#4451c4;
+  --nu:#c5ccd6;--nl:#ffffff;
+  --sh1:6px 6px 12px var(--nu),-6px -6px 12px var(--nl);
+  --sh2:9px 9px 18px var(--nu),-9px -9px 18px var(--nl);
+  --sh3:12px 12px 24px var(--nu),-12px -12px 24px var(--nl);
+  --in:inset 4px 4px 8px var(--nu),inset -4px -4px 8px var(--nl);
+  --r1:14px;--r2:18px;--r3:22px;--grad:#e6ebf1;
+}
+[data-theme="dark"]{
+  --bg:#262b36;--bg2:#262b36;--sf:#262b36;--sf2:#262b36;--sf3:#2e3442;
+  --tx:#e4e9f2;--tx2:#c6cedb;--mu:#8e98aa;--mu2:#667085;
+  --ac:#8e9cff;--ac2:#8e9cff;--ac-s:#2f3550;--ac-tx:#b7c0ff;--nu:#1c2028;--nl:#343b4a;
+  --sh1:6px 6px 12px var(--nu),-6px -6px 12px var(--nl);
+  --sh2:9px 9px 18px var(--nu),-9px -9px 18px var(--nl);
+  --sh3:12px 12px 24px var(--nu),-12px -12px 24px var(--nl);
+  --in:inset 4px 4px 8px var(--nu),inset -4px -4px 8px var(--nl);
+  --grad:#262b36;
+}
+body{background:var(--bg)}
+#hd{background:var(--bg);box-shadow:0 6px 12px var(--nu);border-bottom:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+.srch,.in,input,textarea,select{background:var(--bg)!important;border:0!important;box-shadow:var(--in)!important;border-radius:var(--r1)!important;color:var(--tx)}
+.in:focus,input:focus,textarea:focus{box-shadow:var(--in),0 0 0 2px var(--ac-s)!important}
+.hero,.di,.post,.dh,.card,.pa,.poll,.menu,#side>*,.pf,.dmw,#cmp,.mdl,.tst,.skl{background:var(--bg)!important;border:0!important;box-shadow:var(--sh2)!important;border-radius:var(--r2)!important}
+.hero{box-shadow:var(--sh3)!important;border-radius:var(--r3)!important}
+.hero h1,.hero p{color:var(--tx)}
+.hero.tag{color:var(--tx)}
+.hero.tag h1,.hero.tag p{color:var(--tx)}
+.hero::before,.hero::after{display:none}
+.di{transform:none!important;margin-bottom:14px;border-radius:var(--r2)!important}
+.di:hover{box-shadow:var(--sh3)!important;background:var(--bg)!important}
+.btn{background:var(--bg)!important;color:var(--tx2)!important;border:0!important;box-shadow:var(--sh1)!important;border-radius:var(--r1)!important;transition:box-shadow .2s,transform .15s,color .2s}
+.btn:hover{box-shadow:var(--sh2)!important;color:var(--ac)!important}
+.btn:active{box-shadow:var(--in)!important;transform:scale(.98)}
+.btn.p,.btn.p:hover{background:var(--bg)!important;color:var(--ac)!important;box-shadow:var(--sh1)!important}
+#side>.btn.p{color:var(--ac)!important;background:var(--bg)!important}
+.nav,.tag-l{border-radius:var(--r1)!important;transition:box-shadow .25s,color .2s,transform .2s}
+.nav:hover,.tag-l:hover{box-shadow:var(--sh1);transform:translateX(2px)}
+.nav.on,.tag-l.on,.nav[aria-current="page"]{box-shadow:var(--in)!important;color:var(--ac)!important;background:var(--bg)!important}
+.av{box-shadow:var(--sh1)}
+.pill,.tag,.chip,.badge{box-shadow:var(--in);background:var(--bg)!important;border:0!important}
+.cnt{box-shadow:var(--in);border-radius:var(--r1)}
+.cnt b{color:var(--ac)}
+#toast .tst{animation:nIn .45s cubic-bezier(.2,.8,.2,1)}
+.mdl{animation:mIn .35s cubic-bezier(.2,.8,.2,1)}
+#mdl{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fade .25s ease}
+/* animasi */
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes mIn{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes pulse{0%,100%{box-shadow:var(--sh1)}50%{box-shadow:var(--sh3)}}
+@keyframes blink{0%,80%,100%{opacity:.2}40%{opacity:1}}
+.di,.post{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.di:nth-child(2){animation-delay:.05s}.di:nth-child(3){animation-delay:.1s}.di:nth-child(4){animation-delay:.15s}.di:nth-child(n+5){animation-delay:.2s}
+.skl{background:linear-gradient(90deg,var(--bg) 25%,var(--sf3) 50%,var(--bg) 75%)!important;background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.aiind .dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac);margin:0 2px;animation:blink 1.2s infinite}
+.aiind .dots i:nth-child(2){animation-delay:.2s}.aiind .dots i:nth-child(3){animation-delay:.4s}
+.unread,.dot{animation:pulse 2.2s ease-in-out infinite}
+.hero h1,.pf .nm{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.btn.p:focus-visible,.btn:focus-visible,.nav:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#side{overflow:visible;padding:8px}
+.nav.on,.nav.on:hover{color:var(--ac)!important;background:var(--bg)!important}
+.hero .stat,.hero .st,.hero [class*="stat"],.hero .chip{color:var(--tx)!important;background:var(--bg)!important;box-shadow:var(--in)!important;border:0!important}
+.hero .stat b,.hero .st b,.hero [class*="stat"] b{color:var(--ac)!important}
+.tabs .on,.seg .on{color:var(--ac)!important}
+.hero .stat span,.hero .st span,.hero [class*="stat"] span,.hero .chip span{color:var(--mu)!important}

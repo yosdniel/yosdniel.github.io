@@ -202,3 +202,6 @@ html,body{max-width:100%;overflow-x:hidden}
   .stream>*{width:100%;min-width:0;flex:none}
   #posts,#posts>*{width:100%;min-width:0;max-width:100%}
 }
+/* Aksi postingan: tidak lagi keluar kartu — turun ke baris kedua bila layar sempit */
+.post .pa{flex-wrap:wrap!important;overflow:visible!important;row-gap:4px;max-width:100%}
+.post .pa button,.post .pa a{max-width:100%}

@@ -17,7 +17,55 @@ const canModerate = async (sb, u) => {
   return (ug || []).some(g => g.group_id === 'moderator');
 };
 
+const B64MAX = 700 * 1024, DRAFT_MAX = 200 * 1024, IMG_MAX = 500 * 1024;
+const ATT_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export const AUTH = {
+  // Fitur 3: draf disimpan di server dalam bentuk base64 (agar bisa dilanjutkan di perangkat lain).
+  async forum_draft_save(req, body, sb) {
+    const u = await reqUser(req, body, sb); const key = cleanStr(body.key, 40);
+    if (!key) throw new ApiError(400, 'VALIDATION', 'Kunci draf kosong.');
+    const raw = JSON.stringify(body.draft || {});
+    if (Buffer.byteLength(raw) > DRAFT_MAX) throw new ApiError(400, 'VALIDATION', 'Draf terlalu besar.');
+    must(await sb.from('forum_drafts').upsert({ user_id: String(u.id), key, data: Buffer.from(raw, 'utf8').toString('base64'), updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' }));
+    return ok({ key });
+  },
+  async forum_draft_get(req, body, sb) {
+    const u = await reqUser(req, body, sb); const key = cleanStr(body.key, 40);
+    const { data } = await sb.from('forum_drafts').select('data').eq('user_id', String(u.id)).eq('key', key).maybeSingle();
+    let draft = null; try { draft = data?.data ? JSON.parse(Buffer.from(data.data, 'base64').toString('utf8')) : null; } catch { draft = null; }
+    return ok({ draft });
+  },
+  async forum_draft_delete(req, body, sb) {
+    const u = await reqUser(req, body, sb);
+    must(await sb.from('forum_drafts').delete().eq('user_id', String(u.id)).eq('key', cleanStr(body.key, 40)));
+    return ok({});
+  },
+  // Fitur 4: lampiran gambar dikirim sebagai base64, disimpan, lalu dirujuk dengan att:ID.
+  async forum_attach(req, body, sb) {
+    const u = await reqUser(req, body, sb);
+    const mime = String(body.mime || '').toLowerCase();
+    if (!ATT_MIME.includes(mime)) throw new ApiError(400, 'VALIDATION', 'Hanya gambar PNG, JPEG, WEBP, atau GIF.');
+    const data = String(body.data || '').replace(/^data:[^;]+;base64,/, '');
+    if (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > B64MAX) throw new ApiError(400, 'VALIDATION', 'Gambar tidak valid atau lebih dari 500 KB.');
+    if (Buffer.from(data, 'base64').length > IMG_MAX) throw new ApiError(400, 'VALIDATION', 'Gambar lebih dari 500 KB.');
+    const { data: row, error } = await sb.from('forum_attachments').insert({ user_id: String(u.id), mime, data, created_at: new Date().toISOString() }).select('id').single();
+    if (error || !row) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261235_forum_batch3.sql di Supabase.');
+    return ok({ id: row.id, token: `att:${row.id}` });
+  },
+  async forum_attach_get(req, body, sb) {
+    await reqUser(req, body, sb);
+    const { data } = await sb.from('forum_attachments').select('mime,data').eq('id', Number(body.id)).maybeSingle();
+    if (!data) throw new ApiError(404, 'NOT_FOUND', 'Gambar tidak ditemukan.');
+    return ok({ src: `data:${data.mime};base64,${data.data}` });
+  },
+  // Fitur 10: cari diskusi yang judulnya mirip sebelum membuat diskusi baru.
+  async forum_similar(req, body, sb) {
+    await reqUser(req, body, sb);
+    const words = [...new Set(String(body.title || '').toLowerCase().split(/[^a-z0-9à-ÿ]+/i).filter(w => w.length >= 4))].slice(0, 3);
+    if (!words.length) return ok({ items: [] });
+    const { data } = await sb.from('forum_discussions').select('id,title,slug').eq('is_hidden', false).eq('is_approved', true).ilike('title', `%${words[0]}%`).limit(5);
+    return ok({ items: (data || []).map(d => ({ id: d.id, title: d.title })) });
+  },
   // Fitur 15: ikuti / berhenti mengikuti profil pengguna lain.
   async forum_user_follow(req, body, sb) {
     const u = await reqUser(req, body, sb); const t = await byName(sb, body.username);

@@ -561,6 +561,18 @@ export async function mod(req, body, sb) {
   else if (op === 'approve') { upd.is_approved = true; await sb.from('forum_posts').update({ is_approved: true }).eq('discussion_id', did).eq('number', 1); }
   else if (op === 'rename') { const t = cleanStr(body.title, 140); if (t.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.'); upd.title = t; upd.slug = slugify(t); }
   else if (op === 'tags') { const tags = await tagsAll(sb); const ids = [...new Set((body.tags || []).map(String))].filter(t => tags.some(x => x.id === t)).slice(0, 3); if (!ids.length) throw new ApiError(400, 'VALIDATION', 'Pilih minimal satu tag.'); upd.tag_ids = ids; }
+  else if (op === 'merge') {
+    // Fitur 8: gabungkan diskusi duplikat ke diskusi lain. Post dipindah & diberi nomor baru; sumber disembunyikan.
+    const into = Number(body.into_id); if (!into || into === did) throw new ApiError(400, 'VALIDATION', 'Pilih diskusi tujuan yang berbeda.');
+    const { data: t } = await sb.from('forum_discussions').select('id,title').eq('id', into).maybeSingle(); if (!t) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tujuan tidak ditemukan.');
+    const { data: last } = await sb.from('forum_posts').select('number').eq('discussion_id', into).order('number', { ascending: false }).limit(1);
+    let n = (last?.[0]?.number || 0);
+    const { data: src } = await sb.from('forum_posts').select('id').eq('discussion_id', did).order('number', { ascending: true });
+    for (const p of src || []) { n++; must(await sb.from('forum_posts').update({ discussion_id: into, number: n }).eq('id', p.id)); }
+    await recount(sb, into);
+    upd.is_hidden = true; upd.merged_into = into;
+    await auditLog(sb, req, u, 'forum_merge', String(did), { into });
+  }
   else if (op === 'delete') { if (roleOf(u) !== 'developer' && !perms.has('*')) throw new ApiError(403, 'FORBIDDEN', 'Hapus permanen hanya developer.'); must(await sb.from('forum_discussions').delete().eq('id', did)); await auditLog(sb, req, u, 'forum_delete_discussion', String(did), { title: d.title }); return ok({ deleted: true }); }
   else throw new ApiError(400, 'VALIDATION', 'Operasi tidak dikenal.');
   must(await sb.from('forum_discussions').update(upd).eq('id', did));

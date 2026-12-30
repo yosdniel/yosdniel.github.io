@@ -216,3 +216,5 @@ html,body{max-width:100%;overflow-x:hidden}
 .unr{display:flex;align-items:center;gap:10px;margin:0;padding:8px 22px;font-size:12px;font-weight:700;color:var(--pri);background:color-mix(in srgb,var(--pri) 8%,transparent);border-bottom:1px solid var(--ln)}
 .unr::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--pri) 35%,transparent)}
 .sqt{position:fixed;z-index:60;width:auto;padding:6px 12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.tb.bulk{margin:0 0 8px}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none}

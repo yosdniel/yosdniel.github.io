@@ -588,3 +588,8 @@ body{background:var(--bg)}
   .post .pa{gap:2px}
   .post .pa button,.post .pa a{height:24px;padding:0 7px;font-size:11.5px}
 }
+
+/* Label "Tag" di sidebar: rapat dengan daftar di bawahnya */
+#side .nav h6{margin:0;padding:2px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);line-height:1.2}
+#side .nav:has(h6){gap:4px}
+#side .nav:has(h6)>a:first-of-type{margin-top:0}

@@ -593,3 +593,13 @@ body{background:var(--bg)}
 #side .nav h6{margin:0;padding:2px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);line-height:1.2}
 #side .nav:has(h6){gap:4px}
 #side .nav:has(h6)>a:first-of-type{margin-top:0}
+
+/* Filter: segmented premium dengan ikon dan status aktif bergradien */
+.pill-f{padding:6px;gap:6px;background:var(--bg);box-shadow:var(--in);border-radius:18px}
+.pill-f button{height:38px;padding:0 16px;border-radius:14px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.pill-f button span{font-size:14px;line-height:1}
+.pill-f button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;box-shadow:0 8px 18px -8px var(--ac)}
+.pill-f button.on span{filter:drop-shadow(0 1px 1px rgba(0,0,0,.2))}
+/* Header hero: tanpa gradasi gelap, mengikuti tema neumorphic */
+.hero,.hero.tag{background:var(--bg)!important;color:var(--tx)!important}
+.hero::before,.hero::after,.hero::marker{display:none!important}

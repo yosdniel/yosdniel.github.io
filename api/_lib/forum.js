@@ -4,7 +4,7 @@
  */
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
-import { badgeDefsFor } from './badges.js';
+import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
 import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf } from './forum-ai.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
@@ -400,7 +400,7 @@ export async function userProfile(req, body, sb) {
     sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true),
     sb.from('forum_posts').select('id,discussion_id,number,content,created_at').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(15),
     sb.from('forum_discussions').select('*').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(10),
-    sb.from('user_badges').select('badge_id,revoked').eq('user_id', uid)
+    forumBadgesFor(sb, uid)
   ]);
   const myPosts = pr.data || []; const dmap = new Map();
   if (myPosts.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', [...new Set(myPosts.map(p => p.discussion_id))]); (data || []).forEach(d => dmap.set(d.id, d)); }
@@ -423,7 +423,7 @@ export async function userProfile(req, body, sb) {
   let bestC = 0; try { const r = await sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_best', true); bestC = r.count || 0; } catch { /* kolom is_best belum ada */ }
   const achievements = [bestC >= 1 && { id: 'best-answer', name: 'Jawaban Terbaik', icon: '⭐' }, (dc.count || 0) >= 5 && { id: 'prolific', name: 'Penulis Produktif', icon: '✍️' }, (pc.count || 0) >= 50 && { id: 'expert', name: 'Pakar Diskusi', icon: '🎓' }].filter(Boolean);
   return ok({ achievements, level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
-    user: { ...um[u.username], status: st?.status || '', bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', accent: st?.accent || '', followers: fl.followers, following: fl.following, i_follow: fl.iFollow, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+    user: { ...um[u.username], status: st?.status || '', bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', accent: st?.accent || '', followers: fl.followers, following: fl.following, i_follow: fl.iFollow, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: bd }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
     posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
     discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
 }
@@ -794,6 +794,7 @@ async function aiAnswer(req, body, sb) {
 }
 
 export const AUTH = {
+  ...forumBadgeActions(reqUser),
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,

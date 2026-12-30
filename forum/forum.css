@@ -516,3 +516,5 @@ body{background:var(--bg)}
 .fold>summary::-webkit-details-marker{display:none}
 .fold[open]>summary{color:var(--mu)}
 .pf .btn.p{background:var(--ac)!important;color:#fff!important}
+.post.best{box-shadow:var(--sh3),0 0 0 2px #f59e0b55!important}
+.post.best .bd::before{content:"⭐ Jawaban terbaik";display:inline-block;font-size:12px;font-weight:700;color:#b45309;margin-bottom:6px}

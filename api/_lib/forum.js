@@ -260,7 +260,7 @@ export async function get(req, body, sb) {
     const rx = {}; reacts.filter(r => r.post_id === p.id).forEach(r => { rx[r.emoji] = (rx[r.emoji] || 0) + 1; });
     return { id: p.id, number: p.number, reply_to: replyTo, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
       likes: likes.filter(l => l.post_id === p.id).length, liked: !!u && likes.some(l => l.post_id === p.id && String(l.user_id) === String(u.id)), likers: (likerNames[p.id] || []).filter(Boolean).slice(0, 6),
-      reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
+      best: !!p.is_best, reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
   });
   let poll = null;
   if (d.poll) { const { data: vs } = await sb.from('forum_poll_votes').select('option_id,user_id').eq('discussion_id', id); const votes = vs || []; poll = { ...d.poll, votes: Object.fromEntries((d.poll.options || []).map(o => [o.id, votes.filter(v => v.option_id === o.id).length])), voters: new Set(votes.map(v => v.user_id)).size, mine: u ? votes.filter(v => String(v.user_id) === String(u.id)).map(v => v.option_id) : [], closed: !!d.poll.ends && Date.parse(d.poll.ends) < Date.now() }; }
@@ -333,8 +333,11 @@ export async function userProfile(req, body, sb) {
   const level = { n: li + 1, name: LV[li][1], points, next: LV[li + 1] ? LV[li + 1][0] : null };
   const self0 = !!me && String(me.id) === uid;
   const fl = await followInfo(sb, uid, me ? String(me.id) : null);
-  return ok({ level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
-    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', accent: st?.accent || '', followers: fl.followers, following: fl.following, i_follow: fl.iFollow, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+  // Fitur 18: pencapaian otomatis dari aktivitas forum (tanpa tabel baru).
+  let bestC = 0; try { const r = await sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_best', true); bestC = r.count || 0; } catch { /* kolom is_best belum ada */ }
+  const achievements = [bestC >= 1 && { id: 'best-answer', name: 'Jawaban Terbaik', icon: '⭐' }, (dc.count || 0) >= 5 && { id: 'prolific', name: 'Penulis Produktif', icon: '✍️' }, (pc.count || 0) >= 50 && { id: 'expert', name: 'Pakar Diskusi', icon: '🎓' }].filter(Boolean);
+  return ok({ achievements, level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
+    user: { ...um[u.username], status: st?.status || '', bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', accent: st?.accent || '', followers: fl.followers, following: fl.following, i_follow: fl.iFollow, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
     posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
     discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
 }
@@ -348,6 +351,35 @@ export async function followInfo(sb, uid, meId) {
       meId ? sb.from('forum_user_follows').select('followed_id').eq('follower_id', meId).eq('followed_id', uid).maybeSingle() : Promise.resolve({ data: null })]);
     return { followers: a.count || 0, following: b.count || 0, iFollow: !!c.data };
   } catch { return { followers: 0, following: 0, iFollow: false }; }
+}
+
+// Fitur 14: jawaban terbaik. Penulis diskusi atau moderator bisa menandai satu balasan (per diskusi).
+export async function bestAnswer(req, body, sb) {
+  const { u, perms } = await need(req, body, sb, null, { write: false });
+  const p = await postFor(sb, body.post_id);
+  if (p.is_hidden || !p.is_approved) throw new ApiError(404, 'NOT_FOUND', 'Post tidak ditemukan.');
+  const { data: d } = await sb.from('forum_discussions').select('id,user_id,title').eq('id', p.discussion_id).maybeSingle();
+  if (!d) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  if (String(d.user_id) !== String(u.id) && !isMod(perms)) throw new ApiError(403, 'FORBIDDEN', 'Hanya penulis diskusi atau moderator yang bisa menandai jawaban terbaik.');
+  if (p.number === 1) throw new ApiError(400, 'VALIDATION', 'Postingan utama tidak bisa dijadikan jawaban terbaik.');
+  const on = body.on !== false;
+  if (on) must(await sb.from('forum_posts').update({ is_best: false }).eq('discussion_id', d.id));
+  must(await sb.from('forum_posts').update({ is_best: on }).eq('id', p.id));
+  if (on && String(p.user_id) !== String(u.id)) await notify(sb, [{ user_id: String(p.user_id), type: 'best', from_user: u.username, discussion_id: d.id, post_id: p.id, post_number: p.number, title: d.title }]);
+  return ok({ post_id: p.id, best: on });
+}
+
+// Fitur 17: papan peringkat kontributor (jumlah postingan yang tampil, per periode).
+export async function leaderboard(req, body, sb) {
+  const period = ['week', 'month', 'all'].includes(body.period) ? body.period : 'week';
+  const days = { week: 7, month: 30, all: null }[period];
+  let q = sb.from('forum_posts').select('username,user_id,created_at').eq('is_approved', true).eq('is_hidden', false).eq('is_ai', false).limit(5000);
+  if (days) q = q.gte('created_at', new Date(Date.now() - days * 86400000).toISOString());
+  const { data } = await q;
+  const tally = new Map();
+  (data || []).forEach(r => { if (!r.username) return; const t = tally.get(r.username) || { username: r.username, posts: 0 }; t.posts++; tally.set(r.username, t); });
+  const top = [...tally.values()].sort((a, b) => b.posts - a.posts).slice(0, 10);
+  return ok({ period, rows: top });
 }
 
 export async function members(req, body, sb) {
@@ -512,6 +544,7 @@ export async function profileSet(req, body, sb) {
     const keys = ['mention', 'like', 'reply', 'follow', 'approved'];
     row.notif_prefs = Object.fromEntries(keys.map(k => [k, !(body.notif_prefs && body.notif_prefs[k] === false)]));
   }
+  if (body.status !== undefined) row.status = cleanStr(body.status, 60);
   if (body.cover !== undefined) { const c = cleanStr(body.cover, 9); if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new ApiError(400, 'VALIDATION', 'Warna sampul tidak valid.'); row.cover = c; }
   must(await sb.from('forum_user_state').upsert(row, { onConflict: 'user_id' }));
   return ok({});
@@ -634,7 +667,7 @@ export async function settingsSet(req, body, sb) {
   await setSetting(sb, 'forum_settings', next, u.username); await auditLog(sb, req, u, 'forum_settings', '', next); return ok({ settings: next });
 }
 
-export const PUBLIC = { forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
+export const PUBLIC = { forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);
@@ -655,7 +688,7 @@ async function aiAnswer(req, body, sb) {
 export const AUTH = {
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
-  forum_vote: vote, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
+  forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
   forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
   forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
 };

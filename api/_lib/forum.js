@@ -228,8 +228,14 @@ export async function list(req, body, sb) {
     }
     // Anggota baru (<14 hari) mendapat dorongan kecil agar postingannya terlihat.
     const authors = [...new Set(rows.map(d => String(d.user_id)))];
-    const joined = new Map();
+    const joined = new Map(), burst = new Map();
     try { const { data: us } = await sb.from('user_accounts').select('id,created_at').in('id', authors); (us || []).forEach(x => joined.set(String(x.id), Date.parse(x.created_at))); } catch { /* abaikan */ }
+    // Penalti spam: penulis yang mengirim >10 post dalam 24 jam diturunkan peringkatnya.
+    try {
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const { data: rc } = await sb.from('forum_posts').select('user_id').in('user_id', authors).gte('created_at', since).limit(5000);
+      (rc || []).forEach(x => burst.set(String(x.user_id), (burst.get(String(x.user_id)) || 0) + 1));
+    } catch { /* abaikan */ }
     const now = Date.now(), maxAff = Math.max(1, ...tagAff.values());
     const scored = rows.map(d => {
       const ageH = Math.max(0, (now - Date.parse(d.last_post_at || d.created_at || now))) / 3600000;
@@ -239,6 +245,7 @@ export async function list(req, body, sb) {
       if (boost.has(String(d.user_id))) s *= 1.25;
       if (tagAff.size) { const ov = (d.tag_ids || []).reduce((m, t) => Math.max(m, tagAff.get(t) || 0), 0); s *= 1 + 0.3 * (ov / maxAff); }
       const j = joined.get(String(d.user_id)); if (j && now - j < 14 * 86400000) s *= 1.15;
+      if ((burst.get(String(d.user_id)) || 0) > 10) s *= 0.5;
       return { d, s: d.is_sticky ? s + 1e9 : s };
     }).sort((a, b) => b.s - a.s);
     // Pemerataan: maksimal 2 diskusi per penulis dalam satu halaman (sematan dikecualikan).
@@ -324,13 +331,17 @@ export async function search(req, body, sb) {
     sb.from('forum_posts').select('id,discussion_id,number,username,content,created_at').ilike('content', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(20)
   ]);
   const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
-  const dis = (t.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)));
+  const lq = qs.toLowerCase(), rel = s => { const l = String(s || '').toLowerCase(); return l === lq ? 3 : l.startsWith(lq) ? 2 : l.includes(lq) ? 1 : 0; };
+  const dis = (t.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).sort((a, b) => rel(b.title) - rel(a.title) || Date.parse(b.last_post_at || 0) - Date.parse(a.last_post_at || 0));
   const pd = new Map(); const ids = [...new Set((p.data || []).map(x => x.discussion_id))];
   if (ids.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', ids); (data || []).forEach(d => pd.set(d.id, d)); }
   const posts = (p.data || []).filter(x => { const d = pd.get(x.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(y => vis.has(y) || !tags.find(z => z.id === y)); }).map(x => {
+    // Peringkat post: judul diskusi cocok lebih dulu, lalu jumlah kemunculan kata kunci.
+    x._score = rel(pd.get(x.discussion_id).title) + Math.min(3, lq ? (x.content.toLowerCase().split(lq).length - 1) : 0) / 4;
     const i = x.content.toLowerCase().indexOf(qs.toLowerCase()); const s = Math.max(0, i - 60);
     return { id: x.id, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
   });
+  posts.sort((a, b) => b._score - a._score || Date.parse(b.created_at) - Date.parse(a.created_at)); posts.forEach(x => delete x._score);
   return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, dis.map(d => d.username)) });
 }
 

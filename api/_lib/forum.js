@@ -17,7 +17,7 @@ export const ALL_PERMS = {
   'user.suspend': 'Menangguhkan (suspend) pengguna', 'discussion.skip_approval': 'Posting tanpa persetujuan'
 };
 export const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
-const DEFAULTS = { title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0 };
+const DEFAULTS = { post_rate_per_min: 6, title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0 };
 const settings = async sb => ({ ...DEFAULTS, ...(await getSetting(sb, 'forum_settings', {}) || {}) });
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
@@ -90,8 +90,23 @@ async function notify(sb, rows) {
       const bset = new Set((bl || []).map(b => b.blocker_id + '>' + b.blocked_id));
       list = list.filter(r => !bset.has(String(r.user_id) + '>' + (idOf.get(r.from_user) || '')));
     } catch { /* tabel forum_blocks belum ada: abaikan */ }
+    try {
+      const ids = [...new Set(list.map(r => String(r.user_id)))];
+      const { data: pr } = await sb.from('forum_user_state').select('user_id,notif_prefs').in('user_id', ids);
+      const pm = new Map((pr || []).map(x => [String(x.user_id), x.notif_prefs || {}]));
+      list = list.filter(r => pm.get(String(r.user_id))?.[r.type] !== false);
+    } catch { /* kolom notif_prefs belum ada: kirim semua */ }
     if (list.length) await sb.from('forum_notifications').insert(list);
   }
+}
+// Fitur 21: batas laju posting (per pengguna, jendela 60 detik). Admin & developer dikecualikan.
+const POST_LIMIT_PER_MIN = 6;
+async function rateGuard(sb, u, set) {
+  const lim = Number.isFinite(+set?.post_rate_per_min) ? +set.post_rate_per_min : POST_LIMIT_PER_MIN;
+  if (lim <= 0 || ['admin', 'developer'].includes(String(u.role || 'user').toLowerCase())) return;
+  const since = new Date(Date.now() - 60000).toISOString();
+  const { count } = await sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', String(u.id)).gte('created_at', since);
+  if ((count || 0) >= lim) throw new ApiError(429, 'RATE_LIMITED', 'Terlalu cepat. Tunggu sebentar sebelum memposting lagi.', { retry_after: 60 });
 }
 const mentionsOf = text => [...new Set((String(text).match(/(?:^|[^\w@])@([A-Za-z0-9_.-]{3,30})/g) || []).map(m => m.replace(/^[^@]*@/, '').toLowerCase()))].slice(0, 10);
 async function resolveMentions(sb, text) {
@@ -176,7 +191,7 @@ export async function home(req, body, sb) {
     const st = await stateOf(sb, u.id);
     const { count } = await sb.from('forum_notifications').select('id', { count: 'exact', head: true }).eq('user_id', String(u.id)).eq('is_read', false);
     let flags = 0; if (can(perms, 'flag.view')) { const r = await sb.from('forum_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'); flags = r.count || 0; }
-    me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, muted: mutedNow(st) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: st.mute_reason || null } : null, bio: st?.bio || '' };
+    me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, muted: mutedNow(st) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: st.mute_reason || null } : null, bio: st?.bio || '', accent: st?.accent || '', notif_prefs: st?.notif_prefs || {} };
   }
   return ok({ settings: pubSet(set), tags: vis.map((t, i) => ({ id: t.id, name: t.name, description: t.description, color: t.color, icon: t.icon, parent: t.parent, restricted: t.restricted, position: t.position, count: counts[i].count || 0 })), stats: { discussions: d.count || 0, posts: p.count || 0, members: m.count || 0 }, me, emoji: EMOJI, perms_catalog: ALL_PERMS });
 }
@@ -317,10 +332,22 @@ export async function userProfile(req, body, sb) {
   let li = 0; LV.forEach((l, i) => { if (points >= l[0]) li = i; });
   const level = { n: li + 1, name: LV[li][1], points, next: LV[li + 1] ? LV[li + 1][0] : null };
   const self0 = !!me && String(me.id) === uid;
+  const fl = await followInfo(sb, uid, me ? String(me.id) : null);
   return ok({ level, heat, pinned, blocked: bl.iBlocked.has(uid), muted: mutedNow(st) && (mod || self0) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: mod ? st.mute_reason : null } : null,
-    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
+    user: { ...um[u.username], bio: st?.bio || '', website: st?.website || '', location: st?.location || '', cover: st?.cover || '', accent: st?.accent || '', followers: fl.followers, following: fl.following, i_follow: fl.iFollow, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: mod ? st.suspend_reason : null } : null, badges: await badgeDefsFor(sb, (bd.data || []).filter(b => !b.revoked).map(b => b.badge_id)) }, stats: { discussions: dc.count || 0, posts: pc.count || 0, likes: likesRecv },
     posts: myPosts.filter(p => { const d = dmap.get(p.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x)); }).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: dmap.get(p.discussion_id).title, content: p.content.slice(0, 280), created_at: p.created_at })),
     discussions: (dr.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).map(d => discView(d, mod)), self: !!me && String(me.id) === uid });
+}
+
+// Fitur 15: ikuti profil. Dipakai juga oleh userProfile.
+export async function followInfo(sb, uid, meId) {
+  try {
+    const [a, b, c] = await Promise.all([
+      sb.from('forum_user_follows').select('follower_id', { count: 'exact', head: true }).eq('followed_id', uid),
+      sb.from('forum_user_follows').select('followed_id', { count: 'exact', head: true }).eq('follower_id', uid),
+      meId ? sb.from('forum_user_follows').select('followed_id').eq('follower_id', meId).eq('followed_id', uid).maybeSingle() : Promise.resolve({ data: null })]);
+    return { followers: a.count || 0, following: b.count || 0, iFollow: !!c.data };
+  } catch { return { followers: 0, following: 0, iFollow: false }; }
 }
 
 export async function members(req, body, sb) {
@@ -335,7 +362,7 @@ export async function members(req, body, sb) {
 
 /* ---------------- ANGGOTA ---------------- */
 export async function create(req, body, sb) {
-  const { u, perms, st } = await need(req, body, sb, 'discussion.start'); const set = await settings(sb); muteGuard(st, 'topics', u);
+  const { u, perms, st } = await need(req, body, sb, 'discussion.start'); const set = await settings(sb); muteGuard(st, 'topics', u); await rateGuard(sb, u, set);
   const title = cleanStr(body.title, 140).replace(/\s+/g, ' ');
   if (title.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.');
   const content = cleanContent(body.content, 3);
@@ -363,7 +390,7 @@ export async function create(req, body, sb) {
 }
 
 export async function reply(req, body, sb) {
-  const { u, perms, st } = await need(req, body, sb, 'discussion.reply'); const set = await settings(sb); muteGuard(st, 'replies', u);
+  const { u, perms, st } = await need(req, body, sb, 'discussion.reply'); const set = await settings(sb); muteGuard(st, 'replies', u); await rateGuard(sb, u, set);
   const did = Number(body.discussion_id); const content = cleanContent(body.content);
   const { data: d } = await sb.from('forum_discussions').select('*').eq('id', did).maybeSingle();
   if (!d || d.is_hidden) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
@@ -480,6 +507,11 @@ export async function profileSet(req, body, sb) {
   if (body.bio !== undefined) row.bio = cleanStr(body.bio, 300);
   if (body.location !== undefined) row.location = cleanStr(body.location, 60);
   if (body.website !== undefined) { const w = cleanStr(body.website, 120); if (w && !/^https?:\/\/[^\s<>"']+$/i.test(w)) throw new ApiError(400, 'VALIDATION', 'Website harus diawali http:// atau https://'); row.website = w; }
+  if (body.accent !== undefined) { const a = cleanStr(body.accent, 9); if (a && !/^#[0-9a-fA-F]{6}$/.test(a)) throw new ApiError(400, 'VALIDATION', 'Warna aksen tidak valid.'); row.accent = a; }
+  if (body.notif_prefs !== undefined) {
+    const keys = ['mention', 'like', 'reply', 'follow', 'approved'];
+    row.notif_prefs = Object.fromEntries(keys.map(k => [k, !(body.notif_prefs && body.notif_prefs[k] === false)]));
+  }
   if (body.cover !== undefined) { const c = cleanStr(body.cover, 9); if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new ApiError(400, 'VALIDATION', 'Warna sampul tidak valid.'); row.cover = c; }
   must(await sb.from('forum_user_state').upsert(row, { onConflict: 'user_id' }));
   return ok({});
@@ -596,7 +628,7 @@ export async function settingsSet(req, body, sb) {
   const u = await adminOnly(req, body, sb); const s = body.settings || {};
   const next = {
     title: cleanStr(s.title, 60) || DEFAULTS.title, description: cleanStr(s.description, 200), welcome_title: cleanStr(s.welcome_title, 80), welcome_text: cleanStr(s.welcome_text, 300),
-    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
+    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), post_rate_per_min: Number.isFinite(+s.post_rate_per_min) ? Math.max(0, Math.min(60, +s.post_rate_per_min)) : 6, edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
     view_requires_login: s.view_requires_login === true, reactions: s.reactions !== false, polls: s.polls !== false
   };
   await setSetting(sb, 'forum_settings', next, u.username); await auditLog(sb, req, u, 'forum_settings', '', next); return ok({ settings: next });

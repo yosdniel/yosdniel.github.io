@@ -512,3 +512,7 @@ body{background:var(--bg)}
 .hero .stat b,.hero .st b,.hero [class*="stat"] b{color:var(--ac)!important}
 .tabs .on,.seg .on{color:var(--ac)!important}
 .hero .stat span,.hero .st span,.hero [class*="stat"] span,.hero .chip span{color:var(--mu)!important}
+.fold{margin:4px 0}.fold>summary{cursor:pointer;color:var(--ac);font-weight:700;list-style:none;padding:6px 0}
+.fold>summary::-webkit-details-marker{display:none}
+.fold[open]>summary{color:var(--mu)}
+.pf .btn.p{background:var(--ac)!important;color:#fff!important}

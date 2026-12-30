@@ -1,7 +1,7 @@
 /** Forum v2: blokir pengguna, pin post, mute anggota, pin profil. Migrasi: 20261231_forum_v2.sql */
 import { ApiError, cleanStr } from './core.js';
 import { auditLog } from './features.js';
-import { _h } from './forum.js';
+import { _h, followInfo } from './forum.js';
 const { reqUser, stateOf, ok, must } = _h;
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
@@ -18,6 +18,18 @@ const canModerate = async (sb, u) => {
 };
 
 export const AUTH = {
+  // Fitur 15: ikuti / berhenti mengikuti profil pengguna lain.
+  async forum_user_follow(req, body, sb) {
+    const u = await reqUser(req, body, sb); const t = await byName(sb, body.username);
+    if (String(t.id) === String(u.id)) throw new ApiError(400, 'VALIDATION', 'Tidak bisa mengikuti diri sendiri.');
+    if (body.on === false) must(await sb.from('forum_user_follows').delete().eq('follower_id', String(u.id)).eq('followed_id', String(t.id)));
+    else {
+      must(await sb.from('forum_user_follows').upsert({ follower_id: String(u.id), followed_id: String(t.id) }, { onConflict: 'follower_id,followed_id' }));
+      await sb.from('forum_notifications').insert({ user_id: String(t.id), type: 'follow', from_user: u.username, title: null });
+    }
+    const info = await followInfo(sb, String(t.id), String(u.id));
+    return ok({ username: t.username, following: body.on !== false, followers: info.followers });
+  },
   async forum_block(req, body, sb) {
     const u = await reqUser(req, body, sb); const t = await byName(sb, body.username);
     if (String(t.id) === String(u.id)) throw new ApiError(400, 'VALIDATION', 'Tidak bisa memblokir diri sendiri.');

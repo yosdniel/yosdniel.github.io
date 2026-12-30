@@ -48,7 +48,7 @@ T.forum_tags.push({id:'umum',name:'Umum',color:'#6366f1',icon:'💬',position:1,
 T.forum_groups.push({id:'member',name:'Anggota',perms:['discussion.start','discussion.reply','post.like','post.react','post.edit_own','post.flag','poll.vote'],built_in:true},{id:'moderator',name:'Moderator',perms:['discussion.start','discussion.reply','discussion.moderate','post.approve','flag.view','user.suspend','post.edit_own','post.like'],built_in:true});
 T.forum_keys=[];T.forum_dm_threads=[];T.forum_dm_messages=[];T.forum_blocks=[];
 const FA=await import('../api/_lib/forum.js');
-await F('forum_settings_set',{settings:{approve_first_posts:0,post_cooldown_sec:0}},dv);
+await F('forum_settings_set',{settings:{approve_first_posts:0,post_cooldown_sec:0,post_rate_per_min:0}},dv);
 // ===== AI =====
 process.env.GEMINI_API_KEY='k';let aiCalls=[];
 FA._aiFetch.impl=async(url,opt)=>{const b=JSON.parse(opt.body);aiCalls.push(b);return{ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Halo! Ini jawaban MindAI untuk konteks Anda.'}]}}]})}};

@@ -4,7 +4,7 @@
  * Migrasi: 20261230_forum_dm.sql
  */
 import { ApiError, cleanStr } from './core.js';
-import { _h } from './forum.js';
+import { _h, userMap } from './forum.js';
 const { reqUser, stateOf, suspendedNow, ok, must } = _h;
 const B64 = /^[A-Za-z0-9+/=_-]+$/;
 const dbm = r => must(r);
@@ -62,7 +62,7 @@ export const AUTH = {
       const { data: last } = await sb.from('forum_dm_messages').select('id,sender_id,ciphertext,iv,created_at').eq('thread_id', t.id).order('id', { ascending: false }).limit(1);
       out.push({ id: t.id, blocked: mb.has(String(o)), user: names[o] || '?', verified: !!vf[o], last_at: t.last_at, unread: (un || []).length, public_key: keys[o] || null, last: (last || [])[0] ? { mine: String(last[0].sender_id) === me, ciphertext: last[0].ciphertext, iv: last[0].iv } : null });
     }
-    return ok({ threads: out, unread: out.reduce((s, t) => s + t.unread, 0) });
+    return ok({ threads: out, unread: out.reduce((s, t) => s + t.unread, 0), users: await userMap(sb, out.map(t => t.user)) });
   },
   async dm_unread(req, body, sb) {
     const u = await reqUser(req, body, sb); const me = String(u.id);
@@ -111,7 +111,7 @@ export const AUTH = {
     const { data: ou } = await sb.from('user_accounts').select('username,verified').eq('id', o).maybeSingle();
     const { data: ok2 } = await sb.from('forum_keys').select('public_key').eq('user_id', o).maybeSingle();
     const { data: b1 } = await sb.from('forum_blocks').select('blocker_id').eq('blocker_id', me).eq('blocked_id', o); const { data: b2 } = await sb.from('forum_blocks').select('blocker_id').eq('blocker_id', o).eq('blocked_id', me);
-    return ok({ thread_id: tid, blocked_by_me: (b1 || []).length > 0, blocked_me: (b2 || []).length > 0, user: ou?.username || '?', verified: !!ou?.verified, public_key: ok2?.public_key || null, more: rows.length === 40, messages: rows.map(r => ({ id: r.id, mine: String(r.sender_id) === me, ciphertext: r.ciphertext, iv: r.iv, created_at: r.created_at, read: !!r.read_at })) });
+    return ok({ users: await userMap(sb, [ou?.username]), thread_id: tid, blocked_by_me: (b1 || []).length > 0, blocked_me: (b2 || []).length > 0, user: ou?.username || '?', verified: !!ou?.verified, public_key: ok2?.public_key || null, more: rows.length === 40, messages: rows.map(r => ({ id: r.id, mine: String(r.sender_id) === me, ciphertext: r.ciphertext, iv: r.iv, created_at: r.created_at, read: !!r.read_at })) });
   },
   async dm_thread_delete(req, body, sb) {
     const u = await reqUser(req, body, sb); const me = String(u.id);

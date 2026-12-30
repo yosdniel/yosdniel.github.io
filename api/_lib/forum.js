@@ -200,7 +200,7 @@ const pubSet = s => ({ title: s.title, description: s.description, welcome_title
 export async function list(req, body, sb) {
   const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const set = await settings(sb);
   if (set.view_requires_login && !u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat forum.');
-  const mod = isMod(perms), page = Math.max(1, +body.page || 1), tag = cleanStr(body.tag, 40), sort = ['latest', 'top', 'newest', 'oldest'].includes(body.sort) ? body.sort : 'latest', filter = cleanStr(body.filter, 20);
+  const mod = isMod(perms), page = Math.max(1, +body.page || 1), tag = cleanStr(body.tag, 40), sort = ['latest', 'top', 'newest', 'oldest', 'rekomendasi'].includes(body.sort) ? body.sort : 'latest', filter = cleanStr(body.filter, 20);
   const tags = await tagsAll(sb), visible = canSeeTags(tags, perms);
   let q = sb.from('forum_discussions').select('*');
   if (filter === 'hidden' && mod) q = q.eq('is_hidden', true); else if (filter === 'pending' && mod) q = q.eq('is_approved', false); else q = q.eq('is_hidden', false);
@@ -210,10 +210,28 @@ export async function list(req, body, sb) {
   let followIds = null;
   if (filter === 'following') { if (!u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat diskusi yang Anda ikuti.'); const { data } = await sb.from('forum_follows').select('discussion_id').eq('user_id', String(u.id)).eq('state', 'follow'); followIds = (data || []).map(x => x.discussion_id); if (!followIds.length) return ok({ discussions: [], users: {}, page, more: false }); q = q.in('id', followIds); }
   const col = sort === 'top' ? 'comment_count' : sort === 'latest' ? 'last_post_at' : 'created_at';
-  q = q.order('is_sticky', { ascending: false }).order(col, { ascending: sort === 'oldest' }).range((page - 1) * PAGE, page * PAGE);
-  const rows = must(await q);
+  if (sort === 'rekomendasi') q = q.order('is_sticky', { ascending: false }).order('last_post_at', { ascending: false }).range(0, 149);
+  else q = q.order('is_sticky', { ascending: false }).order(col, { ascending: sort === 'oldest' }).range((page - 1) * PAGE, page * PAGE);
+  let rows = must(await q);
+  if (sort === 'rekomendasi') {
+    // Algoritma rekomendasi: skor = keterlibatan (balasan, dilihat) dibagi usia diskusi (peluruhan waktu),
+    // dengan dorongan untuk penulis yang Anda ikuti. Sematan tetap di atas.
+    let boost = new Set();
+    if (u) { try { const { data: fo } = await sb.from('forum_user_follows').select('followed_id').eq('follower_id', String(u.id)); boost = new Set((fo || []).map(x => String(x.followed_id))); } catch { /* tabel belum ada */ } }
+    const now = Date.now();
+    const scored = rows.map(d => {
+      const ageH = Math.max(0, (now - Date.parse(d.last_post_at || d.created_at || now))) / 3600000;
+      const eng = (d.comment_count || 0) * 3 + (d.view_count || 0) * 0.05 + 1;
+      let s = eng / Math.pow(ageH + 2, 1.3);
+      if (boost.has(String(d.user_id))) s *= 1.25;
+      return { d, s: d.is_sticky ? s + 1e9 : s };
+    }).sort((a, b) => b.s - a.s);
+    const start = (page - 1) * PAGE;
+    rows = scored.slice(start, start + PAGE + 1).map(x => x.d);
+    rows.more = scored.length > start + PAGE;
+  }
   const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
-  const more = rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => !bl.iBlocked.has(String(d.user_id))).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));
+  const more = sort === 'rekomendasi' ? !!rows.more : rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => !bl.iBlocked.has(String(d.user_id))).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));
   let fmap = new Map();
   if (u && ds.length) { const { data } = await sb.from('forum_follows').select('discussion_id,state,last_read').eq('user_id', String(u.id)).in('discussion_id', ds.map(d => d.id)); fmap = new Map((data || []).map(x => [x.discussion_id, x])); }
   const out = ds.filter(d => (fmap.get(d.id)?.state) !== 'ignore' || filter === 'following').map(d => { const f = fmap.get(d.id); return { ...discView(d, mod), me: f ? { state: f.state, last_read: f.last_read, unread: Math.max(0, d.comment_count + 1 - f.last_read) } : u ? { state: 'none', last_read: 0, unread: d.comment_count + 1 } : null }; });

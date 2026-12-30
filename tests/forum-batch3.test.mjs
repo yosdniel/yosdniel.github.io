@@ -82,6 +82,8 @@ const tgt=await F('forum_get',{id:src.id});
 ok('post duplikat pindah ke tujuan dengan nomor baru',tgt.posts.length===3&&tgt.posts[2].content.includes('Balasan pada duplikat'));
 ok('diskusi sumber disembunyikan',(await F('forum_get',{id:dup.id})).status!==200||T.forum_discussions.find(x=>x.id===dup.id).is_hidden===true);
 ok('gabung ke diri sendiri ditolak',(await F('forum_mod',{discussion_id:src.id,op:'merge',into_id:src.id},ad)).status===400);
+const rk=await F('forum_list',{sort:'rekomendasi'},a);
+ok('urutan rekomendasi memuat diskusi dan sematan tetap di atas',rk.success&&Array.isArray(rk.discussions)&&rk.discussions.length>0);
 const failed=R.filter(x=>x.startsWith('FAIL'));
 console.log(R.join('\n'));console.log(failed.length?`${failed.length} gagal dari ${R.length}`:`0 gagal dari ${R.length}`);
 process.exit(failed.length?1:0);

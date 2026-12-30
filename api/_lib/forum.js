@@ -216,19 +216,41 @@ export async function list(req, body, sb) {
   if (sort === 'rekomendasi') {
     // Algoritma rekomendasi: skor = keterlibatan (balasan, dilihat) dibagi usia diskusi (peluruhan waktu),
     // dengan dorongan untuk penulis yang Anda ikuti. Sematan tetap di atas.
-    let boost = new Set();
-    if (u) { try { const { data: fo } = await sb.from('forum_user_follows').select('followed_id').eq('follower_id', String(u.id)); boost = new Set((fo || []).map(x => String(x.followed_id))); } catch { /* tabel belum ada */ } }
-    const now = Date.now();
+    let boost = new Set(), tagAff = new Map();
+    if (u) {
+      try { const { data: fo } = await sb.from('forum_user_follows').select('followed_id').eq('follower_id', String(u.id)); boost = new Set((fo || []).map(x => String(x.followed_id))); } catch { /* tabel belum ada */ }
+      // Afinitas tag: tag dari diskusi yang pernah Anda balas atau tulis (30 terakhir).
+      try {
+        const { data: mine } = await sb.from('forum_posts').select('discussion_id').eq('user_id', String(u.id)).order('created_at', { ascending: false }).limit(30);
+        const ids = [...new Set((mine || []).map(x => x.discussion_id))];
+        if (ids.length) { const { data: ds } = await sb.from('forum_discussions').select('id,tag_ids').in('id', ids); (ds || []).forEach(d => (d.tag_ids || []).forEach(t => tagAff.set(t, (tagAff.get(t) || 0) + 1))); }
+      } catch { /* abaikan */ }
+    }
+    // Anggota baru (<14 hari) mendapat dorongan kecil agar postingannya terlihat.
+    const authors = [...new Set(rows.map(d => String(d.user_id)))];
+    const joined = new Map();
+    try { const { data: us } = await sb.from('user_accounts').select('id,created_at').in('id', authors); (us || []).forEach(x => joined.set(String(x.id), Date.parse(x.created_at))); } catch { /* abaikan */ }
+    const now = Date.now(), maxAff = Math.max(1, ...tagAff.values());
     const scored = rows.map(d => {
       const ageH = Math.max(0, (now - Date.parse(d.last_post_at || d.created_at || now))) / 3600000;
-      const eng = (d.comment_count || 0) * 3 + (d.view_count || 0) * 0.05 + 1;
+      // Keterlibatan: balasan & dilihat, dengan batas atas agar satu diskusi tidak mendominasi.
+      const eng = Math.min(60, (d.comment_count || 0) * 3) + Math.min(40, (d.view_count || 0) * 0.05) + 1;
       let s = eng / Math.pow(ageH + 2, 1.3);
       if (boost.has(String(d.user_id))) s *= 1.25;
+      if (tagAff.size) { const ov = (d.tag_ids || []).reduce((m, t) => Math.max(m, tagAff.get(t) || 0), 0); s *= 1 + 0.3 * (ov / maxAff); }
+      const j = joined.get(String(d.user_id)); if (j && now - j < 14 * 86400000) s *= 1.15;
       return { d, s: d.is_sticky ? s + 1e9 : s };
     }).sort((a, b) => b.s - a.s);
+    // Pemerataan: maksimal 2 diskusi per penulis dalam satu halaman (sematan dikecualikan).
+    const perAuthor = new Map(), picked = [], rest = [];
+    for (const x of scored) {
+      const k = String(x.d.user_id), c = perAuthor.get(k) || 0;
+      if (x.d.is_sticky || c < 2) { picked.push(x); perAuthor.set(k, c + 1); } else rest.push(x);
+    }
+    const merged = [...picked, ...rest];
     const start = (page - 1) * PAGE;
-    rows = scored.slice(start, start + PAGE + 1).map(x => x.d);
-    rows.more = scored.length > start + PAGE;
+    rows = merged.slice(start, start + PAGE + 1).map(x => x.d);
+    rows.more = merged.length > start + PAGE;
   }
   const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
   const more = sort === 'rekomendasi' ? !!rows.more : rows.length > PAGE, ds = rows.slice(0, PAGE).filter(d => !bl.iBlocked.has(String(d.user_id))).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t)));

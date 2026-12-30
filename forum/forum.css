@@ -170,3 +170,35 @@ select.sel{height:40px;border-radius:11px;border:1px solid var(--ln);background:
 #hd{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(90deg,#312e81,#4338ca)!important;border-bottom:0!important}
 #hd *{color:#fff}
 #hd .srch,#hd .srch *{color:rgba(255,255,255,.75)}
+/* ===== Mobile-friendly: layout penuh lebar, header rapat, kartu diskusi tidak sempit ===== */
+html,body{max-width:100%;overflow-x:hidden}
+#hd{width:100%;left:0;right:0}
+.hd-in{width:100%;box-sizing:border-box}
+#app{width:100%;max-width:1180px;box-sizing:border-box}
+#main,.dh,.post,#main>*{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+@media (max-width:860px){
+  #app{grid-template-columns:minmax(0,1fr)!important;padding:12px 12px 120px;gap:14px}
+  .dh{padding:16px 18px}
+  .dh h1{font-size:20px;line-height:1.3}
+  .hero{padding:18px}
+}
+@media (max-width:640px){
+  .hd-in{padding:0 10px;gap:8px}
+  .hd-in .srch,#hd .srch{display:none}
+  .hbtn{min-width:36px;height:36px;padding:0 8px}
+  .logo span{display:none}
+  .dh{border-radius:16px}
+  .dh .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-left:0}
+  .dh .acts .btn{width:100%;justify-content:center}
+  .post{padding:14px;border-radius:16px}
+  .post .ph,.post .hd{flex-wrap:wrap}
+  .post .pa{flex-wrap:nowrap}
+  .tb{flex-wrap:wrap;gap:8px}
+  .tb .sel{width:100%}
+}
+.post{width:100%;max-width:100%;contain:inline-size}
+@media (max-width:900px){
+  .stream{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .stream>*{width:100%;min-width:0;flex:none}
+  #posts,#posts>*{width:100%;min-width:0;max-width:100%}
+}

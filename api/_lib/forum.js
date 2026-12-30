@@ -400,7 +400,7 @@ export async function userProfile(req, body, sb) {
     sb.from('forum_posts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true),
     sb.from('forum_posts').select('id,discussion_id,number,content,created_at').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(15),
     sb.from('forum_discussions').select('*').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(10),
-    forumBadgesFor(sb, uid)
+    forumBadgesFor(sb, u)
   ]);
   const myPosts = pr.data || []; const dmap = new Map();
   if (myPosts.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', [...new Set(myPosts.map(p => p.discussion_id))]); (data || []).forEach(d => dmap.set(d.id, d)); }

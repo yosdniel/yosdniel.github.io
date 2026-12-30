@@ -518,3 +518,38 @@ body{background:var(--bg)}
 .pf .btn.p{background:var(--ac)!important;color:#fff!important}
 .post.best{box-shadow:var(--sh3),0 0 0 2px #f59e0b55!important}
 .post.best .bd::before{content:"⭐ Jawaban terbaik";display:inline-block;font-size:12px;font-weight:700;color:#b45309;margin-bottom:6px}
+
+/* ===== Perbaikan UI/UX (mobile & komponen) ===== */
+/* Segmented control: filter Semua / Menunggu / Disembunyikan */
+.pill-f{display:inline-flex;align-items:center;gap:4px;padding:5px;border-radius:999px;background:var(--bg);box-shadow:var(--in);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.pill-f::-webkit-scrollbar{display:none}
+.pill-f button{height:34px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:var(--mu);font-weight:600;font-size:13px;white-space:nowrap;cursor:pointer;transition:color .2s,box-shadow .25s}
+.pill-f button:hover{color:var(--tx)}
+.pill-f button.on{background:var(--bg);color:var(--ac);box-shadow:var(--sh1)}
+/* Statistik header: chip rapi, tanpa latar pita */
+.hero .stats{display:flex;flex-wrap:wrap;gap:10px;background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;margin-top:16px}
+.hero .stats span{display:inline-flex;align-items:baseline;gap:6px;padding:9px 16px;border-radius:999px;background:var(--bg);box-shadow:var(--sh1);color:var(--mu);font-size:13px}
+.hero .stats b{color:var(--ac);font-size:16px}
+/* Drawer navigasi mobile: panel, latar redup, dan tutup saat tap di luar */
+@media (max-width:900px){
+  #app:has(#side.open)::before{content:"";position:fixed;inset:0;z-index:110;background:rgba(15,23,42,.38);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:fade .2s ease}
+  #side{display:flex;flex-direction:column;gap:14px;border-radius:0 var(--r3) var(--r3) 0;padding:20px 16px}
+  #side.open{transform:none}
+  #side>*{flex:none}
+  #side .btn.p{margin-top:4px}
+}
+/* Kartu postingan: hierarki jelas, teks nyaman dibaca, aksi berbentuk pil */
+.post{padding:22px 22px 16px!important}
+.post .ph{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.post .pm{font-size:15.5px;line-height:1.75;color:var(--tx2)}
+.post .pm p{margin:0 0 .8em}
+.post .pa{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--mu2) 22%,transparent)}
+.post .pa button,.post .pa a{height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--bg);box-shadow:var(--sh1);color:var(--tx2);font-size:13px;font-weight:600;cursor:pointer;transition:box-shadow .2s,color .2s,transform .15s}
+.post .pa button:hover{box-shadow:var(--sh2);color:var(--ac)}
+.post .pa button:active{box-shadow:var(--in);transform:scale(.97)}
+.post .pa button.on{color:var(--ac)}
+.post.best{border-left:4px solid #f59e0b}
+.post.pinned .ph::after{content:"📌 Disematkan";font-size:11px;font-weight:700;color:var(--ac);margin-left:auto}
+.nav a.on{color:var(--ac);background:var(--bg);box-shadow:var(--in);border-radius:12px}
+.nav a{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;color:var(--tx2);font-weight:600;transition:box-shadow .2s,color .2s}
+.nav a:hover{box-shadow:var(--sh1);text-decoration:none}

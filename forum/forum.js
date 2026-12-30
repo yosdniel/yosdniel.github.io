@@ -26,7 +26,7 @@ let refreshing=null;
 async function tryRefresh(){if(refreshing)return refreshing;refreshing=(async()=>{const rt=store.get('mindhub_rt');if(!rt)return false;try{const r=await fetch(CAPI,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'refresh',refresh_token:rt})});const d=await r.json();if(!d.success)return false;const pers=!!localStorage.getItem('mindhub_rt');store.set('mindhub_tk',d.token,pers);if(d.refresh_token)store.set('mindhub_rt',d.refresh_token,pers);return true}catch(e){return false}finally{refreshing=null}})();return refreshing}
 async function api(action,body={},retry=true){const tk=store.get('mindhub_tk');const r=await fetch(CAPI,{method:'POST',headers:{'Content-Type':'application/json',...(tk?{Authorization:'Bearer '+tk}:{})},body:JSON.stringify({action,...body})});let d;try{d=await r.json()}catch(e){throw new Error('Server tidak merespons.')}
  if(!d.success){if(r.status===401&&tk&&retry&&await tryRefresh())return api(action,body,false);const e=new Error(d.error||'Terjadi kesalahan.');e.code=d.code;e.status=r.status;throw e}
- if(d.users)Object.assign(S.users,d.users);return d}
+ for(const x of [...Object.values(d.users||{}),...(Array.isArray(d.members)?d.members:[])])if(x&&x.username)S.users[x.username]={...S.users[x.username],...x};return d}
 const must=async(fn,btn)=>{if(btn)btn.disabled=true;try{return await fn()}catch(e){toast(e.message,'er')}finally{if(btn)btn.disabled=false}};
 const needLogin=()=>{if(S.me)return true;toast('Masuk dulu untuk melakukan ini.');setTimeout(()=>login(),500);return false};
 const login=()=>{location.href='/login?next='+encodeURIComponent(location.pathname+location.search+location.hash)};

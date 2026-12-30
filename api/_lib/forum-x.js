@@ -1,7 +1,7 @@
 /** Forum v2: blokir pengguna, pin post, mute anggota, pin profil. Migrasi: 20261231_forum_v2.sql */
 import { ApiError, cleanStr } from './core.js';
 import { auditLog } from './features.js';
-import { _h, followInfo } from './forum.js';
+import { _h, followInfo, userMap } from './forum.js';
 const { reqUser, stateOf, ok, must } = _h;
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
@@ -91,7 +91,7 @@ export const AUTH = {
     const ids = (data || []).map(x => x.blocked_id);
     const { data: us } = ids.length ? await sb.from('user_accounts').select('id,username,verified').in('id', ids) : { data: [] };
     const m = new Map((us || []).map(x => [String(x.id), x]));
-    return ok({ blocks: (data || []).map(x => ({ username: m.get(String(x.blocked_id))?.username || '?', verified: !!m.get(String(x.blocked_id))?.verified, created_at: x.created_at })) });
+    return ok({ users: await userMap(sb, (us || []).map(x => x.username)), blocks: (data || []).map(x => ({ username: m.get(String(x.blocked_id))?.username || '?', verified: !!m.get(String(x.blocked_id))?.verified, created_at: x.created_at })) });
   },
   async forum_pin_post(req, body, sb) {
     const u = await reqUser(req, body, sb);

@@ -60,11 +60,17 @@ async function need(req, body, sb, perm, { write = true } = {}) {
   if (write) { st = await stateOf(sb, u.id); if (suspendedNow(st)) throw new ApiError(403, 'SUSPENDED', `Akun Anda ditangguhkan di forum sampai ${new Date(st.suspended_until).toLocaleDateString('id-ID')}.${st.suspend_reason ? ' Alasan: ' + st.suspend_reason : ''}`); }
   return { u, perms, st };
 }
-async function userMap(sb, names, { avatars = false } = {}) {
+// Foto profil (data URI) ikut di setiap respons. Ada anggaran ukuran agar respons tidak melewati batas server.
+const AVATAR_BUDGET = 2.5 * 1024 * 1024;
+export async function userMap(sb, names) {
   const list = [...new Set(names.filter(Boolean))];
   if (!list.length) return {};
-  const cols = 'id,username,role,verified,created_at' + (avatars ? ',avatar_url' : '');
-  const { data } = await sb.from('user_accounts').select(cols).in('username', list);
+  const cols = 'id,username,role,verified,created_at';
+  let { data, error } = await sb.from('user_accounts').select(cols + ',avatar_url').in('username', list);
+  if (error) ({ data } = await sb.from('user_accounts').select(cols).in('username', list)); // kolom avatar_url belum ada
+  let used = 0;
+  // Kunci `avatar` tidak dikirim bila melewati anggaran, supaya foto yang sudah ada di browser tidak tertimpa.
+  const photo = v => { if (!v) return { avatar: null }; used += v.length; return used > AVATAR_BUDGET ? {} : { avatar: v }; };
   const rows = data || [];
   const { data: ug } = await sb.from('forum_user_groups').select('user_id,group_id').in('user_id', rows.map(r => String(r.id)));
   const { data: gs } = await sb.from('forum_groups').select('id,name,color,icon');
@@ -74,7 +80,7 @@ async function userMap(sb, names, { avatars = false } = {}) {
     const groups = (ug || []).filter(x => String(x.user_id) === String(r.id)).map(x => gm.get(x.group_id)).filter(Boolean).map(g => ({ id: g.id, name: g.name, color: g.color, icon: g.icon }));
     if (r.role === 'developer') groups.unshift({ id: 'developer', name: 'Developer', color: '#dc2626', icon: '⚙️' });
     else if (r.role === 'admin') groups.unshift({ id: 'admin', name: 'Admin', color: '#6366f1', icon: '🛡️' });
-    out[r.username] = { username: r.username, role: r.role, verified: !!r.verified, joined: r.created_at, groups, ...(avatars ? { avatar: r.avatar_url || null } : {}) };
+    out[r.username] = { username: r.username, role: r.role, verified: !!r.verified, joined: r.created_at, groups, ...photo(r.avatar_url) };
   });
   list.forEach(n => { if (String(n).toLowerCase() === AI_NAME && !out[n]) out[n] = { ...AI_PROFILE, username: AI_NAME }; });
   return out;
@@ -215,7 +221,7 @@ export async function home(req, body, sb) {
     let flags = 0; if (can(perms, 'flag.view')) { const r = await sb.from('forum_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'); flags = r.count || 0; }
     me = { id: u.id, username: u.username, role: roleOf(u), verified: !!u.verified, perms: [...perms], unread: count || 0, open_flags: flags, suspended: suspendedNow(st) ? { until: st.suspended_until, reason: st.suspend_reason } : null, muted: mutedNow(st) ? { until: st.muted_until, scope: st.mute_scope || 'all', reason: st.mute_reason || null } : null, bio: st?.bio || '', accent: st?.accent || '', notif_prefs: st?.notif_prefs || {} };
   }
-  return ok({ settings: pubSet(set), tags: vis.map((t, i) => ({ id: t.id, name: t.name, description: t.description, color: t.color, icon: t.icon, parent: t.parent, restricted: t.restricted, position: t.position, count: counts[i].count || 0 })), stats: { discussions: d.count || 0, posts: p.count || 0, members: m.count || 0 }, me, emoji: EMOJI, perms_catalog: ALL_PERMS });
+  return ok({ settings: pubSet(set), tags: vis.map((t, i) => ({ id: t.id, name: t.name, description: t.description, color: t.color, icon: t.icon, parent: t.parent, restricted: t.restricted, position: t.position, count: counts[i].count || 0 })), users: me ? await userMap(sb, [me.username]) : {}, stats: { discussions: d.count || 0, posts: p.count || 0, members: m.count || 0 }, me, emoji: EMOJI, perms_catalog: ALL_PERMS });
 }
 const pubSet = s => ({ title: s.title, description: s.description, welcome_title: s.welcome_title, welcome_text: s.welcome_text, reactions: s.reactions, polls: s.polls, view_requires_login: s.view_requires_login });
 
@@ -328,7 +334,7 @@ export async function get(req, body, sb) {
   const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
   const pinRows = ((await sb.from('forum_posts').select('id,number,username,user_id,content,created_at').eq('discussion_id', id).eq('is_pinned', true).eq('is_hidden', false).eq('is_approved', true).order('number', { ascending: true })).data || []).filter(p => !bl.iBlocked.has(String(p.user_id)));
   const pinned = pinRows.map(p => ({ id: p.id, number: p.number, user: p.username, excerpt: p.content.replace(/\s+/g, ' ').slice(0, 180), created_at: p.created_at }));
-  const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by), ...pinned.map(p => p.user)], { avatars: true });
+  const users = await userMap(sb, [d.username, ...posts.map(p => p.username), ...posts.map(p => p.edited_by), ...pinned.map(p => p.user)]);
   const likerNames = {};
   if (likes.length) { const { data: us } = await sb.from('user_accounts').select('id,username').in('id', [...new Set(likes.map(l => l.user_id))]); const m = new Map((us || []).map(x => [String(x.id), x.username])); likes.forEach(l => { (likerNames[l.post_id] ||= []).push(m.get(String(l.user_id))); }); }
   const parentIds = [...new Set(posts.map(p => p.reply_to_id).filter(Boolean))];
@@ -377,7 +383,7 @@ export async function search(req, body, sb) {
     return { id: x.id, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
   });
   posts.sort((a, b) => b._score - a._score || Date.parse(b.created_at) - Date.parse(a.created_at)); posts.forEach(x => delete x._score);
-  return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, dis.map(d => d.username)) });
+  return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, [...dis.map(d => d.username), ...posts.map(p => p.user)]) });
 }
 
 async function aiProfile(sb, me) {
@@ -406,7 +412,7 @@ export async function userProfile(req, body, sb) {
   if (myPosts.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', [...new Set(myPosts.map(p => p.discussion_id))]); (data || []).forEach(d => dmap.set(d.id, d)); }
   const pids = (await sb.from('forum_posts').select('id').eq('user_id', uid).limit(500)).data || [];
   let likesRecv = 0; if (pids.length) likesRecv = (await sb.from('forum_likes').select('post_id', { count: 'exact', head: true }).in('post_id', pids.map(p => p.id))).count || 0;
-  const um = await userMap(sb, [u.username], { avatars: true });
+  const um = await userMap(sb, [u.username]);
   const since = new Date(Date.now() - 84 * 864e5).toISOString();
   const act = (await sb.from('forum_posts').select('created_at').eq('user_id', uid).eq('is_hidden', false).eq('is_approved', true).gt('created_at', since).limit(2000)).data || [];
   const heat = {}; act.forEach(p => { const k = String(p.created_at).slice(0, 10); heat[k] = (heat[k] || 0) + 1; });
@@ -465,7 +471,7 @@ export async function leaderboard(req, body, sb) {
   const tally = new Map();
   (data || []).forEach(r => { if (!r.username) return; const t = tally.get(r.username) || { username: r.username, posts: 0 }; t.posts++; tally.set(r.username, t); });
   const top = [...tally.values()].sort((a, b) => b.posts - a.posts).slice(0, 10);
-  return ok({ period, rows: top });
+  return ok({ period, rows: top, users: await userMap(sb, top.map(r => r.username)) });
 }
 
 export async function members(req, body, sb) {
@@ -615,7 +621,7 @@ export async function flag(req, body, sb) {
 export async function notifs(req, body, sb) {
   const { u } = await need(req, body, sb, null, { write: false });
   const { data } = await sb.from('forum_notifications').select('*').eq('user_id', String(u.id)).order('created_at', { ascending: false }).limit(40);
-  return ok({ notifications: (data || []).map(n => ({ id: n.id, type: n.type, from: n.from_user, discussion_id: n.discussion_id, post_number: n.post_number, title: n.title, read: n.is_read, created_at: n.created_at })), unread: (data || []).filter(n => !n.is_read).length });
+  return ok({ notifications: (data || []).map(n => ({ id: n.id, type: n.type, from: n.from_user, discussion_id: n.discussion_id, post_number: n.post_number, title: n.title, read: n.is_read, created_at: n.created_at })), unread: (data || []).filter(n => !n.is_read).length , users: await userMap(sb, (data || []).map(n => n.from_user)) });
 }
 export async function notifRead(req, body, sb) {
   const { u } = await need(req, body, sb, null, { write: false });

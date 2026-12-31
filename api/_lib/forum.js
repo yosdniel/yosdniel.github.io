@@ -164,8 +164,11 @@ async function aiReply(sb, d, asker, question, fetchImpl) {
     if ((day || []).length >= set.ai_daily_limit) return 'daily';
     const { mode, lang } = detectMode(question);
     const span = mode === 'summary' ? 30 : 10;
-    const { data: ps } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(span);
+    const { data: ps } = await sb.from('forum_posts').select('id,number,username,content,is_ai').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(span);
     let hist = (ps || []).reverse();
+    // Jawaban MindAI yang banyak 👎 tidak dipakai sebagai konteks agar tidak mengulang kesalahan.
+    const badAi = new Set([...(await aiNetVotes(sb, hist.filter(x => x.is_ai).map(x => x.id)))].filter(([, n]) => n < 0).map(([id]) => id));
+    hist = hist.filter(x => !(x.is_ai && badAi.has(String(x.id))));
     if (hist.length && hist[0].number > 1) { const { data: f } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('number', 1).maybeSingle(); if (f) hist = [f, ...hist]; }
     let tags = [];
     if (mode === 'tags') { const { data: tg } = await sb.from('forum_tags').select('id,name,restricted'); tags = (tg || []).filter(t => !t.restricted).map(t => `${t.id} (${t.name})`); }
@@ -373,6 +376,15 @@ export async function get(req, body, sb) {
   return ok({ pinned, discussion: { ...discView(d, mod), user_id: undefined }, posts: outPosts, poll, users, me, page, pages: Math.max(1, Math.ceil(total / POSTS_PER)), total, numbers: vis.map(p => p.number), tags: tags.filter(t => (d.tag_ids || []).includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon })), locked_for_me: d.is_locked && !mod });
 }
 
+// Selisih suka-tidak (👍 - 👎) untuk jawaban MindAI. Dipakai untuk menurunkan jawaban yang kurang tepat.
+async function aiNetVotes(sb, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const { data } = await sb.from('forum_ai_feedback').select('post_id,vote').in('post_id', ids);
+  for (const r of data || []) out.set(String(r.post_id), (out.get(String(r.post_id)) || 0) + Number(r.vote || 0));
+  return out;
+}
+
 // Saran langsung saat mengetik di kotak cari (tanpa Enter): versi ringan dari search.
 export async function suggest(req, body, sb) {
   const q = cleanStr(body.q, 80).replace(/[%_,()*\\]/g, ' ').trim();
@@ -392,7 +404,7 @@ export async function search(req, body, sb) {
   if (qs.length < 2) throw new ApiError(400, 'VALIDATION', 'Kata kunci minimal 2 karakter.');
   const [t, p] = await Promise.all([
     sb.from('forum_discussions').select('*').ilike('title', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('last_post_at', { ascending: false }).limit(15),
-    sb.from('forum_posts').select('id,discussion_id,number,username,content,created_at').ilike('content', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(20)
+    sb.from('forum_posts').select('id,discussion_id,number,username,content,created_at,is_ai').ilike('content', `%${qs}%`).eq('is_hidden', false).eq('is_approved', true).order('created_at', { ascending: false }).limit(20)
   ]);
   const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
   const lq = qs.toLowerCase(), rel = s => { const l = String(s || '').toLowerCase(); return l === lq ? 3 : l.startsWith(lq) ? 2 : l.includes(lq) ? 1 : 0; };
@@ -403,7 +415,7 @@ export async function search(req, body, sb) {
     // Peringkat post: judul diskusi cocok lebih dulu, lalu jumlah kemunculan kata kunci.
     x._score = rel(pd.get(x.discussion_id).title) + Math.min(3, lq ? (x.content.toLowerCase().split(lq).length - 1) : 0) / 4;
     const i = x.content.toLowerCase().indexOf(qs.toLowerCase()); const s = Math.max(0, i - 60);
-    return { id: x.id, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
+    return { id: x.id, is_ai: !!x.is_ai, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
   });
   // Pencarian semantik: bila hasil kata kunci sedikit, tambahkan post yang maknanya dekat.
   if (posts.length < 5) {
@@ -419,6 +431,17 @@ export async function search(req, body, sb) {
       }
     }
   }
+  // Jawaban MindAI: yang banyak 👎 disembunyikan dari hasil, yang banyak 👍 diangkat.
+  const aiIds = posts.filter(x => x.is_ai).map(x => x.id);
+  if (aiIds.length) {
+    const net = await aiNetVotes(sb, aiIds);
+    for (let i = posts.length - 1; i >= 0; i--) {
+      const x = posts[i]; if (!x.is_ai) continue;
+      const n = net.get(String(x.id)) || 0;
+      if (n < 0) posts.splice(i, 1); else if (n > 0) x._score = (x._score || 0) + 1;
+    }
+  }
+  posts.forEach(x => { delete x.is_ai; });
   posts.sort((a, b) => b._score - a._score || Date.parse(b.created_at) - Date.parse(a.created_at)); posts.forEach(x => delete x._score);
   return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, [...dis.map(d => d.username), ...posts.map(p => p.user)]) });
 }

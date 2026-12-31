@@ -2,6 +2,7 @@
  * Forum MindHUB (gaya Flarum). Akun = akun MindHUB. Migrasi: 20261229_forum.sql
  * Izin: developer = semua; admin & grup "moderator" = moderasi; semua anggota = grup "member".
  */
+import { indexPost, semanticPosts, backfill } from './forum-embed.js';
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
 import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
@@ -404,6 +405,20 @@ export async function search(req, body, sb) {
     const i = x.content.toLowerCase().indexOf(qs.toLowerCase()); const s = Math.max(0, i - 60);
     return { id: x.id, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
   });
+  // Pencarian semantik: bila hasil kata kunci sedikit, tambahkan post yang maknanya dekat.
+  if (posts.length < 5) {
+    const seen = new Set(posts.map(x => x.id));
+    const sem = (await semanticPosts(sb, qs)).filter(r => !seen.has(r.id));
+    if (sem.length) {
+      const { data: sd } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', [...new Set(sem.map(r => r.discussion_id))]);
+      const sdm = new Map((sd || []).map(d => [d.id, d]));
+      for (const r of sem) {
+        const d = sdm.get(r.discussion_id);
+        if (!d || d.is_hidden || !d.is_approved || !(d.tag_ids || []).every(y => vis.has(y) || !tags.find(z => z.id === y))) continue;
+        posts.push({ id: r.id, discussion_id: r.discussion_id, number: r.number, title: d.title, user: r.username, created_at: r.created_at, snippet: String(r.content || '').replace(/\n+/g, ' ').slice(0, 200), _score: 0 });
+      }
+    }
+  }
   posts.sort((a, b) => b._score - a._score || Date.parse(b.created_at) - Date.parse(a.created_at)); posts.forEach(x => delete x._score);
   return ok({ q: qs, discussions: dis.map(d => discView(d, mod)), posts, users: await userMap(sb, [...dis.map(d => d.username), ...posts.map(p => p.user)]) });
 }
@@ -531,6 +546,7 @@ export async function create(req, body, sb) {
   const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: ids, user_id: String(u.id), username: u.username, created_at: now, last_post_at: now, last_username: u.username, comment_count: 0, is_approved: approved, poll }).select('*').single());
   const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
   const firstPost = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id').single());
+  await indexPost(sb, firstPost.id, content).catch(() => {});
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: d.id, state: 'follow', last_read: 1 }, { onConflict: 'user_id,discussion_id' });
   if (approved) await notify(sb, men.filter(m => String(m.id) !== String(u.id)).map(m => ({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: d.id, post_number: 1, title: d.title })));
   return ok({ id: d.id, slug: d.slug, approved, post_id: firstPost?.id || null, ai: approved && callsAI ? 'pending' : null });
@@ -556,6 +572,7 @@ export async function reply(req, body, sb) {
     if (bl2.iBlocked.has(String(rp.user_id)) || bl2.blockedMe.has(String(rp.user_id))) throw new ApiError(403, 'BLOCKED', 'Tidak dapat membalas post dari pengguna ini.');
   }
   const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, reply_to_id: replyId, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id,number').single());
+  await indexPost(sb, p.id, content).catch(() => {});
   if (approved) {
     await recount(sb, did);
     const { data: fol } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'follow');
@@ -854,6 +871,13 @@ async function aiAnswer(req, body, sb) {
 }
 
 /** Postingan resmi MindAI (hanya developer). Tampil sebagai akun MindAI, tidak dihitung di papan peringkat. */
+// Developer: mengisi embedding untuk postingan lama (batch kecil, bisa diulang sampai `left` = 0).
+async function embedBackfill(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer.');
+  return ok(await backfill(sb, body.limit));
+}
+
 async function aiPost(req, body, sb) {
   const u = await reqUser(req, body, sb);
   if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer.');
@@ -873,7 +897,7 @@ async function aiPost(req, body, sb) {
 
 export const AUTH = {
   ...forumBadgeActions(reqUser),
-  forum_ai_post: aiPost, forum_ai_feedback: aiFeedback,
+  forum_ai_post: aiPost, forum_ai_feedback: aiFeedback, forum_embed_backfill: embedBackfill,
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,

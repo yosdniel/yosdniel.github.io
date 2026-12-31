@@ -173,14 +173,15 @@ async function aLogin(req, body, sb) {
 
   const ip = clientIp(req);
   const idKey = identifier.toLowerCase();
-  await enforceLimit(sb, 'login_ip', ip, 30, 600, 'Terlalu banyak percobaan login dari jaringan ini. Coba lagi dalam 10 menit.');
   // Kunci per (akun + jaringan) agar orang lain tidak bisa mengunci akun korban; batas per akun lebih longgar menahan serangan terdistribusi.
   const pairKey = idKey + '|' + ip;
-  await enforceLimit(sb, 'login_fail', pairKey, 5, 900, 'Terlalu banyak salah password dari jaringan ini. Coba lagi dalam 15 menit.');
-  await enforceLimit(sb, 'login_fail_acct', idKey, 30, 3600, 'Akun ini menerima terlalu banyak percobaan login. Coba lagi dalam 1 jam atau gunakan Lupa Password.');
-  await recordAttempt(sb, 'login_ip', ip);
-
-  const user = await findUser(sb, identifier);
+  // Ketiga batas dihitung paralel (tetap sebelum verifikasi password).
+  await Promise.all([
+    enforceLimit(sb, 'login_ip', ip, 30, 600, 'Terlalu banyak percobaan login dari jaringan ini. Coba lagi dalam 10 menit.'),
+    enforceLimit(sb, 'login_fail', pairKey, 5, 900, 'Terlalu banyak salah password dari jaringan ini. Coba lagi dalam 15 menit.'),
+    enforceLimit(sb, 'login_fail_acct', idKey, 30, 3600, 'Akun ini menerima terlalu banyak percobaan login. Coba lagi dalam 1 jam atau gunakan Lupa Password.')
+  ]);
+  const [user] = await Promise.all([findUser(sb, identifier), recordAttempt(sb, 'login_ip', ip)]);
   // Akun tak ada tetap memakan waktu verifikasi yang sama (cegah enumerasi lewat waktu respons).
   const check = user ? await verifyPassword(password, user.password_hash || user.password) : (await verifyPassword(password, await dummyHash()), { ok: false });
   if (!user || !check.ok) {
@@ -189,7 +190,7 @@ async function aLogin(req, body, sb) {
     throw new ApiError(401, 'AUTH_INVALID', 'Username atau password salah.');
   }
   await clearAttempts(sb, 'login_fail', pairKey);
-  await OPS.assertNotMaintenance(sb, user.role, cleanStr(body.client, 20));
+  const [, lim] = await Promise.all([OPS.assertNotMaintenance(sb, user.role, cleanStr(body.client, 20)), OPS.getDeviceLimitInfo(sb, user)]);
   if (body.client === 'userscript' || req.headers['x-ms-integrity'] || req.headers['x-ms-version']) {
     const g = await INT.evaluateClient(sb, req, { deviceId, role: user.role, kind: 'userscript' });
     if (g.blocked) throw new ApiError(403, 'CLIENT_HOLD', g.message, { reason: g.reason, update_url: g.policy.update_url });
@@ -203,7 +204,6 @@ async function aLogin(req, body, sb) {
   const patch = {};
   if (check.legacy && 'password_hash' in user) patch.password_hash = hashPasswordCanonical(password);
 
-  const lim = await OPS.getDeviceLimitInfo(sb, user);
   const maxDevices = lim.max_devices;
   let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id, maxDevices);
   let newDevice = false;
@@ -218,17 +218,17 @@ async function aLogin(req, body, sb) {
     try { await claimLicense(sb, { deviceId, user }); } catch (e) { console.warn('login sync:', e.message); }
   }
 
-  try {
-    await sb.from('user_accounts').update({ ...devicePatch(user, deviceIds), ...patch }).eq('id', user.id);
-  } catch (e) { console.warn('login update:', e.message); }
-
-  if (deviceId && deviceIds.includes(deviceId)) {
-    await touchDevice(sb, user.id, deviceId);
-    await recordDeviceHistory(sb, user.id, deviceId, { linked_now: true, last_ip: ip, last_ua: userAgent(req) });
-  }
-  const { sid, refresh } = await createSession(sb, req, user, deviceId);
+  const linked = !!(deviceId && deviceIds.includes(deviceId));
+  // Penulisan setelah login saling independen: dijalankan paralel.
+  const [, , sess] = await Promise.all([
+    sb.from('user_accounts').update({ ...devicePatch(user, deviceIds), ...patch }).eq('id', user.id).then(() => null, e => console.warn('login update:', e.message)),
+    linked ? touchDevice(sb, user.id, deviceId) : null,
+    createSession(sb, req, user, deviceId),
+    linked ? recordDeviceHistory(sb, user.id, deviceId, { linked_now: true, last_ip: ip, last_ua: userAgent(req) }) : null,
+    logActivity(sb, req, user.id, 'login', { device_id: deviceId || null })
+  ]);
+  const { sid, refresh } = sess;
   const token = signAccessToken(user, deviceIds, sid);
-  await logActivity(sb, req, user.id, 'login', { device_id: deviceId || null });
   if (newDevice) await notify(user, 'device_linked', { device_id: deviceId, ip });
 
   return { status: 200, body: { success: true, message: 'Login berhasil.', token, refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, deviceIds, lim) } };

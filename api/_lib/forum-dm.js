@@ -5,6 +5,8 @@
  */
 import { ApiError, cleanStr } from './core.js';
 import { _h, userMap } from './forum.js';
+// Mengunci wildcard LIKE (%, _, \) agar input pengguna hanya cocok persis.
+const likeEsc = s => String(s ?? '').replace(/[\\%_]/g, '\\$&');
 const { reqUser, stateOf, suspendedNow, ok, must } = _h;
 const B64 = /^[A-Za-z0-9+/=_-]+$/;
 const dbm = r => must(r);
@@ -13,7 +15,7 @@ const validJwk = k => k && typeof k === 'object' && k.kty === 'EC' && k.crv === 
 async function byName(sb, name) {
   const n = cleanStr(name, 40).toLowerCase();
   if (!n) throw new ApiError(400, 'VALIDATION', 'Nama pengguna wajib.');
-  const { data } = await sb.from('user_accounts').select('id,username,role,verified').ilike('username', n).limit(1);
+  const { data } = await sb.from('user_accounts').select('id,username,role,verified').ilike('username', likeEsc(n)).limit(1);
   const u = (data || [])[0];
   if (!u || String(u.username).toLowerCase() !== n) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
   return u;

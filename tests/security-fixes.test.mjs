@@ -10,6 +10,9 @@ ok('pemakaian promo atomik', /\.eq\('used_count', pr\.used_count \|\| 0\)/.test(
 ok('lampiran hanya terbaca pemilik atau pembaca postingan terlihat', /String\(data\.user_id\) !== String\(u\.id\)/.test(x) && /att:\$\{id\}\)/.test(x));
 ok('ID lampiran divalidasi bilangan bulat', /Number\.isInteger\(id\)/.test(x));
 ok('pencarian pengguna admin memakai pola aman', /replace\(\/\[%,\(\)\]\/g, ''\)/.test(ops));
+const likeEsc = s => String(s ?? '').replace(/[\\%_]/g, '\\$&');
+ok('wildcard % dikunci', likeEsc('%') === '\\%' && likeEsc('a_b') === 'a\\_b');
+ok('pencarian nama memakai likeEsc di DM, follow, dan badge', /likeEsc\(n\)/.test(rd('api/_lib/forum-dm.js')) && /likeEsc\(n\)/.test(x) && /likeEsc\(key\)/.test(rd('api/_lib/badges.js')));
 const mig=rd('supabase/migrations/20261238_security_rls.sql');
 for (const t of ['auth_otps','user_devices','forum_attachments','forum_drafts','forum_user_follows']) ok('RLS aktif untuk '+t, mig.includes('public.'+t+' enable row level security'));
 console.log(`${pass} lulus, ${fail} gagal`);

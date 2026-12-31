@@ -1,0 +1,16 @@
+import fs from 'fs';
+let pass = 0, fail = 0;
+const ok = (n, c) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n); };
+const rd = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const forum = rd('api/_lib/forum.js'), ops = rd('api/_lib/ops.js'), feat = rd('api/_lib/features.js'), x = rd('api/_lib/forum-x.js');
+ok('pencarian semantik publik dibatasi per IP', /semanticAllowed\(req, sb\)/.test(forum) && /enforceLimit\(sb, 'semantic'/.test(forum));
+ok('saran pencarian tidak memanggil semantik', /nosem: true/.test(forum) && /!body\.nosem/.test(forum));
+ok('cek promo dibatasi per IP', /enforceLimit\(sb, 'promo_check'/.test(ops));
+ok('pemakaian promo atomik', /\.eq\('used_count', pr\.used_count \|\| 0\)/.test(feat) && /PROMO_BUSY/.test(feat));
+ok('lampiran hanya terbaca pemilik atau pembaca postingan terlihat', /String\(data\.user_id\) !== String\(u\.id\)/.test(x) && /att:\$\{id\}\)/.test(x));
+ok('ID lampiran divalidasi bilangan bulat', /Number\.isInteger\(id\)/.test(x));
+ok('pencarian pengguna admin memakai pola aman', /replace\(\/\[%,\(\)\]\/g, ''\)/.test(ops));
+const mig=rd('supabase/migrations/20261238_security_rls.sql');
+for (const t of ['auth_otps','user_devices','forum_attachments','forum_drafts','forum_user_follows']) ok('RLS aktif untuk '+t, mig.includes('public.'+t+' enable row level security'));
+console.log(`${pass} lulus, ${fail} gagal`);
+process.exit(fail ? 1 : 0);

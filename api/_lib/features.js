@@ -187,7 +187,9 @@ export async function qrisCreate(req, body, sb) {
     const pc = promoCalc(pr, base);
     if (!pc.ok) throw new ApiError(400, 'PROMO_INVALID', pc.msg);
     base -= pc.discount;
-    await sb.from('promo_codes').update({ used_count: (pr.used_count || 0) + 1 }).eq('code', promoCode);
+    // Pembaruan bersyarat: hanya berhasil bila jumlah pemakaian belum berubah (mencegah pemakaian melebihi batas saat permintaan bersamaan).
+    const { data: used } = await sb.from('promo_codes').update({ used_count: (pr.used_count || 0) + 1 }).eq('code', promoCode).eq('used_count', pr.used_count || 0).select('code');
+    if (!used || !used.length) throw new ApiError(409, 'PROMO_BUSY', 'Kode promo sedang dipakai. Coba lagi.');
   }
   let amount = 0;
   for (let i = 0; i < 20 && !amount; i++) {

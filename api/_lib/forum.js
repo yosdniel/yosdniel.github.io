@@ -6,7 +6,7 @@ import { autoFlag } from './forum-triage.js';
 import { indexPost, semanticPosts, backfill, embedText, matchPosts } from './forum-embed.js';
 import { triage } from './forum-triage.js';
 import { sanitizeAI } from './forum-ai.js';
-import { ApiError, cleanStr, authenticate } from './core.js';
+import { ApiError, cleanStr, authenticate, clientIp, enforceLimit, recordAttempt } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
 import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
 import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf, detectMode } from './forum-ai.js';
@@ -401,6 +401,16 @@ export async function suggest(req, body, sb) {
   });
 }
 
+// Panggilan embedding memakai biaya API. Dibatasi per IP agar pengunjung tanpa akun tidak bisa membebani layanan.
+async function semanticAllowed(req, sb) {
+  const ip = clientIp(req) || 'unknown';
+  try {
+    await enforceLimit(sb, 'semantic', ip, 30, 600);
+    await recordAttempt(sb, 'semantic', ip);
+    return true;
+  } catch (e) { return false; }
+}
+
 export async function search(req, body, sb) {
   const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const mod = isMod(perms);
   const qs = cleanStr(body.q, 80).replace(/[%_,()*\\]/g, ' ').trim();
@@ -421,7 +431,7 @@ export async function search(req, body, sb) {
     return { id: x.id, is_ai: !!x.is_ai, discussion_id: x.discussion_id, number: x.number, title: pd.get(x.discussion_id).title, user: x.username, created_at: x.created_at, snippet: (s ? '…' : '') + x.content.slice(s, s + 200).replace(/\n+/g, ' ') + (x.content.length > s + 200 ? '…' : '') };
   });
   // Pencarian semantik: bila hasil kata kunci sedikit, tambahkan post yang maknanya dekat.
-  if (posts.length < 5) {
+  if (posts.length < 5 && !body.nosem && await semanticAllowed(req, sb)) {
     const seen = new Set(posts.map(x => x.id));
     const sem = (await semanticPosts(sb, qs)).filter(r => !seen.has(r.id));
     if (sem.length) {
@@ -852,7 +862,7 @@ export async function settingsSet(req, body, sb) {
 export async function aiSearch(req, body, sb) {
   const q = cleanStr(body.q, 80);
   if (q.length < 2) return ok({ results: [] });
-  const r = await search(req, { q }, sb);
+  const r = await search(req, { q, nosem: true }, sb);
   const j = r.body || {};
   const posts = j.posts || [];
   const results = [];

@@ -372,6 +372,19 @@ export async function get(req, body, sb) {
   return ok({ pinned, discussion: { ...discView(d, mod), user_id: undefined }, posts: outPosts, poll, users, me, page, pages: Math.max(1, Math.ceil(total / POSTS_PER)), total, numbers: vis.map(p => p.number), tags: tags.filter(t => (d.tag_ids || []).includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon })), locked_for_me: d.is_locked && !mod });
 }
 
+// Saran langsung saat mengetik di kotak cari (tanpa Enter): versi ringan dari search.
+export async function suggest(req, body, sb) {
+  const q = cleanStr(body.q, 80).replace(/[%_,()*\\]/g, ' ').trim();
+  if (q.length < 2) return ok({ q, discussions: [], posts: [] });
+  const r = await search(req, { q }, sb);
+  const j = r.body || {};
+  return ok({
+    q,
+    discussions: (j.discussions || []).slice(0, 5).map(d => ({ id: d.id, title: d.title, slug: d.slug, tags: d.tags })),
+    posts: (j.posts || []).slice(0, 3).map(p => ({ id: p.id, discussion_id: p.discussion_id, number: p.number, title: p.title, snippet: String(p.snippet || '').slice(0, 120) }))
+  });
+}
+
 export async function search(req, body, sb) {
   const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const mod = isMod(perms);
   const qs = cleanStr(body.q, 80).replace(/[%_,()*\\]/g, ' ').trim();
@@ -822,7 +835,7 @@ export async function aiFeedback(req, body, sb) {
   return ok({ vote });
 }
 
-export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
+export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);

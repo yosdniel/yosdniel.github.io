@@ -5,7 +5,7 @@
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
 import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
-import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf } from './forum-ai.js';
+import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf, detectMode } from './forum-ai.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const migErr = () => new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261229_forum.sql di Supabase.');
@@ -158,10 +158,14 @@ async function aiReply(sb, d, asker, question, fetchImpl) {
     const since = new Date(Date.now() - 3600e3).toISOString();
     const { data: rc } = await sb.from('forum_posts').select('id').eq('user_id', String(asker.id)).contains('mentions', [AI_NAME]).gt('created_at', since).limit(12);
     if ((rc || []).length > 10) return 'limit';
-    const { data: ps } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(10);
+    const { mode, lang } = detectMode(question);
+    const span = mode === 'summary' ? 30 : 10;
+    const { data: ps } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(span);
     let hist = (ps || []).reverse();
     if (hist.length && hist[0].number > 1) { const { data: f } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('number', 1).maybeSingle(); if (f) hist = [f, ...hist]; }
-    const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content })), asker: asker.username, question }, fetchImpl);
+    let tags = [];
+    if (mode === 'tags') { const { data: tg } = await sb.from('forum_tags').select('id,name,restricted'); tags = (tg || []).filter(t => !t.restricted).map(t => `${t.id} (${t.name})`); }
+    const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content })), asker: asker.username, question, mode, lang, tags }, fetchImpl);
     if (!text) return 'unavailable';
     const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', d.id).order('number', { ascending: false }).limit(1);
     const number = (mx?.[0]?.number || 0) + 1; const now = new Date().toISOString();
@@ -799,8 +803,27 @@ async function aiAnswer(req, body, sb) {
   return ok({ ai: res });
 }
 
+/** Postingan resmi MindAI (hanya developer). Tampil sebagai akun MindAI, tidak dihitung di papan peringkat. */
+async function aiPost(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer.');
+  const title = cleanStr(body.title, 140).replace(/\s+/g, ' ');
+  if (title.length < 3) throw new ApiError(400, 'VALIDATION', 'Judul minimal 3 karakter.');
+  const content = cleanContent(body.content, 20);
+  const tag = cleanStr(body.tag, 40);
+  const tags = await tagsAll(sb);
+  if (!tags.find(t => t.id === tag)) throw new ApiError(400, 'VALIDATION', 'Tag tidak dikenal.');
+  const { data: dup } = await sb.from('forum_discussions').select('id').eq('user_id', AI_UID).eq('title', title).limit(1);
+  if ((dup || []).length) throw new ApiError(409, 'DUPLICATE', 'Postingan MindAI dengan judul itu sudah ada.');
+  const now = new Date().toISOString();
+  const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: [tag], user_id: AI_UID, username: AI_NAME, created_at: now, last_post_at: now, last_username: AI_NAME, comment_count: 0, is_approved: true }).select('*').single());
+  must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: AI_UID, username: AI_NAME, content, created_at: now, is_approved: true, is_ai: true, mentions: [] }));
+  return ok({ id: d.id, slug: d.slug });
+}
+
 export const AUTH = {
   ...forumBadgeActions(reqUser),
+  forum_ai_post: aiPost,
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,

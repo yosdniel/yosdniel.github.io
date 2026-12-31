@@ -3,7 +3,9 @@
  * Izin: developer = semua; admin & grup "moderator" = moderasi; semua anggota = grup "member".
  */
 import { autoFlag } from './forum-triage.js';
-import { indexPost, semanticPosts, backfill } from './forum-embed.js';
+import { indexPost, semanticPosts, backfill, embedText, matchPosts } from './forum-embed.js';
+import { triage } from './forum-triage.js';
+import { sanitizeAI } from './forum-ai.js';
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
 import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
@@ -19,7 +21,7 @@ export const ALL_PERMS = {
   'user.suspend': 'Menangguhkan (suspend) pengguna', 'discussion.skip_approval': 'Posting tanpa persetujuan'
 };
 export const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
-const DEFAULTS = { post_rate_per_min: 6, ai_daily_limit: 30, title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0, blocked_words: '', slow_tags: '' };
+const DEFAULTS = { post_rate_per_min: 6, ai_daily_limit: 30, ai_auto_post: 'off', title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0, blocked_words: '', slow_tags: '' };
 const settings = async sb => ({ ...DEFAULTS, ...(await getSetting(sb, 'forum_settings', {}) || {}) });
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
@@ -839,7 +841,7 @@ export async function settingsSet(req, body, sb) {
   const u = await adminOnly(req, body, sb); const s = body.settings || {};
   const next = {
     title: cleanStr(s.title, 60) || DEFAULTS.title, description: cleanStr(s.description, 200), welcome_title: cleanStr(s.welcome_title, 80), welcome_text: cleanStr(s.welcome_text, 300),
-    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), post_rate_per_min: Number.isFinite(+s.post_rate_per_min) ? Math.max(0, Math.min(60, +s.post_rate_per_min)) : 6, ai_daily_limit: Number.isFinite(+s.ai_daily_limit) ? Math.max(0, Math.min(500, +s.ai_daily_limit)) : 30, edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
+    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), post_rate_per_min: Number.isFinite(+s.post_rate_per_min) ? Math.max(0, Math.min(60, +s.post_rate_per_min)) : 6, ai_daily_limit: Number.isFinite(+s.ai_daily_limit) ? Math.max(0, Math.min(500, +s.ai_daily_limit)) : 30, ai_auto_post: s.ai_auto_post === 'on' ? 'on' : 'off', edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
     blocked_words: String(s.blocked_words || '').slice(0, 3000), slow_tags: String(s.slow_tags || '').slice(0, 1000),
     view_requires_login: s.view_requires_login === true, reactions: s.reactions !== false, polls: s.polls !== false
   };
@@ -931,6 +933,56 @@ async function embedBackfill(req, body, sb) {
   const u = await reqUser(req, body, sb);
   if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer.');
   return ok(await backfill(sb, body.limit));
+}
+
+// MindAI otomatis membuat panduan untuk pertanyaan yang berulang dan belum terjawab.
+// Syarat: fitur aktif (ai_auto_post = on), Gemini tersedia, pertanyaan mirip dari >= 3 pengguna
+// dalam 7 hari, belum ada jawaban di forum, tanpa data pribadi, dan maksimal 1 postingan per 24 jam.
+// Hasil selalu berupa postingan MindAI biasa; tidak ada yang dihapus atau disembunyikan.
+export async function autoPostScan(sb, fetchImpl = fetch) {
+  const set = await settings(sb);
+  if (set.ai_auto_post !== 'on') return { skipped: 'off' };
+  if (!(process.env.GEMINI_API_KEY || '').trim()) return { skipped: 'no-key' };
+  const now = Date.now(), since24 = new Date(now - 86400e3).toISOString(), since7 = new Date(now - 7 * 86400e3).toISOString();
+  const { data: made } = await sb.from('forum_discussions').select('id').eq('user_id', AI_UID).gte('created_at', since24).limit(2);
+  if ((made || []).length) return { skipped: 'daily-limit' };
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, new Set());
+  const okTag = d => (d.tag_ids || []).length && (d.tag_ids || []).every(y => vis.has(y));
+  const { data: cands } = await sb.from('forum_discussions').select('id,title,slug,username,tag_ids,created_at').eq('is_hidden', false).eq('is_approved', true).eq('comment_count', 0).neq('user_id', AI_UID).gte('created_at', since7).order('created_at', { ascending: false }).limit(20);
+  for (const c of (cands || []).filter(okTag)) {
+    const { data: first } = await sb.from('forum_posts').select('content').eq('discussion_id', c.id).eq('number', 1).maybeSingle();
+    const q = `${c.title}\n${first ? first.content : ''}`;
+    const v = await embedText(q, 'RETRIEVAL_QUERY', fetchImpl);
+    if (!v) continue;
+    const similar = (await matchPosts(sb, v, 15, 0.75)).filter(r => r.created_at >= since7 && r.username !== AI_NAME);
+    const clusterIds = new Set([c.id, ...similar.map(r => r.discussion_id)]);
+    const people = new Set([c.username, ...similar.map(r => r.username)]);
+    if (people.size < 3) continue;
+    // Sudah terjawab? Bila ada postingan lain yang cukup mirip di luar kelompok ini, lewati.
+    const covered = (await matchPosts(sb, v, 10, 0.62)).some(r => !clusterIds.has(r.discussion_id));
+    if (covered) continue;
+    const sample = [c.id, ...similar.map(r => r.discussion_id)].slice(0, 6);
+    const { data: ps } = await sb.from('forum_posts').select('content').in('discussion_id', sample).eq('number', 1).eq('is_hidden', false);
+    const texts = (ps || []).map(p => p.content);
+    if (texts.some(t => triage(t))) continue; // ada data pribadi: jangan dijadikan bahan postingan
+    const questions = texts.map((t, i) => `Pertanyaan ${i + 1}: ${String(t).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
+    const raw = await askAI({ title: 'Penulisan panduan otomatis', history: [], asker: AI_NAME, question: `Beberapa anggota menanyakan hal serupa dan belum ada jawaban di forum. Tulis satu panduan singkat yang menjawab pertanyaan-pertanyaan ini. Balas PERSIS dengan format:\nJUDUL: <judul singkat, maksimal 120 karakter>\nISI: <isi panduan dalam Markdown, 80-400 kata>. Jangan menyebut nama pengguna. Jika tidak yakin, tulis bagian yang belum pasti.\n\n${questions}`, mode: 'answer', lang: 'Indonesia', tags: [] }, fetchImpl);
+    const clean = sanitizeAI(raw);
+    const mT = clean.match(/JUDUL:\s*(.+)/i), mI = clean.match(/ISI:\s*([\s\S]+)/i);
+    if (!mT || !mI) continue;
+    const title = mT[1].trim().replace(/\s+/g, ' ').slice(0, 140), content = mI[1].trim();
+    if (title.length < 3 || content.length < 20 || triage(content)) continue;
+    const tag = (c.tag_ids || [])[0];
+    const { data: dup } = await sb.from('forum_discussions').select('id').eq('user_id', AI_UID).eq('title', title).limit(1);
+    if ((dup || []).length) continue;
+    const at = new Date().toISOString();
+    const d = must(await sb.from('forum_discussions').insert({ title, slug: slugify(title), tag_ids: [tag], user_id: AI_UID, username: AI_NAME, created_at: at, last_post_at: at, last_username: AI_NAME, comment_count: 0, is_approved: true }).select('*').single());
+    const post = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: AI_UID, username: AI_NAME, content, created_at: at, is_approved: true, is_ai: true, mentions: [] }).select('id').single());
+    await indexPost(sb, post.id, content, fetchImpl).catch(() => {});
+    await auditLog(sb, null, { username: AI_NAME, role: 'ai' }, 'forum_ai_autopost', String(d.id), { questions: clusterIds.size, people: people.size });
+    return { published: d.id, slug: d.slug, title };
+  }
+  return { published: null };
 }
 
 async function aiPost(req, body, sb) {

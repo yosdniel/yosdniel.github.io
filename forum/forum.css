@@ -218,3 +218,14 @@ html,body{max-width:100%;overflow-x:hidden}
 .sqt{position:fixed;z-index:60;width:auto;padding:6px 12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .tb.bulk{margin:0 0 8px}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none}
+
+/* MindAI: tombol cepat, penilaian, dan kemunculan jawaban */
+.aibar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 22px 14px}
+.chipai{border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.chipai:hover{border-color:var(--ac);color:var(--ac)}
+.fbk{margin-left:auto;display:inline-flex;gap:4px}
+.fbk button{border:1px solid var(--ln);background:var(--sf);border-radius:8px;padding:2px 8px;cursor:pointer}
+.fbk button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.post.ai{animation:aiIn .45s ease both}
+@keyframes aiIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.post.ai{animation:none}}

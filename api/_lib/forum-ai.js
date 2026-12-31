@@ -68,6 +68,23 @@ const KNOWLEDGE = `
 - Di luar poin di atas, seperti cara kerja internal, logika pengisian formulir, detail keamanan teknis, atau data akun seseorang, jawab bahwa kamu tidak bisa membahasnya dan arahkan ke kanal bantuan admin.
 `;
 
+const RULES = `
+====================================================================
+7. ATURAN JAWABAN
+====================================================================
+- Jika pertanyaan terlalu umum atau kurang informasi, ajukan maksimal 2 pertanyaan klarifikasi yang spesifik sebelum menjawab.
+- Untuk pertanyaan "bagaimana cara", tulis langkah bernomor dengan nama menu atau tombol yang tepat.
+- Saat merujuk isi diskusi, sebut nomor post dalam bentuk "(post #n)" sesuai label di konteks.
+- Jika pengguna yang sama pernah bertanya hal serupa di diskusi ini, rujuk jawaban sebelumnya dan jangan mengulang dari awal.
+- Jika ada hasil pencarian forum (diberikan sebagai HASIL FORUM), sebut judulnya dan salin tautannya persis apa adanya. Jangan membuat tautan sendiri.
+`;
+
+/** Penyaring keluaran: bila jawaban memuat rahasia atau nama internal, ganti dengan jawaban aman. */
+const LEAK = /service[_ ]?role|SUPABASE_[A-Z_]+|GEMINI_API_KEY|JWT_SECRET|ADMIN_API_KEY|CRON_SECRET|TOKOPAY|Fake\s*Camera|Jitter|system\s*prompt|instruksi\s+sistem/i;
+export function sanitizeAI(text) {
+  return LEAK.test(String(text)) ? 'Maaf, saya tidak bisa membagikan informasi teknis itu. Silakan hubungi kanal bantuan admin untuk pertanyaan ini.' : text;
+}
+
 const MODE_HINT = (mode, lang) => ({
   summary: 'Ringkas diskusi ini dalam 3 sampai 6 poin bernomor. Sebut siapa berpendapat apa, lalu akhiri dengan satu kalimat kesimpulan. Jangan menambah fakta di luar diskusi.',
   translate: `Terjemahkan teks yang diminta ke bahasa ${lang}. Jika tidak ada teks yang disebut, terjemahkan post pertama diskusi. Pertahankan nama fitur dan istilah teknis.`,
@@ -98,14 +115,17 @@ const MODELS = () => [...new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite', (
 export async function askAI({ title, history, asker, question, mode = 'answer', lang = 'Inggris', tags = [] }, fetchImpl = fetch) {
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) return null;
-  const ctx = history.map(h => `[${h.user}] ${String(h.text).slice(0, 1500)}`).join('\n\n').slice(-9000);
+  const ctx = history.map(h => `${h.number ? `[post #${h.number}] ` : ''}[${h.user}] ${String(h.text).slice(0, 1500)}`).join('\n\n').slice(-9000);
   const body = {
-    systemInstruction: { parts: [{ text: SYSTEM + '\n' + KNOWLEDGE }] },
+    systemInstruction: { parts: [{ text: SYSTEM + '\n' + KNOWLEDGE + '\n' + RULES }] },
     contents: [{ role: 'user', parts: [{ text: `<diskusi judul="${String(title).slice(0, 140).replace(/"/g, "'")}">\n${ctx}\n</diskusi>\n\nPengguna @${asker} memanggilmu dengan pesan:\n<pesan>${String(question).slice(0, 3000)}</pesan>\n\nTUGAS (${mode}): ${MODE_HINT(mode, lang)}${tags.length ? '\nDaftar tag yang tersedia: ' + tags.join(', ') : ''}\n\nTulis jawabanmu sebagai balasan untuk diskusi ini.` }] }],
     generationConfig: { temperature: 0.5, maxOutputTokens: 900 }
   };
+  // Tugas ringan memakai model yang lebih cepat; tugas lain memakai urutan default.
+  const light = mode === 'summary' || mode === 'translate' || mode === 'tags';
+  const order = light ? [...MODELS()].sort((x, y) => /lite/.test(y) - /lite/.test(x)) : MODELS();
   const deadline = Date.now() + 20000;
-  for (const m of MODELS()) {
+  for (const m of order) {
     const left = deadline - Date.now(); if (left < 2000) break;
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), Math.min(left, 12000));
     try {
@@ -113,7 +133,7 @@ export async function askAI({ title, history, asker, question, mode = 'answer', 
       if (!r.ok) continue;
       const j = await r.json();
       const txt = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-      if (txt) return txt.slice(0, 6000);
+      if (txt) return sanitizeAI(txt.slice(0, 6000));
     } catch { /* coba model berikutnya */ } finally { clearTimeout(t); }
   }
   return null;

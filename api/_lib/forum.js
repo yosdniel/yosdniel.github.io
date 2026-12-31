@@ -17,7 +17,7 @@ export const ALL_PERMS = {
   'user.suspend': 'Menangguhkan (suspend) pengguna', 'discussion.skip_approval': 'Posting tanpa persetujuan'
 };
 export const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
-const DEFAULTS = { post_rate_per_min: 6, title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0, blocked_words: '', slow_tags: '' };
+const DEFAULTS = { post_rate_per_min: 6, ai_daily_limit: 30, title: 'Forum MindHUB', description: 'Tempat berdiskusi, bertanya, dan berbagi.', welcome_title: 'Selamat datang di Forum MindHUB', welcome_text: 'Diskusikan fitur, minta bantuan, dan berbagi tips bersama komunitas.', approve_first_posts: 0, post_cooldown_sec: 5, view_requires_login: false, reactions: true, polls: true, edit_window_min: 0, blocked_words: '', slow_tags: '' };
 const settings = async sb => ({ ...DEFAULTS, ...(await getSetting(sb, 'forum_settings', {}) || {}) });
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
@@ -158,6 +158,9 @@ async function aiReply(sb, d, asker, question, fetchImpl) {
     const since = new Date(Date.now() - 3600e3).toISOString();
     const { data: rc } = await sb.from('forum_posts').select('id').eq('user_id', String(asker.id)).contains('mentions', [AI_NAME]).gt('created_at', since).limit(12);
     if ((rc || []).length > 10) return 'limit';
+    const set = await settings(sb);
+    const { data: day } = await sb.from('forum_posts').select('id').eq('user_id', String(asker.id)).contains('mentions', [AI_NAME]).gt('created_at', new Date(Date.now() - 86400e3).toISOString()).limit(set.ai_daily_limit + 1);
+    if ((day || []).length >= set.ai_daily_limit) return 'daily';
     const { mode, lang } = detectMode(question);
     const span = mode === 'summary' ? 30 : 10;
     const { data: ps } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('is_approved', true).eq('is_hidden', false).order('number', { ascending: false }).limit(span);
@@ -165,13 +168,15 @@ async function aiReply(sb, d, asker, question, fetchImpl) {
     if (hist.length && hist[0].number > 1) { const { data: f } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('number', 1).maybeSingle(); if (f) hist = [f, ...hist]; }
     let tags = [];
     if (mode === 'tags') { const { data: tg } = await sb.from('forum_tags').select('id,name,restricted'); tags = (tg || []).filter(t => !t.restricted).map(t => `${t.id} (${t.name})`); }
-    const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content })), asker: asker.username, question, mode, lang, tags }, fetchImpl);
+    const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content, number: h.number })), asker: asker.username, question, mode, lang, tags }, fetchImpl);
     if (!text) return 'unavailable';
     const { data: mx } = await sb.from('forum_posts').select('number').eq('discussion_id', d.id).order('number', { ascending: false }).limit(1);
     const number = (mx?.[0]?.number || 0) + 1; const now = new Date().toISOString();
     const p = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number, user_id: AI_UID, username: AI_NAME, content: text, created_at: now, is_approved: true, is_ai: true, mentions: [asker.username] }).select('id,number').single());
     await recount(sb, d.id);
     await notify(sb, [{ user_id: String(asker.id), type: 'mention', from_user: AI_NAME, discussion_id: d.id, post_id: p.id, post_number: number, title: d.title }]);
+    // Log moderasi: tugas & hasil saja, tanpa pertanyaan atau identitas penanya.
+    await auditLog(sb, null, { username: AI_NAME, role: 'ai' }, 'forum_ai_answer', String(p.id), { mode, lang });
     return 'ok';
   } catch { return 'unavailable'; }
 }
@@ -778,14 +783,46 @@ export async function settingsSet(req, body, sb) {
   const u = await adminOnly(req, body, sb); const s = body.settings || {};
   const next = {
     title: cleanStr(s.title, 60) || DEFAULTS.title, description: cleanStr(s.description, 200), welcome_title: cleanStr(s.welcome_title, 80), welcome_text: cleanStr(s.welcome_text, 300),
-    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), post_rate_per_min: Number.isFinite(+s.post_rate_per_min) ? Math.max(0, Math.min(60, +s.post_rate_per_min)) : 6, edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
+    approve_first_posts: Math.max(0, Math.min(20, +s.approve_first_posts || 0)), post_cooldown_sec: Math.max(0, Math.min(600, +s.post_cooldown_sec || 0)), post_rate_per_min: Number.isFinite(+s.post_rate_per_min) ? Math.max(0, Math.min(60, +s.post_rate_per_min)) : 6, ai_daily_limit: Number.isFinite(+s.ai_daily_limit) ? Math.max(0, Math.min(500, +s.ai_daily_limit)) : 30, edit_window_min: Math.max(0, Math.min(10080, +s.edit_window_min || 0)),
     blocked_words: String(s.blocked_words || '').slice(0, 3000), slow_tags: String(s.slow_tags || '').slice(0, 1000),
     view_requires_login: s.view_requires_login === true, reactions: s.reactions !== false, polls: s.polls !== false
   };
   await setSetting(sb, 'forum_settings', next, u.username); await auditLog(sb, req, u, 'forum_settings', '', next); return ok({ settings: next });
 }
 
-export const PUBLIC = { forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
+/** Pencarian forum untuk asisten portal: hanya diskusi yang boleh dilihat publik. */
+export async function aiSearch(req, body, sb) {
+  const q = cleanStr(body.q, 80);
+  if (q.length < 2) return ok({ results: [] });
+  const r = await search(req, { q }, sb);
+  const j = r.body || {};
+  const posts = j.posts || [];
+  const results = [];
+  for (const d of (j.discussions || []).slice(0, 3)) {
+    const hit = posts.find(p => String(p.discussion_id) === String(d.id));
+    let text = hit ? hit.content : null;
+    if (!text) {
+      const { data } = await sb.from('forum_posts').select('content').eq('discussion_id', d.id).order('number', { ascending: true }).limit(1);
+      text = data && data[0] ? data[0].content : '';
+    }
+    results.push({ title: d.title, url: `https://www.minduniverse.id/forum/post-${d.id}-${d.slug}`, excerpt: String(text || '').replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return ok({ results });
+}
+
+/** Penilaian jawaban MindAI: 1 = membantu, -1 = kurang tepat, 0 = batalkan. */
+export async function aiFeedback(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  const pid = Number(body.post_id); const vote = Number(body.vote);
+  if (!pid || ![1, -1, 0].includes(vote)) throw new ApiError(400, 'VALIDATION', 'Penilaian tidak valid.');
+  const { data: p } = await sb.from('forum_posts').select('id,is_ai').eq('id', pid).maybeSingle();
+  if (!p || !p.is_ai) throw new ApiError(404, 'NOT_FOUND', 'Jawaban MindAI tidak ditemukan.');
+  if (vote === 0) must(await sb.from('forum_ai_feedback').delete().eq('post_id', pid).eq('user_id', String(u.id)));
+  else must(await sb.from('forum_ai_feedback').upsert({ post_id: pid, user_id: String(u.id), vote, created_at: new Date().toISOString() }, { onConflict: 'post_id,user_id' }));
+  return ok({ vote });
+}
+
+export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_user: userProfile, forum_members: members };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);
@@ -823,7 +860,7 @@ async function aiPost(req, body, sb) {
 
 export const AUTH = {
   ...forumBadgeActions(reqUser),
-  forum_ai_post: aiPost,
+  forum_ai_post: aiPost, forum_ai_feedback: aiFeedback,
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,

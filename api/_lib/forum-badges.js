@@ -48,6 +48,13 @@ async function award(sb, user, defs, grants) {
   const latest = await grantsOf(sb, String(user.id)); if (!latest) return grants;
   const next = [...latest, ...won.filter(d => !latest.some(g => g.id === d.id)).map(d => ({ id: d.id, by: 'quest', at: new Date().toISOString() }))];
   await setSetting(sb, userKey(user.id), next, 'quest');
+  // Item 9: beri tahu pengguna saat lencana quest baru didapat (best-effort).
+  const fresh = won.filter(d => !latest.some(g => g.id === d.id));
+  if (fresh.length) {
+    try {
+      await sb.from('forum_notifications').insert(fresh.map(d => ({ user_id: String(user.id), from_user: user.username, type: 'badge', title: d.name || 'Lencana baru', discussion_id: null, post_number: null, created_at: new Date().toISOString() })));
+    } catch (e) { /* abaikan: notifikasi bukan syarat pemberian lencana */ }
+  }
   return next;
 }
 

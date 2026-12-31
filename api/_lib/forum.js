@@ -898,6 +898,35 @@ async function aiAnswer(req, body, sb) {
 
 /** Postingan resmi MindAI (hanya developer). Tampil sebagai akun MindAI, tidak dihitung di papan peringkat. */
 // Developer: mengisi embedding untuk postingan lama (batch kecil, bisa diulang sampai `left` = 0).
+// Item 7: draf ringkasan mingguan. Hanya membuat teks; penerbitan tetap lewat tombol admin.
+// Sengaja tidak memuat email, data akun, atau diskusi yang tag-nya dibatasi.
+async function digest(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  if (!['admin', 'developer'].includes(roleOf(u))) throw new ApiError(403, 'FORBIDDEN', 'Hanya admin atau developer.');
+  const since = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, new Set());
+  const okTag = d => (d.tag_ids || []).every(y => vis.has(y) || !tags.find(z => z.id === y));
+  const link = d => `https://www.minduniverse.id/forum/post-${d.id}-${d.slug || 'diskusi'}`;
+  const { data: ds } = await sb.from('forum_discussions').select('id,title,slug,comment_count,tag_ids').eq('is_hidden', false).eq('is_approved', true).gte('last_post_at', since).order('comment_count', { ascending: false }).limit(30);
+  const busy = (ds || []).filter(okTag).slice(0, 5);
+  const { data: un } = await sb.from('forum_discussions').select('id,title,slug,tag_ids').eq('is_hidden', false).eq('is_approved', true).eq('comment_count', 0).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
+  const open = (un || []).filter(okTag).slice(0, 5);
+  const { data: ps } = await sb.from('forum_posts').select('username,is_ai').eq('is_approved', true).eq('is_hidden', false).gte('created_at', since).limit(5000);
+  const cnt = new Map();
+  for (const p of ps || []) { if (p.is_ai || !p.username) continue; cnt.set(p.username, (cnt.get(p.username) || 0) + 1); }
+  const members = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const tgl = new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' });
+  const L = [];
+  L.push(`Berikut rangkuman aktivitas forum selama seminggu terakhir (per ${tgl}).`, '');
+  L.push('**Diskusi paling ramai**');
+  L.push(...(busy.length ? busy.map(d => `- [${d.title}](${link(d)}) · ${d.comment_count || 0} balasan`) : ['- Belum ada diskusi ramai minggu ini.']));
+  L.push('', '**Pertanyaan yang belum terjawab**');
+  L.push(...(open.length ? open.map(d => `- [${d.title}](${link(d)})`) : ['- Semua pertanyaan minggu ini sudah mendapat balasan.']));
+  L.push('', '**Anggota paling aktif**');
+  L.push(...(members.length ? members.map(([n, c]) => `- @${n} · ${c} post`) : ['- Belum ada kontribusi tercatat.']));
+  L.push('', 'Ada pertanyaan? Tanyakan langsung dengan @mindai di postingan Anda.');
+  return ok({ title: `Ringkasan forum minggu ini (${tgl})`, text: L.join('\n'), stats: { discussions: (ds || []).length, posts: (ps || []).length } });
+}
 async function embedBackfill(req, body, sb) {
   const u = await reqUser(req, body, sb);
   if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer.');
@@ -923,7 +952,7 @@ async function aiPost(req, body, sb) {
 
 export const AUTH = {
   ...forumBadgeActions(reqUser),
-  forum_ai_post: aiPost, forum_ai_feedback: aiFeedback, forum_embed_backfill: embedBackfill,
+  forum_ai_post: aiPost, forum_ai_feedback: aiFeedback, forum_embed_backfill: embedBackfill, forum_digest: digest,
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,

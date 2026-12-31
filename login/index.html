@@ -36,6 +36,7 @@
    <label class="f" for="l-pass">Password</label><div style="position:relative"><input class="in" id="l-pass" type="password" autocomplete="current-password" required><button type="button" data-eye="l-pass" class="mu" style="position:absolute;right:10px;top:9px" aria-label="Tampilkan password">👁</button></div>
    <div class="row" style="margin:12px 0"><label class="row mu" style="gap:6px"><input type="checkbox" id="l-rem" checked> Ingat saya</label><span class="sp"></span><a href="#" data-at="forgot">Lupa password?</a></div>
    <button class="btn" type="submit" style="width:100%">Masuk</button>
+   <div id="l-prog" aria-live="polite" style="display:none;margin-top:12px"><div style="height:3px;border-radius:2px;background:var(--border);overflow:hidden"><div id="l-bar" style="height:100%;width:0;background:var(--ac);border-radius:2px;transition:width 1.4s ease"></div></div><p id="l-st" class="mu" style="font-size:12px;margin:8px 0 0;text-align:center"></p></div>
    <p class="mu" style="text-align:center;margin-top:14px">Belum punya akun? <a href="#" data-at="register">Daftar gratis</a></p>
    <p class="mu" style="text-align:center;margin-top:6px;font-size:12px">🎁 Pengguna baru dapat trial 24 jam</p>
   </form>
@@ -78,6 +79,27 @@
 </main>
 
 <script>window.MS_MODE="login"</script>
+<script>
+/* Indikator progres login: hanya tampilan. Status akhir tetap dari server. */
+(function(){
+  var f=document.getElementById('f-login'),box=document.getElementById('l-prog'),bar=document.getElementById('l-bar'),st=document.getElementById('l-st'),msg=document.getElementById('a-msg');
+  if(!f||!box)return;
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,timers=[];
+  function clear(){timers.forEach(clearTimeout);timers=[];}
+  f.addEventListener('submit',function(){
+    clear();box.style.display='block';st.textContent='Memeriksa kredensial';bar.style.transition=reduce?'none':'width 1.4s ease';bar.style.width='0%';
+    requestAnimationFrame(function(){bar.style.width=reduce?'85%':'35%';});
+    if(!reduce){
+      timers.push(setTimeout(function(){st.textContent='Menautkan perangkat';bar.style.width='65%';},1200));
+      timers.push(setTimeout(function(){st.textContent='Memastikan lisensi aktif';bar.style.width='85%';},2600));
+    }
+  });
+  new MutationObserver(function(){
+    var t=msg.textContent.trim();
+    if(t&&!/Berhasil/.test(t)){clear();box.style.display='none';}
+  }).observe(msg,{childList:true,subtree:true,characterData:true});
+})();
+</script>
 <script src="/assets/portal-core.js?v=2a46eefb"></script>
 <script src="/assets/ms-motion.js?v=1aa513b2"></script>
 <script src="/assets/ms-shell.js?v=1bffd980"></script>

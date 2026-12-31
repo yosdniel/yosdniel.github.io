@@ -52,3 +52,11 @@ export async function backfill(sb, limit = 20, fetchImpl) {
   const { count } = await sb.from('forum_posts').select('id', { count: 'exact', head: true }).is('embedding', null);
   return { done, left: count ?? null, error: false };
 }
+
+// Mengembalikan baris postingan yang mirip dengan vektor yang sudah dihitung.
+export async function matchPosts(sb, v, limit = 10, minScore = MIN_SCORE) {
+  if (!v) return [];
+  const { data, error } = await sb.rpc('match_forum_posts', { query_embedding: toPg(v), match_count: limit, min_score: minScore });
+  if (error) return [];
+  return data || [];
+}

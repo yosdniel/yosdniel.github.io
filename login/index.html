@@ -10,6 +10,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/portal.css?v=80"><link rel="stylesheet" href="/assets/portal-v8.css?v=85"><link rel="stylesheet" href="/assets/ms-glass.css?v=2"><link rel="stylesheet" href="/assets/ms-shell.css?v=9">
+<style>
+/* Kartu login: kemunculan halus, tanpa efek berlebihan */
+.acard{animation:acardIn .6s ease-out both}
+@keyframes acardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.acard{animation:none}}
+</style>
 
 </head>
 <body class="login-page">
@@ -21,7 +27,7 @@
   <p>Masuk untuk mengelola lisensi, backup, dan aktivitas akun Anda.</p>
   <ul><li>01 &nbsp; Kelola perangkat &amp; lisensi userscript</li><li>02 &nbsp; Backup cloud &amp; pemulihan data</li><li>03 &nbsp; Asisten AI untuk ringkasan &amp; saran</li><li>04 &nbsp; Keamanan akun &amp; riwayat aktivitas</li></ul></section>
  <div class="acard">
-  <div class="brand" style="padding:0 0 18px"><i>🧠</i><div>MindHUB<div class="mu" style="font-size:11px;font-weight:600">Mindspace Studio</div></div></div>
+  <div class="brand" style="padding:0 0 18px"><img src="/assets/favicon512.png" alt="" width="36" height="36" style="border-radius:10px;flex:none"><div>MindHUB<div class="mu" style="font-size:11px;font-weight:600">Mindspace Studio</div></div></div>
   <div id="a-msg"></div>
 
   <form id="f-login" class="atab" data-t="login" autocomplete="on">

@@ -229,3 +229,14 @@ html,body{max-width:100%;overflow-x:hidden}
 .post.ai{animation:aiIn .45s ease both}
 @keyframes aiIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.post.ai{animation:none}}
+
+/* Saran pencarian langsung */
+.sug{position:absolute;z-index:80;max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--ln);border-radius:var(--r,12px);box-shadow:var(--sh);padding:6px}
+.sug[hidden]{display:none}
+.sug-i{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none}
+.sug-i:hover,.sug-i.on,.sug-all:hover{background:var(--bg)}
+.sug-k{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;align-self:center}
+.sug-t{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug-s{grid-column:2;font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug-all{display:block;padding:9px 10px;margin-top:4px;border-top:1px solid var(--ln);font-size:13px;color:var(--pri,#4f46e5);text-decoration:none;border-radius:8px}
+.sug-e{padding:10px;font-size:13px;color:var(--mu)}

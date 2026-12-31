@@ -2,6 +2,7 @@
  * Forum MindHUB (gaya Flarum). Akun = akun MindHUB. Migrasi: 20261229_forum.sql
  * Izin: developer = semua; admin & grup "moderator" = moderasi; semua anggota = grup "member".
  */
+import { autoFlag } from './forum-triage.js';
 import { indexPost, semanticPosts, backfill } from './forum-embed.js';
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
@@ -570,6 +571,7 @@ export async function create(req, body, sb) {
   const men = await resolveMentions(sb, content); const callsAI = mentionsOf(content).includes(AI_NAME);
   const firstPost = must(await sb.from('forum_posts').insert({ discussion_id: d.id, number: 1, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id').single());
   await indexPost(sb, firstPost.id, content).catch(() => {});
+  await autoFlag(sb, firstPost.id, content);
   await sb.from('forum_follows').upsert({ user_id: String(u.id), discussion_id: d.id, state: 'follow', last_read: 1 }, { onConflict: 'user_id,discussion_id' });
   if (approved) await notify(sb, men.filter(m => String(m.id) !== String(u.id)).map(m => ({ user_id: String(m.id), type: 'mention', from_user: u.username, discussion_id: d.id, post_number: 1, title: d.title })));
   return ok({ id: d.id, slug: d.slug, approved, post_id: firstPost?.id || null, ai: approved && callsAI ? 'pending' : null });
@@ -596,6 +598,7 @@ export async function reply(req, body, sb) {
   }
   const p = must(await sb.from('forum_posts').insert({ discussion_id: did, number, user_id: String(u.id), username: u.username, content, created_at: now, is_approved: approved, reply_to_id: replyId, mentions: [...men.map(m => m.username), ...(callsAI ? [AI_NAME] : [])] }).select('id,number').single());
   await indexPost(sb, p.id, content).catch(() => {});
+  await autoFlag(sb, p.id, content);
   if (approved) {
     await recount(sb, did);
     const { data: fol } = await sb.from('forum_follows').select('user_id').eq('discussion_id', did).eq('state', 'follow');

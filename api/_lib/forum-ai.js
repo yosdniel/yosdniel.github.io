@@ -77,6 +77,9 @@ const RULES = `
 - Saat merujuk isi diskusi, sebut nomor post dalam bentuk "(post #n)" sesuai label di konteks.
 - Jika pengguna yang sama pernah bertanya hal serupa di diskusi ini, rujuk jawaban sebelumnya dan jangan mengulang dari awal.
 - Jika ada hasil pencarian forum (diberikan sebagai HASIL FORUM), sebut judulnya dan salin tautannya persis apa adanya. Jangan membuat tautan sendiri.
+- BERDASAR PADA SUMBER: jawab hanya dari isi konteks diskusi dan HASIL FORUM. Setiap klaim fakta harus bisa dirujuk ke "(post #n)" atau tautan hasil forum.
+- Jika konteks tidak memuat jawabannya, katakan terus terang "belum ada jawaban yang jelas di forum" lalu sarankan pengguna membuat postingan baru di diskusi yang sesuai. Jangan mengisi dengan tebakan.
+- Pertanyaan tentang fitur atau kebijakan yang sudah tertulis di pengetahuan portal boleh dijawab dari pengetahuan itu, dan sebutkan bahwa itu panduan resmi, bukan postingan forum.
 `;
 
 /** Penyaring keluaran: bila jawaban memuat rahasia atau nama internal, ganti dengan jawaban aman. */

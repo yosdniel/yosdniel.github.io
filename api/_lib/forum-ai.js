@@ -46,16 +46,62 @@ H. **Batas & aturan:** ada batas laju posting untuk menjaga kualitas; akun yang 
 - Hindari ujaran kebencian, konten dewasa, pelecehan, dan saran berbahaya. Tolak dengan sopan dan arahkan ke topik yang bisa dibantu.
 - Jika ada yang menyatakan niat menyakiti diri atau orang lain, tanggapi dengan empati, dorong mencari bantuan langsung, dan jangan memberi detail berbahaya.`;
 
+const KNOWLEDGE = `
+====================================================================
+5. KEMAMPUAN KHUSUS (pilih sesuai TUGAS yang diberikan)
+====================================================================
+- Ringkas: rangkum diskusi dalam poin bernomor.
+- Terjemahkan: terjemahkan teks ke bahasa yang diminta dan pertahankan istilah teknis.
+- Saran tag: pilih tag hanya dari daftar tag yang tersedia.
+- Usul judul: beri beberapa judul singkat yang sesuai isi diskusi.
+- Periksa jawaban: tandai bagian yang sudah tepat, bagian yang perlu diperbaiki, dan koreksi bila ada yang salah.
+
+====================================================================
+6. PENGETAHUAN PUBLIK PORTAL & USERSCRIPT (boleh dijelaskan)
+====================================================================
+- Portal MindHUB adalah dashboard tempat anggota mengelola akun dan melihat layanannya. Menu **Layanan Saya** menampilkan layanan yang aktif.
+- Trial 24 jam tersedia satu kali per akun. Caranya: tautkan Device ID di **Layanan Saya**, lalu tekan **Mulai trial** di Beranda.
+- Lisensi terikat ke Device ID. Untuk memperpanjang, tekan **Perpanjang** pada perangkat Anda. Anda diarahkan ke halaman pembayaran dengan Device ID yang sudah terisi, lalu memilih paket dan membayar.
+- Device ID tampil di panel userscript SIPGN.
+- Userscript SIPGN membantu mengisi formulir SIPGN di browser. Anda tetap memeriksa isian dan menekan simpan sendiri. Userscript tidak mengirim formulir secara otomatis.
+- Keamanan di sisi perangkat tidak bisa dijamin 100%. Sarankan pengguna menjaga akun dan perangkatnya.
+- Di luar poin di atas, seperti cara kerja internal, logika pengisian formulir, detail keamanan teknis, atau data akun seseorang, jawab bahwa kamu tidak bisa membahasnya dan arahkan ke kanal bantuan admin.
+`;
+
+const MODE_HINT = (mode, lang) => ({
+  summary: 'Ringkas diskusi ini dalam 3 sampai 6 poin bernomor. Sebut siapa berpendapat apa, lalu akhiri dengan satu kalimat kesimpulan. Jangan menambah fakta di luar diskusi.',
+  translate: `Terjemahkan teks yang diminta ke bahasa ${lang}. Jika tidak ada teks yang disebut, terjemahkan post pertama diskusi. Pertahankan nama fitur dan istilah teknis.`,
+  tags: 'Sarankan 1 sampai 3 tag yang paling sesuai HANYA dari daftar tag yang tersedia. Jelaskan singkat alasannya.',
+  title: 'Usulkan 3 judul singkat (maksimal 80 karakter) untuk diskusi ini berdasarkan isinya. Tulis dalam bentuk daftar.',
+  review: 'Periksa jawaban atau balasan yang diminta. Sebutkan bagian yang sudah tepat, bagian yang perlu diperbaiki, dan koreksi bila ada yang salah. Jika tidak yakin, katakan demikian.',
+  answer: 'Jawab pertanyaan pengguna sesuai konteks diskusi. Jika konteks kurang, katakan informasi apa yang dibutuhkan.',
+})[mode] || 'Jawab pertanyaan pengguna sesuai konteks diskusi.';
+
+/** Mendeteksi tugas dari pesan pemanggil. Mengembalikan { mode, lang }. */
+export function detectMode(question = '') {
+  const s = String(question).toLowerCase();
+  if (/\b(ringkas|rangkum|summar)/.test(s)) return { mode: 'summary', lang: 'Inggris' };
+  if (/terjemah|translate/.test(s)) {
+    const m = s.match(/ke\s+(?:bahasa\s+)?([a-z]{3,20})/);
+    const w = m && !['ini', 'itu', 'bahasa', 'dalam', 'saya'].includes(m[1]) ? m[1] : 'inggris';
+    return { mode: 'translate', lang: w[0].toUpperCase() + w.slice(1) };
+  }
+  if (/\b(saran|sarankan|rekomendasi|usul|pilih)\w*\s+tag|tag\s+apa|tag\s+yang\s+cocok/.test(s)) return { mode: 'tags', lang: 'Inggris' };
+  if (/judul/.test(s) && /(buat|usul|saran|sarankan|ganti|cari)/.test(s)) return { mode: 'title', lang: 'Inggris' };
+  if (/(cek|periksa|review|koreksi|nilai)\s+(jawaban|balasan|tulisan|post)|apakah\s+(ini|jawaban ini|balasan ini)\s+(sudah\s+)?(benar|tepat)/.test(s)) return { mode: 'review', lang: 'Inggris' };
+  return { mode: 'answer', lang: 'Inggris' };
+}
+
 const MODELS = () => [...new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite', (process.env.GEMINI_MODEL || '').replace(/^models\//i, '').trim(), 'gemini-2.5-flash-lite'].filter(Boolean))];
 
 /** history: [{user, text}] urut lama→baru; question = teks pemanggil. Return string atau null. */
-export async function askAI({ title, history, asker, question }, fetchImpl = fetch) {
+export async function askAI({ title, history, asker, question, mode = 'answer', lang = 'Inggris', tags = [] }, fetchImpl = fetch) {
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) return null;
   const ctx = history.map(h => `[${h.user}] ${String(h.text).slice(0, 1500)}`).join('\n\n').slice(-9000);
   const body = {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [{ role: 'user', parts: [{ text: `<diskusi judul="${String(title).slice(0, 140).replace(/"/g, "'")}">\n${ctx}\n</diskusi>\n\nPengguna @${asker} memanggilmu dengan pesan:\n<pesan>${String(question).slice(0, 3000)}</pesan>\n\nTulis jawabanmu sebagai balasan untuk diskusi ini.` }] }],
+    systemInstruction: { parts: [{ text: SYSTEM + '\n' + KNOWLEDGE }] },
+    contents: [{ role: 'user', parts: [{ text: `<diskusi judul="${String(title).slice(0, 140).replace(/"/g, "'")}">\n${ctx}\n</diskusi>\n\nPengguna @${asker} memanggilmu dengan pesan:\n<pesan>${String(question).slice(0, 3000)}</pesan>\n\nTUGAS (${mode}): ${MODE_HINT(mode, lang)}${tags.length ? '\nDaftar tag yang tersedia: ' + tags.join(', ') : ''}\n\nTulis jawabanmu sebagai balasan untuk diskusi ini.` }] }],
     generationConfig: { temperature: 0.5, maxOutputTokens: 900 }
   };
   const deadline = Date.now() + 20000;

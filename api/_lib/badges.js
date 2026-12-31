@@ -5,6 +5,8 @@
  */
 import { ApiError, cleanStr } from './core.js';
 import { requireRole, auditLog, getSetting, setSetting } from './features.js';
+// Mengunci wildcard LIKE (%, _, \) agar input pengguna hanya cocok persis.
+const likeEsc = s => String(s ?? '').replace(/[\\%_]/g, '\\$&');
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const migErr = () => new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261228_badges.sql.');
@@ -145,8 +147,8 @@ async function findTarget(sb, body) {
   const key = cleanStr(body.user_id || body.username || body.q, 80);
   if (!key) throw new ApiError(400, 'VALIDATION', 'Pengguna wajib diisi.');
   let { data } = await sb.from('user_accounts').select('*').eq('id', key).maybeSingle();
-  if (!data) ({ data } = await sb.from('user_accounts').select('*').ilike('username', key).maybeSingle());
-  if (!data) ({ data } = await sb.from('user_accounts').select('*').ilike('email', key).maybeSingle());
+  if (!data) ({ data } = await sb.from('user_accounts').select('*').ilike('username', likeEsc(key)).maybeSingle());
+  if (!data) ({ data } = await sb.from('user_accounts').select('*').ilike('email', likeEsc(key)).maybeSingle());
   if (!data) throw new ApiError(404, 'USER_NOT_FOUND', 'Pengguna tidak ditemukan.');
   return data;
 }

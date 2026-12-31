@@ -2,12 +2,14 @@
 import { ApiError, cleanStr } from './core.js';
 import { auditLog } from './features.js';
 import { _h, followInfo, userMap } from './forum.js';
+// Mengunci wildcard LIKE (%, _, \) agar input pengguna hanya cocok persis.
+const likeEsc = s => String(s ?? '').replace(/[\\%_]/g, '\\$&');
 const { reqUser, stateOf, ok, must } = _h;
 const roleOf = u => String(u?.role || 'user').toLowerCase();
 const isStaff = u => ['admin', 'developer'].includes(roleOf(u));
 async function byName(sb, name) {
   const n = cleanStr(name, 40);
-  const { data } = await sb.from('user_accounts').select('id,username,role').ilike('username', n).maybeSingle();
+  const { data } = await sb.from('user_accounts').select('id,username,role').ilike('username', likeEsc(n)).maybeSingle();
   if (!data || String(data.username).toLowerCase() !== n.toLowerCase()) throw new ApiError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan.');
   return data;
 }

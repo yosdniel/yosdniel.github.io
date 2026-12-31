@@ -7,3 +7,5 @@ create table if not exists public.forum_ai_feedback (
   primary key (post_id, user_id)
 );
 create index if not exists forum_ai_feedback_post on public.forum_ai_feedback (post_id);
+
+alter table public.forum_ai_feedback enable row level security;

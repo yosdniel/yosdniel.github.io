@@ -53,9 +53,24 @@ export const AUTH = {
     return ok({ id: row.id, token: `att:${row.id}` });
   },
   async forum_attach_get(req, body, sb) {
-    await reqUser(req, body, sb);
-    const { data } = await sb.from('forum_attachments').select('mime,data').eq('id', Number(body.id)).maybeSingle();
+    const u = await reqUser(req, body, sb);
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id < 1) throw new ApiError(400, 'VALIDATION', 'ID gambar tidak valid.');
+    const { data } = await sb.from('forum_attachments').select('user_id,mime,data').eq('id', id).maybeSingle();
     if (!data) throw new ApiError(404, 'NOT_FOUND', 'Gambar tidak ditemukan.');
+    // Hanya pemilik, atau pembaca yang bisa melihat postingan yang memakai gambar ini.
+    if (String(data.user_id) !== String(u.id)) {
+      const { data: refs } = await sb.from('forum_posts').select('discussion_id').ilike('content', `%att:${id})%`).eq('is_hidden', false).eq('is_approved', true).limit(20);
+      let visible = false;
+      for (const r of refs || []) {
+        const { data: d } = await sb.from('forum_discussions').select('tag_ids,is_hidden,is_approved').eq('id', r.discussion_id).maybeSingle();
+        if (!d || d.is_hidden || !d.is_approved) continue;
+        const tags = await sb.from('forum_tags').select('id,restricted').then(x => x.data || []).catch(() => []);
+        const restricted = new Set(tags.filter(t => t.restricted).map(t => t.id));
+        if (!(d.tag_ids || []).some(t => restricted.has(t))) { visible = true; break; }
+      }
+      if (!visible) throw new ApiError(404, 'NOT_FOUND', 'Gambar tidak ditemukan.');
+    }
     return ok({ src: `data:${data.mime};base64,${data.data}` });
   },
   // Fitur 10: cari diskusi yang judulnya mirip sebelum membuat diskusi baru.

@@ -4,7 +4,7 @@
  * Migrasi: supabase/migrations/20261215_ops.sql
  */
 import crypto from 'node:crypto';
-import { ApiError, MAX_DEVICES_PER_ACCOUNT, cleanStr, clientIp, normalizeDeviceIds, authenticate } from './core.js';
+import { ApiError, MAX_DEVICES_PER_ACCOUNT, cleanStr, clientIp, normalizeDeviceIds, authenticate, enforceLimit, recordAttempt } from './core.js';
 import { requireRole, auditLog, getSetting, setSetting, needPerm, flagOn, qrisEntries, paymentActive, qrisStaticToDynamic, ADMIN_PERMS, refCfg } from './features.js';
 import { sendMail } from './mail.js';
 
@@ -260,6 +260,10 @@ export async function adminPromoDelete(req, body, sb, auth) {
 export async function promoCheck(req, body, sb) {
   const code = cleanStr(body.code, 30).toUpperCase(), { promoCalc } = await import('./features.js');
   if (!code) throw new ApiError(400, 'VALIDATION', 'Isi kode promo.');
+  // Mencegah penebakan kode promo: maksimal 20 percobaan per IP setiap 10 menit.
+  const ip = clientIp(req) || 'unknown';
+  await enforceLimit(sb, 'promo_check', ip, 20, 600, 'Terlalu banyak cek kode promo. Coba lagi beberapa menit lagi.');
+  await recordAttempt(sb, 'promo_check', ip);
   const { data } = await sb.from('promo_codes').select('*').eq('code', code).maybeSingle();
   if (!data) return ok({ valid: false, message: 'Kode promo tidak ditemukan.' });
   const c = promoCalc(data, 100000);

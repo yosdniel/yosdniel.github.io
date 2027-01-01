@@ -682,7 +682,7 @@ const AUTH_ACTIONS = {
   telegram_get: PRO.telegramGet, telegram_link: PRO.telegramLink, telegram_unlink: PRO.telegramUnlink,
   admin_view_as: PRO.adminViewAs, admin_ai_quality: PRO.adminAiQuality,
   ai_memory_get: F.aiMemoryGet, ai_memory_set: F.aiMemorySet, ai_feedback: F.aiFeedback, ai_stats: F.aiStats, autopilot_latest: F.autopilotLatest, ai_usage_stats: F.aiUsageStats, ai_log: F.aiLog,
-  notifications: F.notifications, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
+  notifications: F.notifications, announcement_dismiss: F.announcementDismiss, referral_info: F.referralInfo, referral_redeem: F.referralRedeem, referral_claim: F.referralClaim,
   backup_versions: F.backupVersions, backup_version_get: F.backupVersionGet, backup_restore: F.backupRestore, backup_version_label: F.backupVersionLabel, backup_version_delete: F.backupVersionDelete,
   dev_payment_get: OPS.devPaymentGet, dev_qris_save: OPS.devQrisSave, dev_qris_delete: OPS.devQrisDelete, dev_payment_select: OPS.devPaymentSelect,
   admin_flags_get: OPS.adminFlagsGet, admin_flag_set: OPS.adminFlagSet, admin_maintenance_set: OPS.adminMaintenanceSet, admin_rollout_set: OPS.adminRolloutSet,

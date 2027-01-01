@@ -381,6 +381,17 @@ export async function adminQrisConfirm(req, body, sb, auth) {
 }
 
 /* ================= NOTIFIKASI ================= */
+/** Pengguna menutup satu pengumuman: disimpan per akun agar tidak muncul lagi. */
+export async function announcementDismiss(req, body, sb, auth) {
+  const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
+  const id = cleanStr(body.id, 60);
+  if (!id) throw new ApiError(400, 'VALIDATION', 'ID pengumuman wajib diisi.');
+  const key = 'ann_dismiss:' + user.id;
+  const cur = await getSetting(sb, key, []).catch(() => []);
+  const list = [...new Set([...(Array.isArray(cur) ? cur : []).map(String), id])].slice(-200);
+  await setSetting(sb, key, list, String(user.username || user.id));
+  return { status: 200, body: { success: true, dismissed: id } };
+}
 export async function notifications(req, body, sb, auth) {
   const user = await requireRole(sb, auth, ['user', 'admin', 'developer']);
   const list = [], today = todayWIB();
@@ -432,7 +443,8 @@ export async function notifications(req, body, sb, auth) {
   } catch { /* tabel belum ada */ }
   try {
     const { announcementsFor } = await import('./ops.js');
-    (await announcementsFor(sb, user)).slice(-5).forEach(an => push('ann-' + an.id, 'info', an.title, an.body, 'overview', an.at));
+    const dismissed = new Set(await getSetting(sb, 'ann_dismiss:' + user.id, []).then(v => (Array.isArray(v) ? v : []).map(String), () => []));
+    (await announcementsFor(sb, user)).filter(an => !dismissed.has(String(an.id))).slice(-5).forEach(an => push('ann-' + an.id, 'info', an.title, an.body, 'overview', an.at));
     if (['admin', 'developer'].includes(roleOf(user))) {
       const { data: risky } = await sb.from('audit_log').select('id').in('action', ['perms_set', 'payment_method_selected', 'flag_set', 'rollout_set', 'qris_deleted', 'maintenance_set']).gte('created_at', new Date(Date.now() - 864e5).toISOString()).limit(20);
       if (risky && risky.length) push('risky', 'warn', `${risky.length} tindakan sensitif (24 jam)`, 'Periksa Log Audit.', 'audit');

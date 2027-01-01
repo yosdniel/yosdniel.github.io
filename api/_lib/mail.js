@@ -4,6 +4,7 @@ import { ApiError } from './core.js';
 
 const LOGO = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
 const PORTAL = process.env.PORTAL_URL || 'https://www.minduniverse.id/login';
+const PAYMENT_URL = process.env.PAYMENT_URL || 'https://www.minduniverse.id/payment';
 
 export const escapeHtml = (v = '') => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -125,6 +126,23 @@ export const mailChangeEmail = ({ to, code, username }) => sendMail({
     note: 'Bukan Anda? Abaikan email ini.' })
 });
 
+/** Pengingat masa aktif lisensi (teks dan HTML). items: [{ name, days, exp }]. */
+export const mailLicenseReminder = ({ to, username, items }) => {
+  const list = (items || []).slice(0, 10);
+  const minDays = Math.min(...list.map(d => d.days));
+  const urgent = minDays <= 1;
+  const subject = minDays === 0 ? 'Lisensi MindHUB berakhir hari ini' : minDays === 1 ? 'Lisensi MindHUB berakhir besok' : `Lisensi MindHUB berakhir ${minDays} hari lagi`;
+  const when = d => (d.days === 0 ? 'berakhir hari ini' : `berakhir ${d.days} hari lagi`) + (d.exp ? ` (${d.exp})` : '');
+  return sendMail({
+    to, subject,
+    text: `Halo ${username || 'Pengguna'},\n\nLisensi berikut akan segera berakhir:\n${list.map(d => `- ${d.name}: ${when(d)}`).join('\n')}\n\nAgar layanan tidak terhenti, perpanjang lisensi melalui halaman pembayaran:\n${PAYMENT_URL}\n\nSudah memperpanjang? Abaikan email ini.\n\nMindspace Studio`,
+    html: render({ tone: urgent ? 'rose' : 'amber', badge: '⏰ Pengingat Lisensi', title: 'Lisensi Anda akan segera berakhir', preheader: subject,
+      intro: `Halo <b>${nama(username)}</b>, berikut lisensi yang masa aktifnya tinggal sebentar. Perpanjang sebelum berakhir agar layanan tidak terputus.`,
+      rows: list.map(d => [d.name, d.days === 0 ? 'Hari ini' : `${d.days} hari lagi`]),
+      cta: { label: 'Perpanjang Lisensi', url: PAYMENT_URL }, note: 'Sudah memperpanjang? Abaikan email ini.' })
+  });
+};
+
 export const mailWelcome = ({ to, username }) => sendMail({
   to, subject: 'Akun MindHUB Anda Aktif 🎉',
   text: `Halo ${username},\n\nEmail Anda terverifikasi dan akun MindHUB sudah aktif. Masuk di ${PORTAL}\n\nMindspace Studio`,
@@ -140,7 +158,7 @@ export function mailSecurity({ to, username, kind, info = {} }) {
     device_linked: { tone: 'indigo', badge: '🔗 Perangkat Baru', subject: 'Perangkat baru ditautkan ke akun MindHUB', title: 'Perangkat baru ditautkan', intro: 'Sebuah perangkat baru baru saja ditautkan ke akun Anda.' },
     device_unlinked: { tone: 'amber', badge: '🔌 Perangkat Dilepas', subject: 'Perangkat dilepas dari akun MindHUB', title: 'Perangkat dilepas', intro: 'Sebuah perangkat baru saja dilepas dari akun Anda.' },
     password_changed: { tone: 'rose', badge: '🔒 Password Diubah', subject: 'Password akun MindHUB Anda diubah', title: 'Password akun diubah', intro: 'Password akun Anda baru saja diubah dan semua sesi lain telah dikeluarkan.' },
-    new_login: { tone: 'indigo', badge: '🔐 Login Baru', subject: 'Login baru ke akun MindHUB', title: 'Login dari perangkat yang belum dikenal', intro: 'Akun Anda baru saja login dari browser atau jaringan yang belum pernah dipakai sebelumnya. Jika ini bukan Anda, segera ganti password dan keluarkan sesi dari halaman Keamanan.' },
+    new_login: { tone: 'indigo', badge: '🔐 Login Baru', subject: 'Login baru ke akun MindHUB', title: 'Login dari perangkat yang belum dikenal', intro: 'Akun Anda baru saja login dari browser atau jaringan yang belum pernah dipakai sebelumnya. Jika ini Anda, tidak perlu tindakan apa pun. Jika bukan, segera ganti password dan keluarkan semua sesi dari halaman Keamanan.' },
     email_changed: { tone: 'rose', badge: '✉️ Email Diubah', subject: 'Email akun MindHUB Anda diubah', title: 'Email akun diubah', intro: 'Alamat email akun Anda baru saja diganti.' }
   };
   const m = map[kind];

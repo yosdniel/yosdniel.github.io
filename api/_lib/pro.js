@@ -6,7 +6,7 @@
 import { ApiError, cleanStr } from './core.js';
 import { requireRole, auditLog, getSetting, setSetting, needPerm } from './features.js';
 import { weeklyFor } from './ops.js';
-import { sendMail } from './mail.js';
+import { sendMail, mailLicenseReminder } from './mail.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const staff = ['admin', 'developer'];
@@ -117,7 +117,7 @@ export async function userJobs(sb) {
       const soon = devices.filter(d => d.days_left !== null && [7, 3, 1, 0].includes(d.days_left) && !String(d.exp_date).startsWith('2099'));
       if (chat && soon.length) { await sendTelegram(chat, soon.map(d => `⏰ Lisensi ${d.sppg_name || d.device_id} berakhir ${d.days_left === 0 ? 'hari ini' : d.days_left + ' hari lagi'}. Perpanjang: https://www.minduniverse.id/payment`).join('\n')); out.reminders++; }
       // Pengingat yang sama juga dikirim lewat email (mengikuti preferensi email pengguna).
-      if (u.email && pr.email !== false && soon.length) { await sendMail({ to: u.email, subject: 'Lisensi MindHUB akan berakhir', text: soon.map(d => `Lisensi ${d.sppg_name || d.device_id} berakhir ${d.days_left === 0 ? 'hari ini' : d.days_left + ' hari lagi'}. Perpanjang di https://www.minduniverse.id/payment`).join('\n') }).catch(() => {}); out.reminder_mail = (out.reminder_mail || 0) + 1; }
+      if (u.email && pr.email !== false && soon.length) { await mailLicenseReminder({ to: u.email, username: u.username, items: soon.map(d => ({ name: d.sppg_name || d.device_id, days: d.days_left, exp: d.exp_date ? new Date(d.exp_date).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium' }) : '' })) }).catch(() => {}); out.reminder_mail = (out.reminder_mail || 0) + 1; }
     } catch { /* lanjut pengguna berikutnya */ }
   }
   return out;

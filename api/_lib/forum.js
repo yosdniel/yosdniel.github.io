@@ -421,7 +421,9 @@ export async function search(req, body, sb) {
   ]);
   const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
   const lq = qs.toLowerCase(), rel = s => { const l = String(s || '').toLowerCase(); return l === lq ? 3 : l.startsWith(lq) ? 2 : l.includes(lq) ? 1 : 0; };
-  const dis = (t.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).sort((a, b) => rel(b.title) - rel(a.title) || Date.parse(b.last_post_at || 0) - Date.parse(a.last_post_at || 0));
+  // Skor gabungan: kecocokan judul, jumlah balasan & dilihat (skala log), dan kesegaran (meluruh dalam 90 hari).
+  const nowMs = Date.now(), dscore = d => rel(d.title) * 3 + Math.log1p(d.comment_count || 0) * 0.6 + Math.log1p(d.view_count || 0) * 0.3 + Math.exp(-(nowMs - Date.parse(d.last_post_at || 0)) / (90 * 864e5)) * 1.5;
+  const dis = (t.data || []).filter(d => (d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))).sort((a, b) => dscore(b) - dscore(a));
   const pd = new Map(); const ids = [...new Set((p.data || []).map(x => x.discussion_id))];
   if (ids.length) { const { data } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').in('id', ids); (data || []).forEach(d => pd.set(d.id, d)); }
   const posts = (p.data || []).filter(x => { const d = pd.get(x.discussion_id); return d && !d.is_hidden && d.is_approved && (d.tag_ids || []).every(y => vis.has(y) || !tags.find(z => z.id === y)); }).map(x => {

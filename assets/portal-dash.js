@@ -123,14 +123,16 @@ document.addEventListener('keydown',e=>{if(!P.user||e.ctrlKey||e.metaKey||e.altK
 const ACC=[['sky','#00a6f4'],['pink','#f6339a'],['fuchsia','#e12afb'],['ink','#030712']];
 function closeLook(){const l=$('#look');if(l)l.remove()}
 function look(){if($('#look')){closeLook();return}
- const R=document.documentElement,acc=R.getAttribute('data-accent')||'sky',dn=document.body.getAttribute('data-density')||'cozy',th=R.getAttribute('data-theme')||'light';
- const d=document.createElement('div');d.id='look';d.innerHTML=`<h4>Warna aksen</h4><div class="sw">${ACC.map(a=>`<button data-a="${a[0]}" class="${a[0]===acc?'on':''}" style="background:${a[1]}" title="${a[0]}"></button>`).join('')}</div><h4>Tema</h4><div class="seg"><button data-t="light" class="${th!=='dark'?'on':''}">Terang</button><button data-t="dark" class="${th==='dark'?'on':''}">Gelap</button></div><h4>Kepadatan</h4><div class="seg"><button data-d="cozy" class="${dn!=='compact'?'on':''}">Lega</button><button data-d="compact" class="${dn==='compact'?'on':''}">Ringkas</button></div>`;
+ const R=document.documentElement,acc=R.getAttribute('data-accent')||'sky',dn=document.body.getAttribute('data-density')||'cozy',th=R.getAttribute('data-theme')||'light',fs=R.getAttribute('data-fs')||'normal',hc=R.getAttribute('data-contrast')||'normal';
+ const d=document.createElement('div');d.id='look';d.innerHTML=`<h4>Warna aksen</h4><div class="sw">${ACC.map(a=>`<button data-a="${a[0]}" class="${a[0]===acc?'on':''}" style="background:${a[1]}" title="${a[0]}"></button>`).join('')}</div><h4>Tema</h4><div class="seg"><button data-t="light" class="${th!=='dark'?'on':''}">Terang</button><button data-t="dark" class="${th==='dark'?'on':''}">Gelap</button></div><h4>Kepadatan</h4><div class="seg"><button data-d="cozy" class="${dn!=='compact'?'on':''}">Lega</button><button data-d="compact" class="${dn==='compact'?'on':''}">Ringkas</button></div><h4>Ukuran teks</h4><div class="seg"><button data-fs="normal" class="${fs!=='large'?'on':''}">Normal</button><button data-fs="large" class="${fs==='large'?'on':''}">Besar</button></div><h4>Kontras</h4><div class="seg"><button data-hc="normal" class="${hc!=='high'?'on':''}">Standar</button><button data-hc="high" class="${hc==='high'?'on':''}">Tinggi</button></div>`;
  document.body.appendChild(d);
  d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.a){R.setAttribute('data-accent',b.dataset.a);st.set('ms_accent',b.dataset.a)}
   if(b.dataset.t){R.setAttribute('data-theme',b.dataset.t);st.set('ms_theme',b.dataset.t)}
   if(b.dataset.d){document.body.setAttribute('data-density',b.dataset.d);st.set('ms_density',b.dataset.d)}
-  d.querySelectorAll('button').forEach(x=>x.classList.toggle('on',(x.dataset.a&&x.dataset.a===(R.getAttribute('data-accent')||'sky'))||(x.dataset.t&&x.dataset.t===R.getAttribute('data-theme'))||(x.dataset.d&&x.dataset.d===(document.body.getAttribute('data-density')||'cozy'))))});
+  if(b.dataset.fs){R.setAttribute('data-fs',b.dataset.fs);st.set('ms_fs',b.dataset.fs)}
+  if(b.dataset.hc){R.setAttribute('data-contrast',b.dataset.hc);st.set('ms_contrast',b.dataset.hc)}
+  d.querySelectorAll('button').forEach(x=>x.classList.toggle('on',(x.dataset.a&&x.dataset.a===(R.getAttribute('data-accent')||'sky'))||(x.dataset.t&&x.dataset.t===R.getAttribute('data-theme'))||(x.dataset.d&&x.dataset.d===(document.body.getAttribute('data-density')||'cozy'))||(x.dataset.fs&&x.dataset.fs===(R.getAttribute('data-fs')||'normal'))||(x.dataset.hc&&x.dataset.hc===(R.getAttribute('data-contrast')||'normal'))))});
  setTimeout(()=>document.addEventListener('click',function f(e){if(!e.target.closest('#look')&&!e.target.closest('#btn-look')){closeLook();document.removeEventListener('click',f)}}),0)}
 const bl=$('#btn-look');if(bl)bl.addEventListener('click',e=>{e.stopPropagation();look()});
 /* scrim di belakang drawer notifikasi */

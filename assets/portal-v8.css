@@ -192,3 +192,9 @@ body.login-page #auth input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--a
 .dd-act{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:520px){.dd-hd{flex-direction:column;text-align:center}.dd-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.dd-fg{animation-duration:.01s}.dd-c,.dd-hd:after{animation:none}}
+
+/* Ukuran teks & kontras (diatur dari menu Tampilan) */
+html[data-fs=large]{font-size:112%}
+html[data-contrast=high] .card,html[data-contrast=high] .box,html[data-contrast=high] .in{border-width:2px!important}
+html[data-contrast=high] .mu,html[data-contrast=high] small{opacity:1!important}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

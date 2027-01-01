@@ -173,6 +173,13 @@ async function aiReply(sb, d, asker, question, fetchImpl) {
     const badAi = new Set([...(await aiNetVotes(sb, hist.filter(x => x.is_ai).map(x => x.id)))].filter(([, n]) => n < 0).map(([id]) => id));
     hist = hist.filter(x => !(x.is_ai && badAi.has(String(x.id))));
     if (hist.length && hist[0].number > 1) { const { data: f } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', d.id).eq('number', 1).maybeSingle(); if (f) hist = [f, ...hist]; }
+    // Sumber yang relevan dengan pertanyaan (kemiripan makna) ikut disertakan, walau berada di luar 10 post terakhir.
+    try {
+      const v = await embedText(String(question).slice(0, 500), 'RETRIEVAL_QUERY', fetchImpl);
+      const have = new Set(hist.map(x => String(x.id)));
+      const extra = (await matchPosts(sb, v, 12, 0.6)).filter(r => String(r.discussion_id) === String(d.id) && !r.is_ai_hidden && !have.has(String(r.id))).slice(0, 4);
+      if (extra.length) { hist = [...hist, ...extra.map(r => ({ id: r.id, number: r.number, username: r.username, content: r.content, is_ai: false }))].sort((a, b) => (a.number || 0) - (b.number || 0)); }
+    } catch { /* pencarian relevansi bersifat opsional */ }
     let tags = [];
     if (mode === 'tags') { const { data: tg } = await sb.from('forum_tags').select('id,name,restricted'); tags = (tg || []).filter(t => !t.restricted).map(t => `${t.id} (${t.name})`); }
     const text = await askAI({ title: d.title, history: hist.map(h => ({ user: h.username, text: h.content, number: h.number })), asker: asker.username, question, mode, lang, tags }, fetchImpl);

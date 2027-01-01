@@ -51,7 +51,7 @@ const FA=await import('../api/_lib/forum.js');
 await F('forum_settings_set',{settings:{approve_first_posts:0,post_cooldown_sec:0,post_rate_per_min:0}},dv);
 // ===== AI =====
 process.env.GEMINI_API_KEY='k';let aiCalls=[];
-FA._aiFetch.impl=async(url,opt)=>{const b=JSON.parse(opt.body);aiCalls.push(b);return{ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Halo! Ini jawaban MindAI untuk konteks Anda.'}]}}]})}};
+FA._aiFetch.impl=async(url,opt)=>{if(!/generateContent/.test(url))return{ok:false,status:500,json:async()=>({})};const b=JSON.parse(opt.body);aiCalls.push(b);return{ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Halo! Ini jawaban MindAI untuk konteks Anda.'}]}}]})}};
 let r=await F('forum_create',{title:'Bagaimana cara tautkan perangkat?',content:'Halo @mindai, bagaimana caranya menautkan perangkat?',tags:['umum']},a);
 const did=r.id;
 const ar=await F('forum_ai_reply',{post_id:(await F('forum_get',{id:did})).posts[0].id},a);

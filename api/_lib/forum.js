@@ -761,6 +761,24 @@ export async function approvePost(req, body, sb) {
   await auditLog(sb, req, u, approve ? 'forum_approve_post' : 'forum_reject_post', String(p.id), {});
   return ok({ id: p.id });
 }
+/** Ringkasan thread panjang (AI). Hanya untuk user yang login, dibatasi 10 permintaan per jam per akun. */
+export async function threadSummary(req, body, sb) {
+  const u = await optUser(req, body, sb);
+  if (!u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk membuat ringkasan.');
+  await enforceLimit(sb, 'thread_sum', String(u.id), 10, 3600, 'Batas ringkasan tercapai. Coba lagi nanti.');
+  const id = Number(body.id); if (!id) throw new ApiError(400, 'VALIDATION', 'ID diskusi tidak valid.');
+  const perms = await permsOf(sb, u); const mod = isMod(perms);
+  const { data: d } = await sb.from('forum_discussions').select('id,title,tag_ids,is_hidden,is_approved').eq('id', id).maybeSingle();
+  if (!d || (!mod && (d.is_hidden || !d.is_approved))) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
+  if (!mod && !(d.tag_ids || []).every(x => vis.has(x) || !tags.find(y => y.id === x))) throw new ApiError(404, 'NOT_FOUND', 'Diskusi tidak ditemukan.');
+  const { data: posts } = await sb.from('forum_posts').select('number,username,content').eq('discussion_id', id).eq('is_hidden', false).eq('is_approved', true).order('number', { ascending: true }).limit(60);
+  const history = (posts || []).map(p => ({ number: p.number, user: p.username, text: p.content }));
+  if (history.length < 3) throw new ApiError(400, 'TOO_SHORT', 'Diskusi ini belum cukup panjang untuk diringkas.');
+  const summary = await askAI({ title: d.title, history, asker: u.username, question: 'Buat ringkasan singkat 3-5 poin: inti pertanyaan, jawaban yang sudah disepakati, dan yang belum terjawab. Sebutkan nomor post sebagai sumber.', mode: 'summary', lang: 'Indonesia' });
+  if (!summary) throw new ApiError(503, 'AI_UNAVAILABLE', 'Ringkasan belum tersedia saat ini.');
+  return ok({ summary: String(summary).slice(0, 2000) });
+}
 /** Pertanyaan yang belum dijawab (30 hari terakhir, paling banyak dilihat): bahan panduan baru untuk moderator. */
 export async function unansweredList(req, body, sb) {
   await need(req, body, sb, 'discussion.moderate', { write: false });
@@ -1033,7 +1051,7 @@ export const AUTH = {
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
-  forum_audit: auditList, forum_unanswered: unansweredList, forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
+  forum_audit: auditList, forum_unanswered: unansweredList, forum_thread_summary: threadSummary, forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
   forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
 };
 export const _h = { mutedNow, reqUser, stateOf, suspendedNow, ok, must, migErr };

@@ -103,27 +103,27 @@ const strip = h => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
 const nama = u => escapeHtml(u || 'Pengguna');
 
 export const mailVerification = ({ to, code, username }) => sendMail({
-  to, subject: 'Kode Verifikasi Akun MindHUB Anda',
-  text: `Halo ${username || 'Pengguna'},\n\nKode verifikasi akun MindHUB Anda: ${code}\nBerlaku 5 menit. Abaikan email ini jika Anda tidak mendaftar.\n\nMindspace Studio`,
-  html: render({ tone: 'indigo', badge: '📩 Verifikasi Akun', title: `Selamat datang, ${username || 'Pengguna'}!`, preheader: `Kode verifikasi Anda: ${code}`,
-    intro: `Terima kasih telah bergabung di <b>MindHUB</b>. Masukkan kode berikut untuk memverifikasi alamat email Anda.`, code, codeLabel: 'Kode Verifikasi',
-    note: 'Jika Anda tidak mendaftar, abaikan email ini dengan aman.' })
+  to, subject: 'Selamat datang di MindHUB: verifikasi akun Anda',
+  text: `Halo ${username || 'Pengguna'},\n\nSelamat datang di MindHUB. Gunakan kode berikut untuk mengaktifkan akun Anda:\n\n${code}\n\nKode berlaku 5 menit dan hanya bisa dipakai sekali.\nJika Anda tidak merasa mendaftar, abaikan email ini. Tidak ada tindakan lanjutan yang diperlukan.\n\nMindspace Studio`,
+  html: render({ tone: 'indigo', badge: '📩 Verifikasi Akun', title: `Selamat datang, ${username || 'Pengguna'}!`, preheader: `Kode verifikasi Anda: ${code}. Berlaku 5 menit.`,
+    intro: `Terima kasih telah bergabung di <b>MindHUB</b>. Masukkan kode berikut untuk mengaktifkan akun dan memverifikasi alamat email Anda.`, code, codeLabel: 'Kode verifikasi · berlaku 5 menit',
+    note: 'Tidak merasa mendaftar? Abaikan email ini. Akun tidak akan aktif tanpa kode ini.' })
 });
 
 export const mailReset = ({ to, code, username }) => sendMail({
-  to, subject: 'Kode Reset Password Akun MindHUB Anda',
-  text: `Halo ${username || 'Pengguna'},\n\nKode reset password MindHUB Anda: ${code}\nBerlaku 5 menit. Abaikan jika bukan Anda yang meminta.\n\nMindspace Studio`,
-  html: render({ tone: 'amber', badge: '🔑 Reset Password', title: `Halo, ${username || 'Pengguna'}`, preheader: `Kode reset: ${code}`,
-    intro: 'Kami menerima permintaan pemulihan kata sandi akun MindHUB Anda. Gunakan kode berikut untuk membuat password baru.', code, codeLabel: 'Kode Reset Password',
-    note: 'Bukan Anda? Abaikan email ini, password Anda tetap aman.' })
+  to, subject: 'Reset password akun MindHUB Anda',
+  text: `Halo ${username || 'Pengguna'},\n\nKami menerima permintaan untuk mengatur ulang password akun MindHUB Anda. Gunakan kode berikut:\n\n${code}\n\nKode berlaku 5 menit.\nJika Anda tidak meminta reset, abaikan email ini. Password Anda tidak akan berubah.\n\nDemi keamanan, jangan bagikan kode ini kepada siapa pun, termasuk tim kami.\n\nMindspace Studio`,
+  html: render({ tone: 'amber', badge: '🔑 Reset Password', title: `Halo, ${username || 'Pengguna'}`, preheader: `Kode reset password: ${code}. Berlaku 5 menit.`,
+    intro: 'Kami menerima permintaan untuk mengatur ulang password akun MindHUB Anda. Masukkan kode berikut di portal untuk membuat password baru.', code, codeLabel: 'Kode reset · berlaku 5 menit',
+    note: 'Bukan Anda yang meminta? Abaikan email ini. Password Anda tetap aman. Jangan bagikan kode ini kepada siapa pun.' })
 });
 
 export const mailChangeEmail = ({ to, code, username }) => sendMail({
-  to, subject: 'Konfirmasi Email Baru MindHUB',
-  text: `Halo ${username || 'Pengguna'},\n\nKode konfirmasi email baru: ${code}\nBerlaku 5 menit.\n\nMindspace Studio`,
-  html: render({ tone: 'emerald', badge: '✉️ Ganti Email', title: 'Konfirmasi email baru Anda', preheader: `Kode: ${code}`,
-    intro: `Halo <b>${nama(username)}</b>, masukkan kode berikut di portal untuk menjadikan alamat ini email akun Anda.`, code, codeLabel: 'Kode Konfirmasi',
-    note: 'Bukan Anda? Abaikan email ini.' })
+  to, subject: 'Konfirmasi alamat email baru MindHUB',
+  text: `Halo ${username || 'Pengguna'},\n\nAnda meminta untuk menjadikan alamat ini sebagai email akun MindHUB. Konfirmasi dengan kode berikut:\n\n${code}\n\nKode berlaku 5 menit. Jika Anda tidak meminta perubahan ini, abaikan email ini.\n\nMindspace Studio`,
+  html: render({ tone: 'emerald', badge: '✉️ Ganti Email', title: 'Konfirmasi email baru Anda', preheader: `Kode konfirmasi: ${code}. Berlaku 5 menit.`,
+    intro: `Halo <b>${nama(username)}</b>, masukkan kode berikut di portal untuk menjadikan alamat ini sebagai email akun Anda.`, code, codeLabel: 'Kode konfirmasi · berlaku 5 menit',
+    note: 'Bukan Anda yang meminta? Abaikan email ini, alamat email lama Anda tetap berlaku.' })
 });
 
 /** Pengingat masa aktif lisensi (teks dan HTML). items: [{ name, days, exp }]. */
@@ -144,10 +144,10 @@ export const mailLicenseReminder = ({ to, username, items }) => {
 };
 
 export const mailWelcome = ({ to, username }) => sendMail({
-  to, subject: 'Akun MindHUB Anda Aktif 🎉',
-  text: `Halo ${username},\n\nEmail Anda terverifikasi dan akun MindHUB sudah aktif. Masuk di ${PORTAL}\n\nMindspace Studio`,
-  html: render({ tone: 'emerald', badge: '🎉 Akun Aktif', title: `Akun Anda siap, ${username}!`,
-    intro: 'Email terverifikasi. Anda kini dapat menautkan perangkat, mengklaim voucher, dan mencadangkan data KPM ke cloud.',
+  to, subject: 'Akun MindHUB Anda sudah aktif',
+  text: `Halo ${username},\n\nEmail Anda sudah terverifikasi dan akun MindHUB siap digunakan.\n\nMulai dari sini:\n- Masuk ke portal: ${PORTAL}\n- Tautkan perangkat dan aktifkan masa trial dari menu Layanan Saya\n- Bergabung di forum untuk bertanya dan berbagi pengalaman\n\nButuh bantuan? Buka menu Bantuan di portal.\n\nMindspace Studio`,
+  html: render({ tone: 'emerald', badge: '🎉 Akun Aktif', title: `Selamat datang, ${username}`,
+    intro: 'Email Anda sudah terverifikasi dan akun siap digunakan. Tautkan perangkat, aktifkan trial, dan jelajahi forum untuk mendapatkan bantuan dari komunitas dan MindAI.',
     cta: { label: 'Buka Portal MindHUB', url: PORTAL }, note: 'Butuh bantuan? Hubungi admin lewat menu Bantuan di portal.' })
 });
 
@@ -155,11 +155,11 @@ export const mailWelcome = ({ to, username }) => sendMail({
 export function mailSecurity({ to, username, kind, info = {} }) {
   const when = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';
   const map = {
-    device_linked: { tone: 'indigo', badge: '🔗 Perangkat Baru', subject: 'Perangkat baru ditautkan ke akun MindHUB', title: 'Perangkat baru ditautkan', intro: 'Sebuah perangkat baru baru saja ditautkan ke akun Anda.' },
-    device_unlinked: { tone: 'amber', badge: '🔌 Perangkat Dilepas', subject: 'Perangkat dilepas dari akun MindHUB', title: 'Perangkat dilepas', intro: 'Sebuah perangkat baru saja dilepas dari akun Anda.' },
-    password_changed: { tone: 'rose', badge: '🔒 Password Diubah', subject: 'Password akun MindHUB Anda diubah', title: 'Password akun diubah', intro: 'Password akun Anda baru saja diubah dan semua sesi lain telah dikeluarkan.' },
+    device_linked: { tone: 'indigo', badge: '🔗 Perangkat Baru', subject: 'Perangkat baru ditautkan ke akun MindHUB', title: 'Perangkat baru ditautkan', intro: 'Perangkat baru saja ditautkan ke akun Anda. Jika ini Anda, tidak perlu tindakan apa pun. Jika tidak, lepaskan perangkat itu dari menu Layanan Saya dan segera ganti password.' },
+    device_unlinked: { tone: 'amber', badge: '🔌 Perangkat Dilepas', subject: 'Perangkat dilepas dari akun MindHUB', title: 'Perangkat dilepas dari akun', intro: 'Sebuah perangkat baru saja dilepas dari akun Anda. Jika bukan Anda yang melakukannya, segera ganti password dan periksa halaman Keamanan.' },
+    password_changed: { tone: 'rose', badge: '🔒 Password Diubah', subject: 'Password akun MindHUB Anda telah diubah', title: 'Password akun Anda telah diubah', intro: 'Password akun Anda baru saja diubah dan semua sesi lain sudah dikeluarkan demi keamanan. Jika bukan Anda, segera lakukan reset password.' },
     new_login: { tone: 'indigo', badge: '🔐 Login Baru', subject: 'Login baru ke akun MindHUB', title: 'Login dari perangkat yang belum dikenal', intro: 'Akun Anda baru saja login dari browser atau jaringan yang belum pernah dipakai sebelumnya. Jika ini Anda, tidak perlu tindakan apa pun. Jika bukan, segera ganti password dan keluarkan semua sesi dari halaman Keamanan.' },
-    email_changed: { tone: 'rose', badge: '✉️ Email Diubah', subject: 'Email akun MindHUB Anda diubah', title: 'Email akun diubah', intro: 'Alamat email akun Anda baru saja diganti.' }
+    email_changed: { tone: 'rose', badge: '✉️ Email Diubah', subject: 'Alamat email akun MindHUB Anda diubah', title: 'Alamat email akun diubah', intro: 'Alamat email akun Anda baru saja diganti. Jika bukan Anda yang melakukannya, segera hubungi admin lewat menu Bantuan.' }
   };
   const m = map[kind];
   if (!m) return Promise.resolve();

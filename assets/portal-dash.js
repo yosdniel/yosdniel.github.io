@@ -56,6 +56,7 @@ P.pages.overview.render=async function(pg,tk){
    ${(on('live')||on('insight'))?`<div class="g2x" style="grid-template-columns:1fr 1.4fr">${on('live')?W.live:''}${on('insight')?W.insight:''}</div>`:''}
    ${(on('security')||on('quick'))?`<div class="grid g2">${on('security')?W.security:''}${on('quick')?W.quick:''}</div>`:''}</div>`;
   P.setSub(greet+', '+u.username+' — pantau lisensi Anda real-time.');
+  if(P.tour)setTimeout(P.tour,600);
   pg.onclick=e=>{const a=e.target.closest('[data-ai]');if(a){sessionStorage.setItem('ms_aiq',a.dataset.ai);return P.go('assistant')}if(e.target.closest('a[href]:not([href="#"])'))return;const d=e.target.closest('[data-dev]');if(d&&!e.target.closest('[data-go]'))return P.go('services');const g=e.target.closest('[data-go]');if(g){e.preventDefault();P.go(g.dataset.go)}};
   const cv=$('#c-perf',pg);if(cv&&vals.length)P.chart(cv,labels,[{v:vals,c:'#7c5cf6'}],{type:'line'});
   const ps=$('#prd',pg);if(ps)ps.onchange=()=>{sessionStorage.setItem('ms_prd',ps.value);P.render()};
@@ -182,3 +183,15 @@ const pg=$('#page');if(pg){new MutationObserver(()=>conv(pg)).observe(pg,{childL
 const st=document.createElement('style');st.textContent='.ic .li-ic,.ico .li-ic{display:block;margin:auto;color:var(--tx)}.ico .li-ic{width:20px;height:20px}.ic,.ico{display:grid!important;place-items:center;filter:none!important}';document.head.appendChild(st);
 P.icon=svg;
 })();
+
+/* Tur singkat untuk pengguna baru: tampil sekali per perangkat, bisa dilewati. */
+P.tour=function(){
+  try{if(localStorage.getItem('ms_tour_v1'))return;localStorage.setItem('ms_tour_v1','1')}catch(e){return}
+  const step=(ic,t,d)=>'<div class="row" style="gap:12px;align-items:flex-start;margin:10px 0"><span style="font-size:20px">'+ic+'</span><div><b>'+t+'</b><div class="mu" style="font-size:13px">'+d+'</div></div></div>';
+  P.modal('<h2 style="margin:0 0 4px">Selamat datang di MindHUB 👋</h2><p class="mu" style="margin:0 0 6px">Tiga hal yang perlu Anda ketahui untuk mulai:</p>'
+    +step('🔗','Tautkan perangkat','Buka Layanan Saya lalu tautkan perangkat untuk mengaktifkan lisensi atau trial.')
+    +step('⏳','Pantau masa aktif','Beranda menampilkan sisa masa aktif dan pengingat perpanjangan.')
+    +step('💬','Cari bantuan','Gunakan Ctrl+K untuk mencari, atau tanya di Forum dan MindAI.')
+    +'<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="tour-ok">Mulai</button></div>',
+    ()=>{const b=document.getElementById('tour-ok');if(b)b.onclick=()=>P.closeModal()});
+};

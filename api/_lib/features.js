@@ -186,10 +186,19 @@ export async function qrisCreate(req, body, sb) {
     const { data: pr } = await sb.from('promo_codes').select('*').eq('code', promoCode).maybeSingle();
     const pc = promoCalc(pr, base);
     if (!pc.ok) throw new ApiError(400, 'PROMO_INVALID', pc.msg);
+    // Satu kode hanya sekali per perangkat: baris unik (kode, perangkat) juga mengunci pemakaian bersamaan.
+    const { error: rdErr } = await sb.from('promo_redemptions').insert({ code: promoCode, device_id: dev });
+    if (rdErr) {
+      if (String(rdErr.code) === '23505' || /duplicate|unique/i.test(rdErr.message || '')) throw new ApiError(409, 'PROMO_ALREADY_USED', 'Kode promo ini sudah pernah dipakai untuk perangkat ini.');
+      throw new ApiError(500, 'DB_ERROR', 'Gagal memproses kode promo.');
+    }
     base -= pc.discount;
     // Pembaruan bersyarat: hanya berhasil bila jumlah pemakaian belum berubah (mencegah pemakaian melebihi batas saat permintaan bersamaan).
     const { data: used } = await sb.from('promo_codes').update({ used_count: (pr.used_count || 0) + 1 }).eq('code', promoCode).eq('used_count', pr.used_count || 0).select('code');
-    if (!used || !used.length) throw new ApiError(409, 'PROMO_BUSY', 'Kode promo sedang dipakai. Coba lagi.');
+    if (!used || !used.length) {
+      await sb.from('promo_redemptions').delete().eq('code', promoCode).eq('device_id', dev);
+      throw new ApiError(409, 'PROMO_BUSY', 'Kode promo sedang dipakai. Coba lagi.');
+    }
   }
   let amount = 0;
   for (let i = 0; i < 20 && !amount; i++) {

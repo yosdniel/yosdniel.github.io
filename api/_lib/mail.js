@@ -5,6 +5,7 @@ import { ApiError } from './core.js';
 const LOGO = 'https://raw.githubusercontent.com/yosdniel/yosdniel.github.io/refs/heads/main/assets/favicon512.png';
 const PORTAL = process.env.PORTAL_URL || 'https://www.minduniverse.id/login';
 const PAYMENT_URL = process.env.PAYMENT_URL || 'https://www.minduniverse.id/payment';
+const FORUM_URL = process.env.FORUM_URL || 'https://www.minduniverse.id/forum';
 
 export const escapeHtml = (v = '') => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -95,7 +96,18 @@ function render({ tone = 'indigo', badge, title, intro, code, codeLabel, rows = 
 ${codeHtml}${rowsHtml}${ctaHtml}
 <p class="muted" style="margin:0;font-size:12px;line-height:1.55;color:#64748b;">${note || ''}</p></td></tr>
 <tr><td class="pad" style="padding:0 32px;"><div style="border-top:1px solid #e2e8f0;"></div></td></tr>
-<tr><td class="pad foot" style="padding:18px 32px 26px;text-align:center;font-size:11px;line-height:1.6;color:#94a3b8;">Email otomatis dari <strong>Mindspace Studio Security Gateway</strong>. Jangan membalas email ini.<br>© ${new Date().getFullYear()} Mindspace Studio. All rights reserved.</td></tr>
+<tr><td class="pad foot" style="padding:20px 32px 6px;text-align:center;">
+<table role="presentation" cellspacing="0" cellpadding="0" align="center" style="margin:0 auto;"><tr>
+<td style="padding:0 10px;"><a href="${PORTAL}" style="font-size:12px;font-weight:700;color:${t.fg};text-decoration:none;">Portal</a></td>
+<td style="padding:0 10px;"><a href="${FORUM_URL}" style="font-size:12px;font-weight:700;color:${t.fg};text-decoration:none;">Forum</a></td>
+<td style="padding:0 10px;"><a href="${PAYMENT_URL}" style="font-size:12px;font-weight:700;color:${t.fg};text-decoration:none;">Pembayaran</a></td>
+<td style="padding:0 10px;"><a href="${PORTAL}" style="font-size:12px;font-weight:700;color:${t.fg};text-decoration:none;">Bantuan</a></td>
+</tr></table></td></tr>
+<tr><td class="pad foot" style="padding:14px 32px 28px;text-align:center;font-size:11px;line-height:1.7;color:#94a3b8;">
+<img src="${LOGO}" alt="" width="22" height="22" style="display:inline-block;border-radius:6px;vertical-align:middle;margin-right:6px;opacity:.85;"><span style="vertical-align:middle;font-weight:700;color:#64748b;">Mindspace Studio</span><br>
+Anda menerima email ini karena ada aktivitas atau permintaan pada akun MindHUB Anda.<br>
+Demi keamanan, tim kami tidak pernah meminta password atau kode OTP melalui email, chat, atau telepon.<br>
+<span style="color:#cbd5e1;">© ${new Date().getFullYear()} Mindspace Studio. Semua hak dilindungi.</span></td></tr>
 </table></td></tr></table></body></html>`;
 }
 

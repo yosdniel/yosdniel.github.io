@@ -761,9 +761,22 @@ export async function approvePost(req, body, sb) {
   await auditLog(sb, req, u, approve ? 'forum_approve_post' : 'forum_reject_post', String(p.id), {});
   return ok({ id: p.id });
 }
+/** Pertanyaan yang belum dijawab (30 hari terakhir, paling banyak dilihat): bahan panduan baru untuk moderator. */
+export async function unansweredList(req, body, sb) {
+  await need(req, body, sb, 'discussion.moderate', { write: false });
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { data } = await sb.from('forum_discussions').select('id,title,slug,view_count,created_at,comment_count').eq('comment_count', 0).eq('is_hidden', false).eq('is_approved', true).gte('created_at', since).order('view_count', { ascending: false }).limit(20);
+  return ok({ items: (data || []).map(d => ({ id: d.id, title: d.title, slug: d.slug, views: d.view_count || 0, created_at: d.created_at })) });
+}
 export async function auditList(req, body, sb) {
   await need(req, body, sb, 'discussion.moderate', { write: false });
-  const { data } = await sb.from('audit_log').select('created_at,actor,actor_role,action,target,detail').ilike('action', 'forum_%').order('created_at', { ascending: false }).limit(100);
+  // Pencarian: kata kunci (pelaku, target, aksi) dan tanggal mulai; karakter sintaks filter dibuang.
+  const q = cleanStr(body.q, 60).replace(/[%_,()*\\"']/g, ' ').trim();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(body.from || '')) ? body.from : null;
+  let qb = sb.from('audit_log').select('created_at,actor,actor_role,action,target,detail').ilike('action', 'forum_%');
+  if (q) qb = qb.or(`actor.ilike.%${q}%,target.ilike.%${q}%,action.ilike.%${q}%`);
+  if (from) qb = qb.gte('created_at', from + 'T00:00:00+07:00');
+  const { data } = await qb.order('created_at', { ascending: false }).limit(100);
   // Alamat IP tidak dikirim; isi pengaturan (termasuk daftar kata) tidak ditampilkan.
   return ok({ entries: (data || []).map(e => ({ at: e.created_at, actor: e.actor, role: e.actor_role, action: e.action.replace(/^forum_/, ''), target: e.target, note: e.action === 'forum_settings' ? '' : String(e.detail?.title || e.detail?.reason || e.detail?.name || '').slice(0, 140) })) });
 }
@@ -1020,7 +1033,7 @@ export const AUTH = {
   forum_ai_reply: aiAnswer,
   forum_create: create, forum_reply: reply, forum_edit_post: editPost, forum_hide_post: hidePost, forum_like: like, forum_react: react, forum_follow: follow, forum_read_all: markAllRead,
   forum_vote: vote, forum_best_answer: bestAnswer, forum_flag: flag, forum_notifs: notifs, forum_notif_read: notifRead, forum_profile_set: profileSet, forum_mod: mod, forum_approve_post: approvePost,
-  forum_audit: auditList, forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
+  forum_audit: auditList, forum_unanswered: unansweredList, forum_flags: flagsList, forum_flag_resolve: flagResolve, forum_pending: pendingList, forum_suspend: suspend, forum_tag_save: tagSave, forum_tag_delete: tagDelete,
   forum_groups: groupsGet, forum_group_save: groupSave, forum_group_delete: groupDelete, forum_member_group: memberGroup, forum_settings_get: settingsGet, forum_settings_set: settingsSet
 };
 export const _h = { mutedNow, reqUser, stateOf, suspendedNow, ok, must, migErr };

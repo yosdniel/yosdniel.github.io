@@ -204,6 +204,14 @@ async function aLogin(req, body, sb) {
   const patch = {};
   if (check.legacy && 'password_hash' in user) patch.password_hash = hashPasswordCanonical(password);
 
+  // Login dari browser/jaringan yang belum pernah dipakai akun ini: kirim peringatan (bukan pemblokiran).
+  const ua = userAgent(req);
+  let unfamiliar = false;
+  try {
+    const { data: prev } = await sb.from('auth_sessions').select('ip,user_agent').eq('user_id', String(user.id)).order('created_at', { ascending: false }).limit(30);
+    unfamiliar = (prev || []).length > 0 && !prev.some(s => s.ip === ip && s.user_agent === ua);
+  } catch { /* tabel opsional: abaikan */ }
+
   const maxDevices = lim.max_devices;
   let deviceIds = normalizeDeviceIds(user.device_ids ?? user.device_id, maxDevices);
   let newDevice = false;
@@ -230,6 +238,7 @@ async function aLogin(req, body, sb) {
   const { sid, refresh } = sess;
   const token = signAccessToken(user, deviceIds, sid);
   if (newDevice) await notify(user, 'device_linked', { device_id: deviceId, ip });
+  if (unfamiliar) await notify(user, 'new_login', { ip });
 
   return { status: 200, body: { success: true, message: 'Login berhasil.', token, refresh_token: refresh, expires_in: ACCESS_TTL, user: publicUser(user, deviceIds, lim) } };
 }

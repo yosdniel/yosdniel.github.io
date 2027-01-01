@@ -140,6 +140,7 @@ export function mailSecurity({ to, username, kind, info = {} }) {
     device_linked: { tone: 'indigo', badge: '🔗 Perangkat Baru', subject: 'Perangkat baru ditautkan ke akun MindHUB', title: 'Perangkat baru ditautkan', intro: 'Sebuah perangkat baru baru saja ditautkan ke akun Anda.' },
     device_unlinked: { tone: 'amber', badge: '🔌 Perangkat Dilepas', subject: 'Perangkat dilepas dari akun MindHUB', title: 'Perangkat dilepas', intro: 'Sebuah perangkat baru saja dilepas dari akun Anda.' },
     password_changed: { tone: 'rose', badge: '🔒 Password Diubah', subject: 'Password akun MindHUB Anda diubah', title: 'Password akun diubah', intro: 'Password akun Anda baru saja diubah dan semua sesi lain telah dikeluarkan.' },
+    new_login: { tone: 'indigo', badge: '🔐 Login Baru', subject: 'Login baru ke akun MindHUB', title: 'Login dari perangkat yang belum dikenal', intro: 'Akun Anda baru saja login dari browser atau jaringan yang belum pernah dipakai sebelumnya. Jika ini bukan Anda, segera ganti password dan keluarkan sesi dari halaman Keamanan.' },
     email_changed: { tone: 'rose', badge: '✉️ Email Diubah', subject: 'Email akun MindHUB Anda diubah', title: 'Email akun diubah', intro: 'Alamat email akun Anda baru saja diganti.' }
   };
   const m = map[kind];

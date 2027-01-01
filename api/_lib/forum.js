@@ -761,6 +761,23 @@ export async function approvePost(req, body, sb) {
   await auditLog(sb, req, u, approve ? 'forum_approve_post' : 'forum_reject_post', String(p.id), {});
   return ok({ id: p.id });
 }
+/** Diskusi terkait (item algoritma): kemiripan makna judul diskusi dengan post lain, tanpa diskusi yang sama, disembunyikan, atau tidak terlihat. */
+export async function related(req, body, sb) {
+  const id = Number(body.id); if (!id) return ok({ items: [] });
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u);
+  const { data: d } = await sb.from('forum_discussions').select('id,title,is_hidden,is_approved').eq('id', id).maybeSingle();
+  if (!d || d.is_hidden || !d.is_approved) return ok({ items: [] });
+  if (!(await semanticAllowed(req, sb))) return ok({ items: [] });
+  const v = await embedText(String(d.title).slice(0, 300), 'RETRIEVAL_QUERY');
+  const hits = await matchPosts(sb, v, 20, 0.66);
+  const other = [...new Set(hits.map(h => Number(h.discussion_id)).filter(x => x !== id))].slice(0, 12);
+  if (!other.length) return ok({ items: [] });
+  const { data: ds } = await sb.from('forum_discussions').select('id,title,slug,tag_ids,is_hidden,is_approved').in('id', other);
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
+  const items = (ds || []).filter(x => !x.is_hidden && x.is_approved && (x.tag_ids || []).every(t => vis.has(t) || !tags.find(y => y.id === t)))
+    .sort((a, b) => other.indexOf(a.id) - other.indexOf(b.id)).slice(0, 3).map(x => ({ id: x.id, title: x.title, slug: x.slug }));
+  return ok({ items });
+}
 /** Ringkasan thread panjang (AI). Hanya untuk user yang login, dibatasi 10 permintaan per jam per akun. */
 export async function threadSummary(req, body, sb) {
   const u = await optUser(req, body, sb);
@@ -923,7 +940,7 @@ export async function aiFeedback(req, body, sb) {
   return ok({ vote });
 }
 
-export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members };
+export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members, forum_related: related };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);

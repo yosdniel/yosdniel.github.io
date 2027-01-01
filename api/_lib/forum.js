@@ -9,7 +9,7 @@ import { sanitizeAI } from './forum-ai.js';
 import { ApiError, cleanStr, authenticate, clientIp, enforceLimit, recordAttempt } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
 import { forumBadgesFor, forumBadgeActions } from './forum-badges.js';
-import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf, detectMode } from './forum-ai.js';
+import { AI_NAME, AI_UID, AI_PROFILE, askAI, blocksOf, detectMode, confidenceOf } from './forum-ai.js';
 
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const migErr = () => new ApiError(503, 'MIGRATION_REQUIRED', 'Jalankan migrasi 20261229_forum.sql di Supabase.');
@@ -362,7 +362,7 @@ export async function get(req, body, sb) {
     const replyTo = par ? { id: par.id, number: par.number, user: parOk ? par.username : null, excerpt: parOk ? String(par.content || '').replace(/\s+/g, ' ').slice(0, 140) : null, unavailable: !parOk } : null;
     const blk = !!u && bl.iBlocked.has(String(p.user_id)); const hid = p.is_hidden, canSee = (!hid || mod) && !blk, mine = u && String(p.user_id) === String(u.id);
     const rx = {}; reacts.filter(r => r.post_id === p.id).forEach(r => { rx[r.emoji] = (rx[r.emoji] || 0) + 1; });
-    return { id: p.id, number: p.number, reply_to: replyTo, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
+    return { id: p.id, number: p.number, reply_to: replyTo, user: p.username, content: canSee ? p.content : null, created_at: p.created_at, edited_at: p.edited_at, edited_by: p.edited_by, hidden: hid, blocked: blk, pinned: !!p.is_pinned, ai: !!p.is_ai, confidence: p.is_ai && canSee ? confidenceOf(p.content) : null, hidden_by: canSee ? p.hidden_by : null, approved: p.is_approved,
       likes: likes.filter(l => l.post_id === p.id).length, liked: !!u && likes.some(l => l.post_id === p.id && String(l.user_id) === String(u.id)), likers: (likerNames[p.id] || []).filter(Boolean).slice(0, 6),
       best: !!p.is_best, reactions: rx, my_reaction: u ? reacts.find(r => r.post_id === p.id && String(r.user_id) === String(u.id))?.emoji || null : null, mine: !!mine, flags: flags.filter(f => f.post_id === p.id) };
   });

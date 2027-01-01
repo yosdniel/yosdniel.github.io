@@ -148,3 +148,15 @@ export async function blocksOf(sb, uid) {
   const [a, b] = await Promise.all([sb.from('forum_blocks').select('blocked_id').eq('blocker_id', String(uid)), sb.from('forum_blocks').select('blocker_id').eq('blocked_id', String(uid))]);
   return { iBlocked: new Set((a.data || []).map(x => String(x.blocked_id))), blockedMe: new Set((b.data || []).map(x => String(x.blocker_id))) };
 }
+
+/** Tingkat keyakinan jawaban MindAI, dihitung dari isinya (tanpa kolom baru di database).
+ *  tinggi: mengutip minimal dua post forum; sedang: satu kutipan; rendah: tanpa kutipan
+ *  atau menyatakan belum ada jawaban di forum. */
+export function confidenceOf(text) {
+  const t = String(text || '');
+  if (/belum ada jawaban/i.test(t)) return { level: 'rendah', cites: 0 };
+  const cites = new Set([...t.matchAll(/\(post\s*#\s*(\d+)\)/gi)].map(m => m[1])).size;
+  if (cites >= 2) return { level: 'tinggi', cites };
+  if (cites === 1) return { level: 'sedang', cites };
+  return { level: 'rendah', cites: 0 };
+}

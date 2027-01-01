@@ -768,6 +768,39 @@ export async function approvePost(req, body, sb) {
   await auditLog(sb, req, u, approve ? 'forum_approve_post' : 'forum_reject_post', String(p.id), {});
   return ok({ id: p.id });
 }
+/** Ikuti / berhenti mengikuti tag forum. */
+export async function tagFollowSet(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  const tid = String(body.tag_id || '').slice(0, 20);
+  if (!tid) throw new ApiError(400, 'VALIDATION', 'Tag tidak valid.');
+  const tags = await tagsAll(sb);
+  const t = tags.find(x => String(x.id) === tid);
+  if (!t) throw new ApiError(404, 'NOT_FOUND', 'Tag tidak ditemukan.');
+  const perms = await permsOf(sb, u);
+  if (!canSeeTags([t], perms).has(t.id)) throw new ApiError(404, 'NOT_FOUND', 'Tag tidak ditemukan.');
+  if (body.on === false) must(await sb.from('forum_tag_follows').delete().eq('user_id', String(u.id)).eq('tag_id', tid));
+  else must(await sb.from('forum_tag_follows').upsert({ user_id: String(u.id), tag_id: tid }, { onConflict: 'user_id,tag_id' }));
+  return ok({ tag_id: tid, following: body.on !== false });
+}
+
+/** Umpan di dalam aplikasi: diskusi 7 hari terakhir dari tag yang diikuti dan masih terlihat oleh pengguna. */
+export async function tagFeed(req, body, sb) {
+  const u = await reqUser(req, body, sb);
+  const { data: fol } = await sb.from('forum_tag_follows').select('tag_id').eq('user_id', String(u.id));
+  const following = (fol || []).map(x => String(x.tag_id));
+  if (!following.length) return ok({ following, items: [] });
+  const perms = await permsOf(sb, u);
+  const tags = await tagsAll(sb), vis = canSeeTags(tags, perms);
+  const allowed = new Set(following.filter(t => vis.has(Number(t)) || vis.has(t)).map(String));
+  if (!allowed.size) return ok({ following, items: [] });
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data: ds } = await sb.from('forum_discussions').select('id,title,slug,tag_ids,created_at,comment_count,is_hidden,is_approved')
+    .eq('is_hidden', false).eq('is_approved', true).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+  const items = (ds || []).filter(d => (d.tag_ids || []).some(t => allowed.has(String(t))))
+    .slice(0, 20).map(d => ({ id: d.id, title: d.title, slug: d.slug, replies: d.comment_count || 0, created_at: d.created_at }));
+  return ok({ following, items });
+}
+
 /** Diskusi terkait (item algoritma): kemiripan makna judul diskusi dengan post lain, tanpa diskusi yang sama, disembunyikan, atau tidak terlihat. */
 export async function related(req, body, sb) {
   const id = Number(body.id); if (!id) return ok({ items: [] });
@@ -947,7 +980,7 @@ export async function aiFeedback(req, body, sb) {
   return ok({ vote });
 }
 
-export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members, forum_related: related };
+export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members, forum_related: related, forum_tag_follow: tagFollowSet, forum_tag_feed: tagFeed };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);

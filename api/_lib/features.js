@@ -186,6 +186,12 @@ export async function qrisCreate(req, body, sb) {
     const { data: pr } = await sb.from('promo_codes').select('*').eq('code', promoCode).maybeSingle();
     const pc = promoCalc(pr, base);
     if (!pc.ok) throw new ApiError(400, 'PROMO_INVALID', pc.msg);
+    // Lepaskan kode dari pembayaran lama yang sudah kedaluwarsa pada perangkat ini (jika belum pernah dicek).
+    const { data: stale } = await sb.from('qris_payments').select('ref,promo_code').eq('device_id', dev).eq('status', 'pending').not('promo_code', 'is', null).lt('expires_at', new Date().toISOString());
+    for (const x of (stale || [])) {
+      await sb.from('promo_redemptions').delete().eq('code', x.promo_code).eq('device_id', dev).then(() => {}, () => {});
+      await sb.from('qris_payments').update({ promo_code: null }).eq('ref', x.ref).then(() => {}, () => {});
+    }
     // Satu kode hanya sekali per perangkat: baris unik (kode, perangkat) juga mengunci pemakaian bersamaan.
     const { error: rdErr } = await sb.from('promo_redemptions').insert({ code: promoCode, device_id: dev });
     if (rdErr) {
@@ -213,7 +219,7 @@ export async function qrisCreate(req, body, sb) {
   catch (e) { throw new ApiError(503, 'QRIS_NOT_CONFIGURED', e.message); }
   const ref = 'Q' + crypto.randomBytes(5).toString('hex').toUpperCase();
   const expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  const { error } = await sb.from('qris_payments').insert({ ref, device_id: dev, paket_hari: days, base_amount: base, amount, payload, status: 'pending', expires_at: expires });
+  const { error } = await sb.from('qris_payments').insert({ ref, device_id: dev, paket_hari: days, base_amount: base, amount, payload, status: 'pending', expires_at: expires, promo_code: promoCode || null });
   if (error) throw new ApiError(500, 'DB_ERROR', 'Gagal membuat pembayaran.');
   notifyPendingQris({ ref, device_id: dev, paket_hari: days, amount, expires_at: expires, label: (chosen && chosen.label) || 'QRIS cadangan' }).catch(() => {});
   return { status: 200, body: { success: true, ref, amount, base_amount: base, payload, expires_at: expires, manual_verification: true,
@@ -221,9 +227,14 @@ export async function qrisCreate(req, body, sb) {
 }
 export async function qrisStatus(req, body, sb) {
   const ref = cleanStr(body.ref, 20);
-  const { data } = await sb.from('qris_payments').select('ref,status,amount,paket_hari,expires_at').eq('ref', ref).maybeSingle();
+  const { data } = await sb.from('qris_payments').select('ref,status,amount,paket_hari,expires_at,device_id,promo_code').eq('ref', ref).maybeSingle();
   if (!data) throw new ApiError(404, 'NOT_FOUND', 'Referensi tidak ditemukan.');
   const expired = data.status === 'pending' && new Date(data.expires_at) < new Date();
+  // Pembayaran kedaluwarsa: kode promo dilepas agar bisa dipakai lagi untuk perangkat ini.
+  if (expired && data.promo_code) {
+    await sb.from('promo_redemptions').delete().eq('code', data.promo_code).eq('device_id', data.device_id).then(() => {}, () => {});
+    await sb.from('qris_payments').update({ promo_code: null }).eq('ref', ref).then(() => {}, () => {});
+  }
   return { status: 200, body: { success: true, ref: data.ref, status: expired ? 'expired' : data.status, amount: data.amount } };
 }
 

@@ -7,3 +7,6 @@ create table if not exists public.promo_redemptions (
 );
 alter table public.promo_redemptions enable row level security;
 revoke all on public.promo_redemptions from anon, authenticated;
+
+-- Kode promo yang dipakai pada pembayaran ini (dilepas kembali bila pembayaran kedaluwarsa).
+alter table public.qris_payments add column if not exists promo_code text;

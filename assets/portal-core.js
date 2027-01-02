@@ -65,13 +65,13 @@ P.render=async()=>{if(!P.user)return;let id=P.path()||'overview';let def=P.pages
 P._tk=0;
 /* pages are expected to check `P._tk` is unchanged before touching DOM after awaits */
 P.stale=t=>t!==P._tk;
-function buildShell(){const gOrder=[];const nv=P.navFor();nv.forEach(n=>{if(!gOrder.includes(n.group))gOrder.push(n.group)});const items=nv.map((n,i)=>[n,i]).sort((a,b)=>gOrder.indexOf(a[0].group)-gOrder.indexOf(b[0].group)||a[1]-b[1]).map(x=>x[0]);let g='',html='';items.forEach(n=>{if(n.group!==g){g=n.group;html+='<div class="nav-g">'+h(g)+'</div>'}html+=`<button class="nav" data-p="${n.id}"><span>${n.icon}</span>${h(n.label)}<span class="bd hide" id="bd-${n.id}"></span></button>`});
+function buildShell(){const gOrder=[];const nv=P.navFor();nv.forEach(n=>{if(!gOrder.includes(n.group))gOrder.push(n.group)});const items=nv.map((n,i)=>[n,i]).sort((a,b)=>gOrder.indexOf(a[0].group)-gOrder.indexOf(b[0].group)||a[1]-b[1]).map(x=>x[0]);let g='',html='';items.forEach(n=>{if(n.group!==g){g=n.group;html+='<div class="nav-g">'+h(g)+'</div>'}html+=`<button class="nav" data-p="${n.id}"><span>${P.ico(n.icon)}</span>${h(n.label)}<span class="bd hide" id="bd-${n.id}"></span></button>`});
  $('#nav').innerHTML=html;const tabs=P.isAdmin()?[['overview','🏠','Beranda'],['clients','👥','Klien'],['qris','🧾','QRIS'],['more','☰','Menu']]:[['overview','🏠','Beranda'],['services','🔑','Layanan'],['backup','☁️','Backup'],['more','☰','Menu']];
  $('#tabs').innerHTML=tabs.map(t=>`<button data-p="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('');
  const u=P.user;$('#uname').innerHTML=h(u.username)+(u.verified&&P.vb?' '+P.vb(14,undefined,['developer','admin'].includes(u.role)):'');$('#urole').textContent=({developer:'Developer',admin:'Admin',user:'Pengguna'})[u.role]||u.role;setAv($('#uav'))}
 function setAv(el){const u=P.user;el.innerHTML=u.avatar_url?`<img src="${h(u.avatar_url)}" alt="">`:h((u.username||'?')[0].toUpperCase())}
 P.refreshAv=()=>{P.$$('.av.me').forEach(setAv)};
-P.moreMenu=()=>{const items=P.navFor();P.modal('<h2>Menu</h2><div class="grid">'+items.map(n=>`<button class="li" data-p="${n.id}"><span style="font-size:20px">${n.icon}</span><b>${h(n.label)}</b></button>`).join('')+'<button class="li" id="mm-out"><span style="font-size:20px">🚪</span><b class="er">Keluar</b></button></div>',o=>{o.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){P.closeModal();P.go(b.dataset.p)}if(e.target.closest('#mm-out')){P.closeModal();P.logout()}})})};
+P.moreMenu=()=>{const items=P.navFor();P.modal('<h2>Menu</h2><div class="grid">'+items.map(n=>`<button class="li" data-p="${n.id}"><span style="font-size:20px">${P.ico(n.icon)}</span><b>${h(n.label)}</b></button>`).join('')+'<button class="li" id="mm-out"><span style="font-size:20px">'+P.ico('🚪')+'</span><b class="er">Keluar</b></button></div>',o=>{o.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){P.closeModal();P.go(b.dataset.p)}if(e.target.closest('#mm-out')){P.closeModal();P.logout()}})})};
 /* palette — pencarian global (Ctrl+K) */
 P.searchProviders=[];
 function palette(){
@@ -124,7 +124,7 @@ function palette(){
   rendered.forEach((it,i)=>{
    if(it.group!==grp){grp=it.group;html+=`<div class="nav-g" style="padding:6px 4px 2px">${h(grp)}</div>`}
    const on=i===curIdx?'border-color:var(--br);background:var(--s3);':'';
-   html+=`<button class="li" style="width:100%;text-align:left;margin:0;${on}" data-pi="${i}"><span style="font-size:17px">${it.icon}</span><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.title)}</b>${it.sub?`<div class="mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.sub)}</div>`:''}</div>${it.badge?`<span class="pill">${h(it.badge)}</span>`:''}</button>`;
+   html+=`<button class="li" style="width:100%;text-align:left;margin:0;${on}" data-pi="${i}"><span style="font-size:17px">${P.ico(it.icon)}</span><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.title)}</b>${it.sub?`<div class="mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(it.sub)}</div>`:''}</div>${it.badge?`<span class="pill">${h(it.badge)}</span>`:''}</button>`;
   });
   listEl.innerHTML=html;
   stEl.textContent=q.trim()?`${rendered.length} hasil ditemukan (↑↓ pilih, Enter buka)`:'Akses cepat · ketik untuk mencari halaman, perangkat, tiket, transaksi, FAQ';

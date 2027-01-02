@@ -10,7 +10,7 @@ const RARITIES = ['common', 'rare', 'epic', 'legendary'];
 const ok = body => ({ status: 200, body: { success: true, ...body } });
 const list = v => (Array.isArray(v) ? v : []);
 const defsOf = async sb => list(await getSetting(sb, DEFS, []));
-export const QUEST_METRICS = { posts: 'Jumlah post', discussions: 'Jumlah diskusi', likes: 'Suka diterima', best: 'Jawaban terbaik', age_days: 'Umur akun (hari)' };
+export const QUEST_METRICS = { posts: 'Jumlah post', discussions: 'Jumlah diskusi', likes: 'Suka diterima', best: 'Jawaban terbaik', age_days: 'Umur akun (hari)', guides: 'Diskusi panduan resmi', solved: 'Diskusi ditandai terjawab' };
 
 // Baca ketat: bila gagal, kembalikan null agar pemberian yang ada tidak tertimpa daftar kosong.
 async function grantsOf(sb, uid) {
@@ -34,8 +34,15 @@ const METRIC = {
     const ds = (await sb.from('forum_discussions').select('id,user_id').in('id', ids)).data || [];
     return ds.filter(d => String(d.user_id) !== String(u.id)).length;
   },
-  age_days: async (sb, u) => { const t = Date.parse(u.created_at || ''); return t ? Math.floor((Date.now() - t) / 864e5) : 0; }
+  age_days: async (sb, u) => { const t = Date.parse(u.created_at || ''); return t ? Math.floor((Date.now() - t) / 864e5) : 0; },
+  // Diskusi milik sendiri yang diberi tag tertentu (dihitung dari data tag yang tersimpan di diskusi).
+  guides: async (sb, u) => tagCount(sb, u, 'panduan-resmi'),
+  solved: async (sb, u) => tagCount(sb, u, 'terjawab')
 };
+async function tagCount(sb, u, tagId) {
+  const { data } = await visible(sb, 'forum_discussions', String(u.id), 'id,tag_ids').limit(1000);
+  return (data || []).filter(d => (d.tag_ids || []).map(String).includes(tagId)).length;
+}
 
 /** Berikan badge quest yang syaratnya sudah tercapai. Sekali didapat tetap melekat; yang dicabut tidak diberikan lagi. */
 async function award(sb, user, defs, grants) {

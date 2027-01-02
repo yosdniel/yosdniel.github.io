@@ -198,3 +198,6 @@ html[data-fs=large]{font-size:112%}
 html[data-contrast=high] .card,html[data-contrast=high] .box,html[data-contrast=high] .in{border-width:2px!important}
 html[data-contrast=high] .mu,html[data-contrast=high] small{opacity:1!important}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Isi percakapan widget Asisten AI: dipisah dari .bd (kelas lencana 52px di ms-shell.css) */
+.chbd{flex:1;min-width:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}

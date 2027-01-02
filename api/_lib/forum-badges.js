@@ -4,7 +4,7 @@
  */
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
-import { isFormIcon } from './forum-badge-icons.js';
+import { isBadgeIcon as isFormIcon } from './forum-badge-icons.js';
 
 const DEFS = 'forum_badge_defs', userKey = uid => 'forum_badges_user:' + uid;
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];

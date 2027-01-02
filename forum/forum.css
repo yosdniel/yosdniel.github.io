@@ -246,3 +246,20 @@ html,body{max-width:100%;overflow-x:hidden}
 
 /* Sidebar tag: dilipat secara default */
 .tagbox{margin-top:4px}.tagbox>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 12px;display:flex;align-items:center;gap:8px}.tagbox>summary::-webkit-details-marker{display:none}.tagbox>summary:after{content:'\25B8';margin-left:auto;transition:transform .15s}.tagbox[open]>summary:after{transform:rotate(90deg)}
+
+/* Beranda: bagian Sedang hangat, Tag ramai, dan Pilihan developer */
+.hs-sec{margin:14px 0}.hs-h{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}.hs-h h3{margin:0;font-size:15px;font-weight:600;color:var(--ink)}.hs-h h3{border-left:0}
+.hs-list{display:flex;flex-direction:column;gap:8px}
+.hs-card,.hs-gcard{display:block;background:var(--sf);border:1px solid var(--ln);border-radius:12px;overflow:hidden;color:inherit;text-decoration:none;box-shadow:var(--sh)}
+.hs-card:hover,.hs-gcard:hover,.hs-row:hover{border-color:var(--pri-2)}
+.hs-cov{height:140px;background:var(--sf2);overflow:hidden}.hs-cov img{width:100%;height:100%;object-fit:cover;display:block}
+.hs-b{padding:10px 14px}.hs-t{font-size:15px;font-weight:600;color:var(--ink);margin:4px 0}.hs-sub{font-size:12px;color:var(--mu)}
+.hs-tag{font-size:12px;color:var(--tc);background:color-mix(in srgb,var(--tc) 12%,transparent);padding:2px 8px;border-radius:8px}
+.hs-rows{background:var(--sf);border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.hs-row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--ln);color:inherit;text-decoration:none}
+.hs-row:last-child{border-bottom:0}.hs-rt{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs-n{font-size:14px;font-weight:600;color:var(--ink);min-width:44px;text-align:right}.hs-n small{font-size:11px;font-weight:400;color:var(--mu)}
+.hs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hs-gcard{border-top:3px solid var(--tc)}.hs-gcard .hs-cov{height:96px}.hs-gcard .hs-t{font-size:14px}
+.hs-div{height:1px;background:var(--ln);margin:18px 0 6px}
+@media (max-width:600px){.hs-grid{grid-template-columns:1fr}}

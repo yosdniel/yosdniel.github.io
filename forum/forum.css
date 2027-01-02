@@ -243,3 +243,6 @@ html,body{max-width:100%;overflow-x:hidden}
 /* Tampilan ringkas daftar diskusi */
 .fdense .di{padding:8px 14px;gap:10px}
 .fdense .di .sub,.fdense .di small{display:none}
+
+/* Sidebar tag: dilipat secara default */
+.tagbox{margin-top:4px}.tagbox>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 12px;display:flex;align-items:center;gap:8px}.tagbox>summary::-webkit-details-marker{display:none}.tagbox>summary:after{content:'\25B8';margin-left:auto;transition:transform .15s}.tagbox[open]>summary:after{transform:rotate(90deg)}

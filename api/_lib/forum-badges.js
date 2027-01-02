@@ -4,6 +4,7 @@
  */
 import { ApiError, cleanStr, authenticate } from './core.js';
 import { getSetting, setSetting, auditLog } from './features.js';
+import { isFormIcon } from './forum-badge-icons.js';
 
 const DEFS = 'forum_badge_defs', userKey = uid => 'forum_badges_user:' + uid;
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
@@ -111,7 +112,7 @@ export function forumBadgeActions(reqUser) {
         if (defs.length >= 60) throw new ApiError(400, 'LIMIT', 'Maksimal 60 badge forum.');
         id = 'fb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       }
-      const badge = { id, name, icon: cleanStr(body.icon, 8) || '🏅', desc: cleanStr(body.desc, 140), rarity: RARITIES.includes(body.rarity) ? body.rarity : 'common',
+      const badge = { id, name, icon: isFormIcon(body.icon) ? body.icon : (cleanStr(body.icon, 8) || '🏅'), desc: cleanStr(body.desc, 140), rarity: RARITIES.includes(body.rarity) ? body.rarity : 'common',
         quest: body.quest === undefined ? (defs.find(d => d.id === id)?.quest || null) : questOf(body.quest) };
       const i = defs.findIndex(d => d.id === id); if (i < 0) defs.push(badge); else defs[i] = badge;
       await setSetting(sb, DEFS, defs, me.username);

@@ -980,7 +980,67 @@ export async function aiFeedback(req, body, sb) {
   return ok({ vote });
 }
 
-export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members, forum_related: related, forum_tag_follow: tagFollowSet, forum_tag_feed: tagFeed };
+
+/* ---------- Beranda: Sedang hangat · Tag ramai · Pilihan developer ---------- */
+const FEATURED_KEY = 'forum_featured_ids', WEEK = 7 * 86400000;
+// Gambar utama: gambar pertama dari post pertama (lampiran att:ID atau URL gambar http).
+function coverOf(content) {
+  const t = String(content || '');
+  const a = t.match(/!\[[^\]]*\]\(att:(\d+)\)/); if (a) return { att: Number(a[1]) };
+  const u = t.match(/!\[[^\]]*\]\((https:\/\/[^\s)]+\.(?:png|jpe?g|gif|webp))\)/i); if (u) return { url: u[1] };
+  return null;
+}
+async function withCovers(sb, discs) {
+  const out = new Map(); if (!discs.length) return out;
+  const { data } = await sb.from('forum_posts').select('discussion_id,content').in('discussion_id', discs.map(d => d.id)).eq('number', 1).eq('is_hidden', false).eq('is_approved', true);
+  (data || []).forEach(p => { const c = coverOf(p.content); if (c) out.set(String(p.discussion_id), c); });
+  return out;
+}
+export async function homeSections(req, body, sb) {
+  const u = await optUser(req, body, sb); const perms = await permsOf(sb, u); const set = await settings(sb);
+  if (set.view_requires_login && !u) throw new ApiError(401, 'AUTH_REQUIRED', 'Masuk untuk melihat forum.');
+  const mod = isMod(perms), tags = await tagsAll(sb), visible = canSeeTags(tags, perms);
+  const since = new Date(Date.now() - WEEK).toISOString();
+  const base = () => sb.from('forum_discussions').select('*').eq('is_hidden', false).eq('is_approved', true);
+  // 1) Sedang hangat: balasan & aktivitas 7 hari terakhir, tanpa tag terbatas yang tidak boleh dilihat.
+  const hotRows = must(await base().gte('last_post_at', since).order('comment_count', { ascending: false }).limit(30));
+  const hot = hotRows.filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t))).slice(0, 6);
+  // 2) Tag yang ramai: 3 tag dengan diskusi baru terbanyak dalam 7 hari.
+  const newRows = must(await sb.from('forum_discussions').select('id,tag_ids').eq('is_hidden', false).eq('is_approved', true).gte('created_at', since).limit(2000));
+  const count = new Map();
+  newRows.forEach(d => (d.tag_ids || []).forEach(t => { if (visible.has(t)) count.set(t, (count.get(t) || 0) + 1); }));
+  const topTags = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => {
+    const t = tags.find(x => x.id === id); return t ? { id: t.id, name: t.name, color: t.color, icon: t.icon, new_count: n } : null;
+  }).filter(Boolean);
+  const tagLists = await Promise.all(topTags.map(t => base().contains('tag_ids', [t.id]).gte('last_post_at', since).order('comment_count', { ascending: false }).limit(4)));
+  const tagDiscs = tagLists.map(r => must(r));
+  const hotTags = topTags.map((t, i) => ({ ...t, discussions: tagDiscs[i] }));
+  // 3) Pilihan developer: daftar ID diskusi yang dipilih developer.
+  const fIds = (await getSetting(sb, FEATURED_KEY, [])) || [];
+  let featured = [];
+  if (Array.isArray(fIds) && fIds.length) {
+    const rows = must(await base().in('id', fIds.map(String)));
+    const byId = new Map(rows.map(d => [String(d.id), d]));
+    featured = fIds.map(id => byId.get(String(id))).filter(Boolean).filter(d => (d.tag_ids || []).every(t => visible.has(t) || !tags.find(x => x.id === t))).slice(0, 8);
+  }
+  const tagAll = hotTags.flatMap(t => t.discussions);
+  const all = [...hot, ...featured, ...tagAll];
+  const covers = await withCovers(sb, all);
+  const bl = u ? await blocksOf(sb, u.id) : { iBlocked: new Set() };
+  const shape = arr => arr.filter(d => !bl.iBlocked.has(String(d.user_id))).map(d => ({ ...discView(d, mod), cover: covers.get(String(d.id)) || null }));
+  const hotOut = shape(hot), featOut = shape(featured), tagOut = hotTags.map(t => ({ ...t, discussions: shape(t.discussions) }));
+  return ok({ hot: hotOut, trending_tags: tagOut, featured: featOut, featured_ids: (Array.isArray(fIds) ? fIds : []).map(String), users: await userMap(sb, [...hotOut, ...featOut, ...tagOut.flatMap(t => t.discussions)].flatMap(d => [d.user, d.last_user])) });
+}
+export async function featuredSet(req, body, sb) {
+  const u = await reqUser(req, body, sb); const perms = await permsOf(sb, u);
+  if (roleOf(u) !== 'developer') throw new ApiError(403, 'FORBIDDEN', 'Hanya developer yang dapat memilih postingan beranda.');
+  const ids = (Array.isArray(body.ids) ? body.ids : []).map(x => String(x).replace(/[^\d]/g, '')).filter(Boolean).slice(0, 8);
+  await setSetting(sb, FEATURED_KEY, ids, u.username);
+  await auditLog(sb, req, u, 'forum_featured_set', 'home', { count: ids.length });
+  return ok({ ids });
+}
+
+export const PUBLIC = { forum_ai_search: aiSearch, forum_leaderboard: leaderboard, forum_home: home, forum_home_sections: homeSections, forum_featured_set: featuredSet, forum_list: list, forum_get: get, forum_search: search, forum_suggest: suggest, forum_user: userProfile, forum_members: members, forum_related: related, forum_tag_follow: tagFollowSet, forum_tag_feed: tagFeed };
 /** Dipanggil client setelah posting @mindai berhasil. Balasan dibuat di server (10–30 dtk). */
 async function aiAnswer(req, body, sb) {
   const u = await reqUser(req, body, sb);

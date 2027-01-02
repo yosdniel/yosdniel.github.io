@@ -15,16 +15,16 @@ export const METRICS = { devices: 'Perangkat tertaut', paid: 'Pembayaran sukses'
 export const LEVELS = [[0, 'Pemula'], [30, 'Aktif'], [90, 'Terpercaya'], [200, 'Pro'], [400, 'Legenda']];
 
 export const BUILTIN = [
-  { id: 'early', name: 'Pengguna Awal', icon: '🚀', desc: 'Bergabung di masa awal MindHUB.', rarity: 'rare', quest: { metric: 'joined_before', min: '2027-01-31' }, builtin: true },
-  { id: 'email', name: 'Email Terverifikasi', icon: '✉️', desc: 'Memverifikasi email akun.', rarity: 'common', quest: { metric: 'email', min: 1 }, builtin: true },
-  { id: 'dev1', name: 'Perangkat Pertama', icon: '🖥️', desc: 'Menautkan perangkat pertama.', rarity: 'common', quest: { metric: 'devices', min: 1 }, builtin: true },
-  { id: 'dev3', name: 'Multi-Perangkat', icon: '🧩', desc: 'Menautkan 3 perangkat.', rarity: 'rare', quest: { metric: 'devices', min: 3 }, builtin: true },
-  { id: 'pay1', name: 'Pelanggan', icon: '💳', desc: 'Pembayaran sukses pertama.', rarity: 'common', quest: { metric: 'paid', min: 1 }, builtin: true },
-  { id: 'pay5', name: 'Pelanggan Setia', icon: '💎', desc: '5 pembayaran sukses.', rarity: 'epic', quest: { metric: 'paid', min: 5 }, builtin: true },
-  { id: 'ref1', name: 'Pengajak', icon: '🤝', desc: 'Mengajak 1 teman lewat referral.', rarity: 'common', quest: { metric: 'referrals', min: 1 }, builtin: true },
-  { id: 'ref5', name: 'Duta MindHUB', icon: '📣', desc: 'Mengajak 5 teman lewat referral.', rarity: 'epic', quest: { metric: 'referrals', min: 5 }, builtin: true },
-  { id: 'age90', name: 'Veteran 90 Hari', icon: '🛡️', desc: 'Akun aktif lebih dari 90 hari.', rarity: 'rare', quest: { metric: 'age_days', min: 90 }, builtin: true },
-  { id: 'age365', name: 'Veteran 1 Tahun', icon: '🏆', desc: 'Akun aktif lebih dari 1 tahun.', rarity: 'legendary', quest: { metric: 'age_days', min: 365 }, builtin: true }
+  { id: 'early', name: 'Pengguna Awal', icon: 'rocket', desc: 'Bergabung di masa awal MindHUB.', rarity: 'rare', quest: { metric: 'joined_before', min: '2027-01-31' }, builtin: true },
+  { id: 'email', name: 'Email Terverifikasi', icon: 'envelope', desc: 'Memverifikasi email akun.', rarity: 'common', quest: { metric: 'email', min: 1 }, builtin: true },
+  { id: 'dev1', name: 'Perangkat Pertama', icon: 'desktop', desc: 'Menautkan perangkat pertama.', rarity: 'common', quest: { metric: 'devices', min: 1 }, builtin: true },
+  { id: 'dev3', name: 'Multi-Perangkat', icon: 'puzzle', desc: 'Menautkan 3 perangkat.', rarity: 'rare', quest: { metric: 'devices', min: 3 }, builtin: true },
+  { id: 'pay1', name: 'Pelanggan', icon: 'card', desc: 'Pembayaran sukses pertama.', rarity: 'common', quest: { metric: 'paid', min: 1 }, builtin: true },
+  { id: 'pay5', name: 'Pelanggan Setia', icon: 'gem', desc: '5 pembayaran sukses.', rarity: 'epic', quest: { metric: 'paid', min: 5 }, builtin: true },
+  { id: 'ref1', name: 'Pengajak', icon: 'handshake', desc: 'Mengajak 1 teman lewat referral.', rarity: 'common', quest: { metric: 'referrals', min: 1 }, builtin: true },
+  { id: 'ref5', name: 'Duta MindHUB', icon: 'bullhorn', desc: 'Mengajak 5 teman lewat referral.', rarity: 'epic', quest: { metric: 'referrals', min: 5 }, builtin: true },
+  { id: 'age90', name: 'Veteran 90 Hari', icon: 'shield', desc: 'Akun aktif lebih dari 90 hari.', rarity: 'rare', quest: { metric: 'age_days', min: 90 }, builtin: true },
+  { id: 'age365', name: 'Veteran 1 Tahun', icon: 'trophy', desc: 'Akun aktif lebih dari 1 tahun.', rarity: 'legendary', quest: { metric: 'age_days', min: 365 }, builtin: true }
 ];
 
 const cleanDef = (d, builtinOk = false) => {
